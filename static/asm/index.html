@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="theme-light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>asm8 playground</title>
+    <script>
+      try {
+        if (localStorage.getItem("asm8-playground:theme") === "dark") {
+          document.documentElement.classList.remove("theme-light");
+        }
+      } catch {}
+    </script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -80,10 +87,11 @@
         <button
           type="button"
           id="theme"
-          aria-label="Switch to dark theme"
-          title="Switch to dark theme"
+          aria-label="Switch theme"
+          title="Switch theme"
         >
-          <span aria-hidden="true">☾</span>
+          <span class="theme-dark-icon" aria-hidden="true">☾</span>
+          <span class="theme-light-icon" aria-hidden="true">☀︎</span>
         </button>
       </div>
     </header>
