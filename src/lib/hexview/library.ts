@@ -1,5 +1,7 @@
 import type { Cpu, Encoding } from "./decode";
 
+export interface DataRegion { start: number; end: number }
+
 export interface Entry {
     id: string;
     name: string;
@@ -8,6 +10,8 @@ export interface Entry {
     base: number;
     encoding: Encoding;
     cpu: Cpu;
+    mode: "Hex" | "Disassembly";
+    regions: DataRegion[];
 }
 
 export function uniqueName(name: string, entries: Entry[]) {
@@ -30,7 +34,7 @@ export function rkHeader(bytes: Uint8Array) {
 }
 
 export function sample(): Entry {
-    return { id: "sample", name: "Sample", offset: 0, base: 0, cpu: "8080", encoding: "ASCII",
+    return { id: "sample", name: "Sample", offset: 0, base: 0, cpu: "8080", encoding: "ASCII", mode: "Hex", regions: [],
         bytes: Uint8Array.from([0x21,9,0,0xcd,0x18,0xf8,0xc3,0x6c,0xf8,0x1f,0x72,0x61,0x64,0x69,0x6f,0x2d,0x61,0x64,0x69,0x6f,0x2d,13,10,7,0]) };
 }
 
@@ -50,8 +54,9 @@ export function restore(): { entries: Entry[]; active: string } | undefined {
     const value = localStorage.getItem(key);
     if (!value) return;
     const library = JSON.parse(value);
-    const entries = library.entries.map((entry: Omit<Entry, "bytes" | "cpu"> & { bytes: string; cpu: Cpu | "i8080" }) => ({
-        ...entry, cpu: entry.cpu === "i8080" ? "8080" : entry.cpu,
+    const entries = library.entries.map((entry: Omit<Entry, "bytes" | "cpu" | "mode"> & { bytes: string; cpu: Cpu | "i8080"; mode?: Entry["mode"] }): Entry => ({
+        ...entry, regions: entry.regions ?? [], cpu: entry.cpu === "i8080" ? "8080" : entry.cpu,
+        mode: entry.mode === "Disassembly" ? "Disassembly" : "Hex",
         bytes: entry.id === "sample" && entry.bytes === originalSampleBase64
             ? sample().bytes
             : Uint8Array.from(atob(entry.bytes), c => c.charCodeAt(0))

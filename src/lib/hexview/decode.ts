@@ -17,7 +17,7 @@ export function character(value: number, encoding: Encoding) {
 }
 
 export interface Token { text: string; target?: number; operandBytes?: number }
-export function decode(cpu: Cpu, bytes: Uint8Array, start: number, address: number, end = bytes.length) {
+export function decode(cpu: Cpu, bytes: Uint8Array, start: number, address: number, end = bytes.length, dataStart?: number) {
     let cursor = start;
     const lookup = (table: Table) => table[hex(bytes[cursor++] ?? 0).toLowerCase()];
     const fallback = () => ({ length: 1, tokens: [{ text: "DB " + hex(bytes[start]) }] as Token[] });
@@ -62,6 +62,10 @@ export function decode(cpu: Cpu, bytes: Uint8Array, start: number, address: numb
             tokens.push({ text: (delta < 0 ? "-" : "+") + hex(Math.abs(delta)) });
         } else if (part === "{byte}") tokens.push({ text: hex(bytes[cursor++] ?? 0) });
         else tokens.push({ text: part });
+    }
+    if (dataStart !== undefined && dataStart <= end && cursor > dataStart) {
+        const values = Array.from(bytes.subarray(start, dataStart), byte => hex(byte));
+        return { length: values.length, tokens: [{text: "DB " + values.join(", ")}] as Token[] };
     }
     return cursor <= end ? { length: cursor - start, tokens } : fallback();
 }
