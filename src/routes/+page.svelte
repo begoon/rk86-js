@@ -5,7 +5,7 @@
     let shortcutsDialog = $state<HTMLDialogElement>();
     let hintText = $state("");
 
-    import { asset, resolve } from "$app/paths";
+    import { asset, base, resolve } from "$app/paths";
     import { COLOR_MODES, COLOR_MODE_LABELS, type ColorMode } from "$lib/core/rk86_colors";
     import { version } from "$lib/rk86_version";
     import { icons } from "$lib/icons";
@@ -835,7 +835,7 @@
         <a href={resolve("/catalog")} class="icon" data-text="Каталог программ">
             <img class="icon" src={icons["open-catalog"]} alt="Каталог программ" />
         </a>
-        <a href="/web/" target="_blank" rel="noopener" class="icon" data-text="Веб-компоненты">
+        <a href="{base}/web/" target="_blank" rel="noopener" class="icon" data-text="Веб-компоненты">
             <img class="icon" src={icons["web"]} alt="Веб-компоненты" />
         </a>
         <a href="https://hub.rk86.ru" target="_blank" rel="noopener" class="icon" data-text="Хаб">
