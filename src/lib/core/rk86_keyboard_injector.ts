@@ -6,6 +6,11 @@ export interface SequenceAction {
     action: "press" | "down" | "up" | "pause";
 }
 
+export function monitor_go_sequence(address: number): SequenceAction[] {
+    const digits = [...address.toString(16).toUpperCase()].map((c) => (c >= "0" && c <= "9" ? `Digit${c}` : `Key${c}`));
+    return ["KeyG", ...digits, "Enter"].map((keys) => ({ keys, duration: 100, action: "press" }));
+}
+
 function normalizeKeys(keys: KeyValue | KeyValue[] | string): KeyValue[] {
     if (typeof keys === "number") return [keys];
     if (Array.isArray(keys)) return keys;

@@ -7,13 +7,13 @@ import * as FileParser from "../core/rk86_file_parser.js";
 import { rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
 import type { SequenceAction } from "../core/rk86_keyboard_injector.js";
-import { convert_keyboard_sequence } from "../core/rk86_keyboard_injector.js";
+import { convert_keyboard_sequence, monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
 import type { Machine, MachineBuilder } from "../core/rk86_machine.js";
 import { Memory } from "../core/rk86_memory.js";
 import { Runner } from "../core/rk86_runner.js";
 import { Screen } from "../core/rk86_screen.js";
 import { rk86_snapshot_restore } from "../core/rk86_snapshot.js";
-import { CanvasRenderer } from "../web/renderer.js";
+import { CanvasRenderer, type LightPenCell } from "../web/renderer.js";
 import { Tape } from "../web/tape.js";
 import { EMBEDDED_MONITORS } from "./embedded_monitors.js";
 
@@ -75,27 +75,36 @@ async function loadMonitor(base: string, name: string): Promise<number[] | undef
     return fetchFile(base, name);
 }
 
-function commandInjector(keyboard: Keyboard, sequence: SequenceAction[], i: number): void {
-    if (i >= sequence.length) return;
-    const { keys, duration, action } = sequence[i];
-    const call = action === "down" ? keyboard.onkeydown : keyboard.onkeyup;
-    if (action !== "pause") {
-        if (Array.isArray(keys)) {
-            keys.forEach((key) => call(typeof key === "string" ? key : String(key)));
-        } else {
-            call(typeof keys === "string" ? keys : String(keys));
-        }
-    }
-    setTimeout(() => commandInjector(keyboard, sequence, i + 1), +duration);
+export interface Radio86Program {
+    bytes: Uint8Array;
+    filename: string;
+    mode: "run" | "load";
 }
 
 export class Radio86Emulator extends HTMLElement {
     private machine?: Machine;
-    private keyboard?: Keyboard;
     private canvas?: HTMLCanvasElement;
-    private _keydownHandler?: (e: KeyboardEvent) => void;
-    private _keyupHandler?: (e: KeyboardEvent) => void;
+    private display?: HTMLDivElement;
+    private lightPenMarker?: HTMLDivElement;
+    private lightPenHideTimer?: ReturnType<typeof setTimeout>;
+    private bootPromise?: Promise<Machine | undefined>;
+    private programRequest = 0;
+    private lastProgram?: FileParser.RK86File;
+    private pendingLaunch?: { run: () => void; delay: number };
+    private launchTimer?: ReturnType<typeof setTimeout>;
     private _focusable = false;
+    private releaseKeys = () => {
+        if (!this.pendingLaunch) this.machine?.keyboard.reset();
+        this.clearLightPenMarker();
+    };
+    private keydown = (event: KeyboardEvent) => {
+        if (!this._focusable || !this.pendingLaunch) this.machine?.keyboard.onkeydown(event.code);
+        if (this._focusable && event.code !== "Tab") event.preventDefault();
+    };
+    private keyup = (event: KeyboardEvent) => {
+        if (!this._focusable || !this.pendingLaunch) this.machine?.keyboard.onkeyup(event.code);
+        if (this._focusable && event.code !== "Tab") event.preventDefault();
+    };
 
     static get observedAttributes() {
         return ["monitor", "file", "scale", "files-path", "focusable"];
@@ -103,29 +112,183 @@ export class Radio86Emulator extends HTMLElement {
 
     connectedCallback() {
         this._focusable = this.hasAttribute("focusable");
+        this.display = document.createElement("div");
+        this.display.style.position = "relative";
+        this.display.style.width = "fit-content";
         this.canvas = document.createElement("canvas");
         this.canvas.style.display = "block";
-        this.appendChild(this.canvas);
-        if (this._focusable && this.tabIndex < 0) this.tabIndex = 0;
-        this.boot();
+        this.canvas.addEventListener("mouseleave", this.clearLightPenMarker);
+        this.lightPenMarker = document.createElement("div");
+        this.lightPenMarker.className = "light-pen-marker";
+        this.lightPenMarker.setAttribute("aria-hidden", "true");
+        Object.assign(this.lightPenMarker.style, {
+            position: "absolute",
+            border: "2px solid red",
+            boxSizing: "border-box",
+            pointerEvents: "none",
+            opacity: "0",
+        });
+        this.display.append(this.canvas, this.lightPenMarker);
+        this.appendChild(this.display);
+        if (this._focusable) {
+            if (this.tabIndex < 0) this.tabIndex = 0;
+            this.addEventListener("blur", this.releaseKeys);
+            this.canvas.addEventListener("pointerdown", () => this.focus({ preventScroll: true }));
+        }
+        const target = this._focusable ? this : document;
+        target.addEventListener("keydown", this.keydown as EventListener);
+        target.addEventListener("keyup", this.keyup as EventListener);
+        this.bootPromise = this.boot(this.canvas, this.getAttribute("file"));
+        void this.bootPromise.catch((error) => console.error("radio86-emulator:", error));
     }
 
     disconnectedCallback() {
-        const target: EventTarget = this._focusable ? this : document;
-        if (this._keydownHandler) target.removeEventListener("keydown", this._keydownHandler as EventListener);
-        if (this._keyupHandler) target.removeEventListener("keyup", this._keyupHandler as EventListener);
+        const target = this._focusable ? this : document;
+        target.removeEventListener("keydown", this.keydown as EventListener);
+        target.removeEventListener("keyup", this.keyup as EventListener);
+        this.removeEventListener("blur", this.releaseKeys);
+        this.stopMachine();
+        this.bootPromise = undefined;
+        this.lastProgram = undefined;
+        this.display?.remove();
+        this.display = undefined;
+        this.canvas = undefined;
+        this.lightPenMarker = undefined;
     }
 
-    private async boot() {
-        if (!this.canvas) return;
+    async loadProgram({ bytes, filename, mode }: Radio86Program): Promise<void> {
+        const request = ++this.programRequest;
+        const machine = await this.bootPromise;
+        if (!machine || machine !== this.machine) throw new Error("Emulator is disconnected");
+        if (request !== this.programRequest) return;
 
+        const program = FileParser.parse_rk86_binary(filename, Array.from(bytes));
+        if (program.size <= 0 || program.image.length !== program.size) throw new Error("Invalid program file");
+        this.lastProgram = program;
+        this.placeProgram(machine, program, mode);
+    }
+
+    get paused(): boolean {
+        return this.machine?.runner.paused ?? false;
+    }
+
+    setPaused(paused: boolean): void {
+        this.machine?.pause(paused);
+    }
+
+    reset(): void {
+        ++this.programRequest;
+        this.cancelLaunch();
+        this.machine?.reset();
+        this.setPaused(false);
+    }
+
+    async restartProgram(): Promise<void> {
+        const program = this.lastProgram;
+        const canvas = this.canvas;
+        if (!program || !canvas) return;
+
+        const request = ++this.programRequest;
+        this.stopMachine();
+        this.bootPromise = this.boot(canvas);
+        const machine = await this.bootPromise;
+        if (request === this.programRequest && machine === this.machine && machine) {
+            this.placeProgram(machine, program, "run");
+        }
+    }
+
+    private stopMachine(): void {
+        this.cancelLaunch();
+        this.clearLightPenMarker();
+        this.machine?.screen.stop();
+        clearTimeout(this.machine?.runner.execute_timer);
+        this.machine = undefined;
+    }
+
+    private clearLightPenMarker = () => {
+        clearTimeout(this.lightPenHideTimer);
+        if (this.lightPenMarker) {
+            this.lightPenMarker.style.transition = "none";
+            this.lightPenMarker.style.opacity = "0";
+        }
+    };
+
+    private showLightPenMarker = ({ left, top, width, height }: LightPenCell) => {
+        const marker = this.lightPenMarker;
+        if (!marker || (this._focusable && this.ownerDocument.activeElement !== this)) return;
+        clearTimeout(this.lightPenHideTimer);
+        Object.assign(marker.style, {
+            left: `${left}px`,
+            top: `${top}px`,
+            width: `${width}px`,
+            height: `${height}px`,
+            transition: "none",
+            opacity: "1",
+        });
+        this.lightPenHideTimer = setTimeout(() => {
+            marker.style.transition = "opacity 200ms ease-out";
+            marker.style.opacity = "0";
+        }, 1800);
+    };
+
+    private placeProgram(machine: Machine, program: FileParser.RK86File, mode: Radio86Program["mode"]): void {
+        this.cancelLaunch();
+        machine.memory.load_file(program);
+        // Return to the monitor so Load can safely replace a running program.
+        machine.reset();
+        machine.pause(false);
+        if (mode === "run") {
+            // Give the monitor time to reach its prompt before entering G.
+            this.injectCommands(machine.keyboard, [
+                { keys: [], duration: 500, action: "pause" },
+                ...monitor_go_sequence(program.entry),
+            ]);
+        }
+    }
+
+    private cancelLaunch(): void {
+        if (!this.pendingLaunch) return;
+        clearTimeout(this.launchTimer);
+        this.launchTimer = undefined;
+        this.pendingLaunch = undefined;
+        this.machine?.keyboard.reset();
+    }
+
+    private scheduleLaunch(run: () => void, delay: number): void {
+        this.pendingLaunch = { run, delay };
+        this.resumeLaunch();
+    }
+
+    private resumeLaunch(): void {
+        const launch = this.pendingLaunch;
+        if (!launch || this.paused || this.launchTimer !== undefined) return;
+        this.launchTimer = setTimeout(() => {
+            this.launchTimer = undefined;
+            this.pendingLaunch = undefined;
+            launch.run();
+        }, launch.delay);
+    }
+
+    private injectCommands(keyboard: Keyboard, commands: SequenceAction[]): void {
+        const queue = convert_keyboard_sequence(commands);
+        const advance = (index: number) => {
+            const step = queue[index];
+            if (!step) return;
+            if (step.action !== "pause" && Array.isArray(step.keys)) {
+                const send = step.action === "down" ? keyboard.onkeydown : keyboard.onkeyup;
+                step.keys.forEach((key) => send(String(key)));
+            }
+            if (index + 1 < queue.length) this.scheduleLaunch(() => advance(index + 1), +step.duration);
+        };
+        advance(0);
+    }
+
+    private async boot(canvas: HTMLCanvasElement, file?: string | null): Promise<Machine | undefined> {
         const monitor = this.getAttribute("monitor") || "mon32.bin";
-        const file = this.getAttribute("file");
         const scale = this.getAttribute("scale");
         const filesPath = this.getAttribute("files-path") || "files/";
 
         const keyboard = new Keyboard();
-        this.keyboard = keyboard;
         const io = new IO();
 
         const machineBuilder: MachineBuilder = {
@@ -137,7 +300,7 @@ export class Radio86Emulator extends HTMLElement {
         const machine = machineBuilder as Machine;
         this.machine = machine;
 
-        machine.ui = new MinimalUI(this.canvas) as any;
+        machine.ui = new MinimalUI(canvas) as any;
         machine.memory = new Memory(machine);
         io.input = (port) => machine.memory.read(port | (port << 8));
         io.output = (port, w8) => machine.memory.write(port | (port << 8), w8);
@@ -145,67 +308,6 @@ export class Radio86Emulator extends HTMLElement {
         machine.screen = new Screen(machine);
         machine.tape = new Tape(machine);
         machine.runner = new Runner(machine);
-
-        machine.memory.update_ruslat = machine.ui.update_ruslat;
-
-        // Load monitor ROM (inlined for known names, fetched otherwise)
-        const monitorContent = await loadMonitor(filesPath, monitor);
-        if (!monitorContent) {
-            console.error("radio86-emulator: failed to load monitor ROM");
-            return;
-        }
-        const monitorFile = FileParser.parse_rk86_binary(monitor, monitorContent);
-        machine.memory.load_file(monitorFile);
-
-        machine.screen.start(new CanvasRenderer());
-
-        // 1:1 pixel mapping unless scale="auto"
-        if (scale !== "auto") {
-            this.canvas.style.imageRendering = "pixelated";
-        }
-
-        const simulateKeyboard = (commands: SequenceAction[]) => {
-            const queue = convert_keyboard_sequence(commands);
-            commandInjector(keyboard, queue, 0);
-        };
-
-        let entryPoint: number | undefined;
-
-        if (file) {
-            const content = await fetchFile(filesPath, file);
-            if (content) {
-                const { ok, json } = FileParser.parse(content);
-                if (ok) {
-                    rk86_snapshot_restore(json, machine, simulateKeyboard);
-                } else {
-                    const parsed = FileParser.parse_rk86_binary(file, content);
-                    machine.memory.load_file(parsed);
-                    entryPoint = parsed.entry;
-                }
-            }
-        }
-
-        machine.runner.execute();
-
-        if (entryPoint !== undefined) {
-            setTimeout(() => machine.cpu.jump(entryPoint!), 500);
-        }
-
-        // Keyboard wiring: in `focusable` mode, listen on the host so only the
-        // focused emulator receives input; otherwise listen on document.
-        const focusable = this._focusable;
-        this._keydownHandler = (e: KeyboardEvent) => {
-            keyboard.onkeydown(e.code);
-            if (focusable && e.code !== "Tab") e.preventDefault();
-        };
-        this._keyupHandler = (e: KeyboardEvent) => {
-            keyboard.onkeyup(e.code);
-            if (focusable && e.code !== "Tab") e.preventDefault();
-        };
-        const target: EventTarget = focusable ? this : document;
-        target.addEventListener("keydown", this._keydownHandler as EventListener);
-        target.addEventListener("keyup", this._keyupHandler as EventListener);
-
         machine.reset = () => {
             keyboard.reset();
             machine.cpu.jump(machine.memory.profile.boot_address);
@@ -216,9 +318,55 @@ export class Radio86Emulator extends HTMLElement {
         };
         machine.pause = (paused: boolean) => {
             machine.runner.paused = paused;
+            if (machine !== this.machine) return;
+            if (paused) {
+                clearTimeout(this.launchTimer);
+                this.launchTimer = undefined;
+            } else {
+                this.resumeLaunch();
+            }
         };
 
+        machine.memory.update_ruslat = machine.ui.update_ruslat;
+
+        // Load monitor ROM (inlined for known names, fetched otherwise)
+        const monitorContent = await loadMonitor(filesPath, monitor);
+        if (machine !== this.machine) return;
+        if (!monitorContent) throw new Error("Failed to load monitor ROM");
+        const monitorFile = FileParser.parse_rk86_binary(monitor, monitorContent);
+        machine.memory.load_file(monitorFile);
+
+        // 1:1 pixel mapping unless scale="auto"
+        if (scale !== "auto") {
+            canvas.style.imageRendering = "pixelated";
+        }
+
+        let entryPoint: number | undefined;
+
+        if (file) {
+            const content = await fetchFile(filesPath, file);
+            if (machine !== this.machine) return;
+            if (content) {
+                const { ok, json } = FileParser.parse(content);
+                if (ok) {
+                    rk86_snapshot_restore(json, machine, (commands) => this.injectCommands(keyboard, commands));
+                } else {
+                    const parsed = FileParser.parse_rk86_binary(file, content);
+                    machine.memory.load_file(parsed);
+                    entryPoint = parsed.entry;
+                }
+            }
+        }
+
+        machine.screen.start(new CanvasRenderer(this.showLightPenMarker));
+        machine.runner.execute();
+
+        if (entryPoint !== undefined) {
+            this.scheduleLaunch(() => machine.cpu.jump(entryPoint), 500);
+        }
+
         this.dispatchEvent(new CustomEvent("ready", { detail: { machine } }));
+        return machine;
     }
 }
 

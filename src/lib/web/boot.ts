@@ -7,7 +7,7 @@ import * as FileParser from "../core/rk86_file_parser.js";
 import { rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
 import type { SequenceAction } from "../core/rk86_keyboard_injector.js";
-import { convert_keyboard_sequence } from "../core/rk86_keyboard_injector.js";
+import { convert_keyboard_sequence, monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
 import type { Machine, MachineBuilder } from "../core/rk86_machine.js";
 import { Memory } from "../core/rk86_memory.js";
 import { Runner } from "../core/rk86_runner.js";
@@ -569,14 +569,7 @@ export async function main(host: HostCallbacks) {
     // prompt-loop with inconsistent keyboard state that the program then
     // inherits (broke programs like ALIAZ1).
     function runAtAddress(address: number) {
-        const hex = address.toString(16).toUpperCase();
-        const digitKeys = [...hex].map((c) => (c >= "0" && c <= "9" ? `Digit${c}` : `Key${c}`));
-        const sequence: SequenceAction[] = [
-            { keys: "KeyG", duration: 100, action: "press" },
-            ...digitKeys.map((k) => ({ keys: k, duration: 100, action: "press" as const })),
-            { keys: "Enter", duration: 100, action: "press" },
-        ];
-        simulate_keyboard(sequence);
+        simulate_keyboard(monitor_go_sequence(address));
     }
 
     machine.runLoadedFile = () => {

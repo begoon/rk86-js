@@ -69,6 +69,8 @@ export class Screen {
     render_mode: RenderMode = "vg75";
 
     private renderer!: Renderer;
+    private render_timer?: ReturnType<typeof setTimeout>;
+    private render_frame?: number;
 
     constructor(machine: Machine) {
         this.machine = machine;
@@ -130,9 +132,17 @@ export class Screen {
     }
 
     start(renderer: Renderer) {
+        this.stop();
         this.renderer = renderer;
         this.renderer.connect(this.machine);
         this.schedule_next_render();
+    }
+
+    stop(): void {
+        clearTimeout(this.render_timer);
+        if (this.render_frame !== undefined) cancelAnimationFrame(this.render_frame);
+        this.render_timer = undefined;
+        this.render_frame = undefined;
     }
 
     set_render_mode(mode: RenderMode): void {
@@ -170,6 +180,8 @@ export class Screen {
     }
 
     private render_loop = () => {
+        this.render_timer = undefined;
+        this.render_frame = undefined;
         if (this.ready) this.renderer.update();
         this.schedule_next_render();
     };
@@ -178,14 +190,14 @@ export class Screen {
         // До инициализации ВГ75 геометрия может быть нулевой → period_ms = 0,
         // что заспинит таймер. Стартовый фолбэк — фикс 40 мс.
         if (!this.ready) {
-            setTimeout(this.render_loop, Screen.#IDLE_RENDER_MS);
+            this.render_timer = setTimeout(this.render_loop, Screen.#IDLE_RENDER_MS);
             return;
         }
         if (this.render_mode === "monitor" && typeof requestAnimationFrame !== "undefined") {
-            requestAnimationFrame(this.render_loop);
+            this.render_frame = requestAnimationFrame(this.render_loop);
             return;
         }
-        setTimeout(this.render_loop, this.frame_period_ms());
+        this.render_timer = setTimeout(this.render_loop, this.frame_period_ms());
     }
 
     private last_width = -1;

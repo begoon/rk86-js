@@ -4,6 +4,13 @@ import type { Renderer } from "../core/rk86_renderer_interface.js";
 
 export type { Renderer };
 
+export interface LightPenCell {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}
+
 const CHAR_WIDTH = 6;
 // charROM glyph height — fixed by the i8275 ↔ charROM interface. The
 // per-row scan-line count comes from screen.char_height (SCN3 low nibble),
@@ -47,6 +54,8 @@ export class CanvasRenderer implements Renderer {
     private lastCursorX = 0;
     private lastCursorY = 0;
 
+    constructor(private readonly onLightPenMove?: (cell: LightPenCell) => void) {}
+
     connect(machine: Machine): void {
         this.machine = machine;
         this.ctx = machine.ui.canvas.getContext("2d")!;
@@ -58,7 +67,10 @@ export class CanvasRenderer implements Renderer {
         const canvas = machine.ui.canvas;
         canvas.onmousemove = this.handleMousemove.bind(this);
         canvas.onmouseup = () => (machine.screen.light_pen_active = 0);
-        canvas.onmousedown = () => (machine.screen.light_pen_active = 1);
+        canvas.onmousedown = (event) => {
+            this.handleMousemove(event);
+            machine.screen.light_pen_active = 1;
+        };
     }
 
     private tintedFont(rgb: number): HTMLCanvasElement | null {
@@ -339,7 +351,17 @@ export class CanvasRenderer implements Renderer {
         const mouseY = clamp((event.clientY - contentTop) / fit, canvas.height - 1);
 
         const { scale_x, scale_y, char_height } = this.machine.screen;
-        this.machine.screen.light_pen_x = Math.floor(mouseX / (CHAR_WIDTH * scale_x));
-        this.machine.screen.light_pen_y = Math.floor(mouseY / (char_height * scale_y));
+        const cellWidth = CHAR_WIDTH * scale_x;
+        const cellHeight = char_height * scale_y;
+        const x = Math.floor(mouseX / cellWidth);
+        const y = Math.floor(mouseY / cellHeight);
+        this.machine.screen.light_pen_x = x;
+        this.machine.screen.light_pen_y = y;
+        this.onLightPenMove?.({
+            left: contentLeft - box.left + x * cellWidth * fit,
+            top: contentTop - box.top + y * cellHeight * fit,
+            width: cellWidth * fit,
+            height: cellHeight * fit,
+        });
     }
 }
