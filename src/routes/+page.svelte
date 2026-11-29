@@ -900,6 +900,9 @@
             >
                 <img class="icon" src={icons["asm"]} alt="Ассемблер" />
             </button>
+            <a href={resolve("/hex")} target="_blank" rel="noopener" class="icon" data-text="Hex-редактор и дизассемблер">
+                <img class="icon" src={icons["hex"]} alt="Hex-редактор и дизассемблер" />
+            </a>
             <button
                 type="button"
                 class="icon"

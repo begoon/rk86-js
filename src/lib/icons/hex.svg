@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white">
+    <defs>
+        <path id="zero" fill-rule="evenodd" d="M0 0h3v5H0z M1 1v3h1V1z"/>
+        <path id="f" d="M0 0h3v1H1v1h2v1H1v2H0z"/>
+    </defs>
+    <g transform="translate(4 3) scale(1 1.5)">
+        <use href="#zero"/><use href="#zero" x="4"/>
+        <use href="#f" x="9"/><use href="#f" x="13"/>
+        <use href="#f" y="7"/><use href="#f" x="4" y="7"/>
+        <use href="#zero" x="9" y="7"/><use href="#zero" x="13" y="7"/>
+    </g>
+</svg>
