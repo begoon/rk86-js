@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test";
+import { i8080_opcode } from "../src/lib/core/i8080_disasm";
+import { decode, character } from "../src/lib/hexview/decode";
+import { sample, uniqueName, rkHeader } from "../src/lib/hexview/library";
+
+test("every 8080 opcode agrees with the emulator decoder", () => {
+    for (let op = 0; op < 256; op++) {
+        const ref = i8080_opcode(op, 0x34, 0x12);
+        const result = decode("8080", Uint8Array.of(op, 0x34, 0x12), 0, 0);
+        expect(result.length).toBe(ref.length);
+        expect(result.tokens.map(t => t.text).join("").replace(/\s/g,"")).toBe(ref.instr!.replace(/\s/g,""));
+    }
+});
+test("prefixed, relative, indirect and truncated instructions", () => {
+    const asm = (cpu: "Z80" | "6502", ...bytes: number[]) => decode(cpu, Uint8Array.from(bytes), 0, 0x2000);
+    expect(asm("Z80", 0xfd,0xcb,0xfe,0x46).tokens.map(t=>t.text).join("")).toBe("BIT 0,(IY-02)");
+    expect(asm("Z80", 0xdd,0x36,0xfe,0xab).tokens.map(t=>t.text).join("")).toBe("LD (IX-02),AB");
+    expect(asm("6502", 0xd0,0xfc).tokens.at(-1)?.target).toBe(0x1ffe);
+    expect(asm("6502", 0x6c,0x34,0x12).tokens.some(t=>t.target===0x1234)).toBe(true);
+    expect(asm("6502",0x6c,0x34).length).toBe(1);
+});
+test("file names, header mapping and character modes", () => {
+    const entries = ["test.rk","test_1.rk"].map(name=>({...sample(),name}));
+    expect(uniqueName("test.rk",entries)).toBe("test_2.rk");
+    expect(rkHeader(Uint8Array.of(0xe6,0x20,0,0x20,0,42))).toEqual({base:0x2000,offset:5});
+    expect(character(0x61,"RK")).toBe("А");
+    expect(character(0x61,"ASCII")).toBe("a");
+});
+
+test("6800 big-endian operands, indexed offsets, and relative branches", () => {
+    const asm = (...bytes: number[]) => decode("6800", Uint8Array.from(bytes), 0, 0x2000);
+    expect(asm(0xce, 0x12, 0x34).tokens).toEqual([{text: "LDX #"}, {text: "1234", target: 0x1234, operandBytes: 2}]);
+    expect(asm(0xbd, 0xab, 0xcd).tokens.at(-1)?.target).toBe(0xabcd);
+    expect(asm(0xa6, 0xfe).tokens.map(t => t.text).join("")).toBe("LDAA FE,X");
+    expect(asm(0x8d, 0xfc).tokens.at(-1)?.target).toBe(0x1ffe);
+    expect(asm(0xbd, 0xab).length).toBe(1);
+    expect(asm(0x02).tokens).toEqual([{text: "DB 02"}]);
+});
