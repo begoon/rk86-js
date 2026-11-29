@@ -13,9 +13,8 @@
         <div class="build-time" id="build-time"></div>
       </div>
       <div class="toolbar">
-        <label for="example">Example:</label>
-        <select id="example">
-          <option value="">— load example —</option>
+        <select id="example" aria-label="Examples">
+          <option value="" selected disabled hidden>Examples</option>
         </select>
         <label for="filename">File:</label>
         <input
@@ -39,6 +38,13 @@
         >
           run <kbd>Ctrl+E</kbd>
         </button>
+        <label id="emulator-destination-label" for="emulator-destination" hidden>
+          into
+        </label>
+        <select id="emulator-destination" hidden>
+          <option value="full">full</option>
+          <option value="inline">Inline</option>
+        </select>
         <button
           type="button"
           id="load-emu"
@@ -71,25 +77,76 @@
           <option value="bin">.bin</option>
         </select>
         <button type="button" id="reset" class="danger">reset</button>
-        <button type="button" id="theme" title="toggle theme">theme</button>
+        <button
+          type="button"
+          id="theme"
+          aria-label="Switch to dark theme"
+          title="Switch to dark theme"
+        >
+          <span aria-hidden="true">☾</span>
+        </button>
       </div>
     </header>
     <main>
       <div class="tabs" id="tabs"></div>
-      <div class="editor">
-        <div class="gutter" id="gutter" aria-hidden="true"></div>
-        <div class="source-wrap">
-          <pre class="hl-text" id="hl-text" aria-hidden="true"></pre>
-          <div class="highlight" id="highlight" aria-hidden="true"></div>
-          <textarea
-            id="source"
-            spellcheck="false"
-            autocomplete="off"
-            autocapitalize="off"
-            autocorrect="off"
-            wrap="off"
-          ></textarea>
+      <div class="workspace">
+        <div class="editor">
+          <div class="gutter" id="gutter" aria-hidden="true"></div>
+          <div class="source-wrap">
+            <pre class="hl-text" id="hl-text" aria-hidden="true"></pre>
+            <div class="highlight" id="highlight" aria-hidden="true"></div>
+            <textarea
+              id="source"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              wrap="off"
+            ></textarea>
+          </div>
         </div>
+        <aside
+          class="inline-emulator"
+          id="inline-emulator"
+          aria-label="Inline emulator"
+          hidden
+        >
+          <div class="inline-emulator-header">
+            <button
+              type="button"
+              id="inline-emulator-handle"
+              aria-label="Move emulator. Use arrow keys to move and Escape to dock."
+              title="Drag to move. Press Escape to dock."
+            >
+              <span aria-hidden="true">⠿</span> Emulator
+            </button>
+            <div
+              class="inline-emulator-controls"
+              id="inline-emulator-controls"
+              hidden
+            >
+              <button type="button" id="inline-emulator-pause">Stop</button>
+              <button
+                type="button"
+                id="inline-emulator-restart"
+                title="Restart the loaded program from scratch"
+              >
+                Restart
+              </button>
+              <button
+                type="button"
+                id="inline-emulator-reset"
+                title="Reset to the monitor"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+          <div class="inline-emulator-content">
+            <div id="inline-emulator-mount"></div>
+            <div id="inline-emulator-status" role="status"></div>
+          </div>
+        </aside>
       </div>
       <div id="error" class="error"></div>
     </main>
