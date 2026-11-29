@@ -1603,7 +1603,7 @@ var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
 if (false) {}
 
 // docs/build-info.ts
-var BUILD_TIME = "2026-11-29 08:51:41";
+var BUILD_TIME = "2026-11-29 09:23:54";
 
 // docs/inline-panel.ts
 var arrowSteps = new Map([
@@ -1777,18 +1777,13 @@ var active = 0;
 var main = null;
 function applyTheme(t) {
   const light = t === "light";
-  document.body.classList.toggle("theme-light", light);
-  themeIcon.textContent = light ? "☾" : "☀︎";
+  document.documentElement.classList.toggle("theme-light", light);
   const label = light ? "Switch to dark theme" : "Switch to light theme";
   themeBtn.setAttribute("aria-label", label);
   themeBtn.title = label;
 }
-function loadTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
-  } catch {
-    return "light";
-  }
+function currentTheme() {
+  return document.documentElement.classList.contains("theme-light") ? "light" : "dark";
 }
 function saveTheme(t) {
   try {
@@ -1815,7 +1810,6 @@ var downloadFormatSel = document.getElementById("download-format");
 var runBinBtn = document.getElementById("run-bin");
 var resetBtn = document.getElementById("reset");
 var themeBtn = document.getElementById("theme");
-var themeIcon = themeBtn.querySelector("span");
 var filenameInput = document.getElementById("filename");
 var mainSelect = document.getElementById("main-file");
 var tabsEl = document.getElementById("tabs");
@@ -2741,11 +2735,11 @@ var buildTimeEl = document.getElementById("build-time");
 if (buildTimeEl && BUILD_TIME)
   buildTimeEl.textContent = BUILD_TIME;
 themeBtn.addEventListener("click", () => {
-  const next = document.body.classList.contains("theme-light") ? "dark" : "light";
+  const next = currentTheme() === "light" ? "dark" : "light";
   applyTheme(next);
   saveTheme(next);
 });
-applyTheme(loadTheme());
+applyTheme(currentTheme());
 function numOrUndef(v) {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
 }
