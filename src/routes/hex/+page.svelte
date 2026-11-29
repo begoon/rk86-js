@@ -44,11 +44,12 @@
     let rowCount = $derived(mode === "Hex" ? Math.ceil((end - file.offset) / columns) : offsets.length);
     let first = $derived(Math.min(rowCount, Math.max(0, Math.floor(scrollTop / rowHeight) - 5)));
     let limit = $derived(Math.min(rowCount, first + Math.ceil(panelHeight / rowHeight) + 12));
-    let rows = $derived.by(() => Array.from({length: limit - first}, (_, i) => {
-        const pos = mode === "Hex" ? file.offset + (first + i) * columns : offsets[first + i];
+    function listingRow(index: number) {
+        const pos = mode === "Hex" ? file.offset + index * columns : offsets[index];
         const instr = mode === "Hex" ? {length: columns, tokens: []} : instruction(pos);
         return {pos, bytes: file.bytes.subarray(pos, Math.min(end, pos + instr.length)), tokens: instr.tokens};
-    }));
+    }
+    let rows = $derived.by(() => Array.from({length: limit - first}, (_, i) => listingRow(first + i)));
 
     function operandPreview(target: number | undefined) {
         if (target === undefined) return "";
@@ -103,6 +104,24 @@
     }
     function downloadEntry(entry: Entry) {
         saveAs(new Blob([entry.bytes.slice()], {type: "application/octet-stream"}), entry.name);
+    }
+    function downloadListing() {
+        const lines = Array.from({length: rowCount}, (_, index) => {
+            const {pos, bytes, tokens} = listingRow(index);
+            const fields = [
+                hex(file.base + pos - file.offset, 4),
+                Array.from(bytes, byte => hex(byte)).join(" "),
+                Array.from(bytes, byte => character(byte, file.encoding)).join(""),
+            ];
+            if (mode === "Disassembly") {
+                fields.push(tokens.map(token => token.text).join(""));
+                const preview = operandPreview(tokens.find(token => token.operandBytes === 2)?.target);
+                if (preview) fields.push(preview);
+            }
+            return fields.join("\t") + "\n";
+        });
+        const suffix = mode === "Hex" ? ".hex.lst" : ".lst";
+        saveAs(new Blob([lines.join("")], {type: "text/plain;charset=utf-8"}), file.name + suffix);
     }
     function deleteEntry(entry: Entry) {
         if (!window.confirm('Delete “' + entry.name + '” from stored files?')) return;
@@ -188,6 +207,7 @@
             <form onsubmit={e => {e.preventDefault(); navigate(parseAddress(String(new FormData(e.currentTarget).get("address"))));}}>
                 <input name="address" aria-label="Go to hexadecimal address" placeholder="Address" maxlength="4" /><button>Go</button>
             </form>
+            <button onclick={downloadListing}>Download</button>
             <button class="theme" aria-label="Dark mode" aria-pressed={dark}
                 title={dark ? "Switch to light mode" : "Switch to dark mode"} onclick={toggleTheme}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
