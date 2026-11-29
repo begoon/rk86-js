@@ -44,7 +44,7 @@
   color-scheme: dark;
 }
 
-body.theme-light {
+:root.theme-light {
   --bg: #ffffff;
   --fg: #1f1f1f;
   --panel: #f3f3f3;
@@ -197,6 +197,11 @@ header h1 {
   padding: 0;
   font-size: 18px;
   line-height: 1;
+}
+
+:root.theme-light .theme-light-icon,
+:root:not(.theme-light) .theme-dark-icon {
+  display: none;
 }
 
 .toolbar button.primary {
