@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { codeRows } from "../src/lib/hexview/listing";
 import { i8080_opcode } from "../src/lib/core/i8080_disasm";
 import { decode, character } from "../src/lib/hexview/decode";
 import { sample, uniqueName, rkHeader } from "../src/lib/hexview/library";
@@ -35,4 +36,17 @@ test("6800 big-endian operands, indexed offsets, and relative branches", () => {
     expect(asm(0x8d, 0xfc).tokens.at(-1)?.target).toBe(0x1ffe);
     expect(asm(0xbd, 0xab).length).toBe(1);
     expect(asm(0x02).tokens).toEqual([{text: "DB 02"}]);
+});
+
+test("data boundaries split truncated code, wrap at 16 bytes, and survive remapping", () => {
+    const file = {...sample(), bytes: new Uint8Array(32), regions: [{start: 2, end: 20}, {start: 21, end: 22}]};
+    file.bytes.set([0x21, 0x34, 0x12]);
+    file.bytes.set([0x21, 0x78, 0x56], 23);
+    const rows = codeRows(file, 26, 0);
+    expect(rows.map(row => [row.pos, row.length])).toEqual([[0,2], [2,16], [18,3], [21,2], [23,3]]);
+    expect(rows[0].tokens[0].text).toBe("DB 21, 34");
+    expect(rows[4].tokens.map(token => token.text).join("")).toBe("LXI H, 5678");
+    expect(codeRows({...file, offset: 17, base: 0xABCD}, 20, 18)[0]).toMatchObject({
+        pos: 17, length: 3, region: file.regions[0], tokens: [],
+    });
 });
