@@ -1,4 +1,5 @@
-import { decode, type Token } from "./decode";
+import monitor8080 from "./8080-monitor.json";
+import { character, decode, hex, type Cpu, type Token } from "./decode";
 import type { DataRegion, Entry } from "./library";
 
 interface CodeRow {
@@ -28,4 +29,33 @@ export function codeRows(file: Entry, end: number, boundary: number, selectionSt
         pos += row.length;
     }
     return rows;
+}
+
+const branchMnemonic = /^(?:JMP|JSR|JP|JNZ|JZ|JNC|JC|JPO|JPE|JM|CALL|CNZ|CZ|CNC|CC|CPO|CPE|CP|CM)\?? /;
+
+// Radio-86RK monitor entry points from https://rk86.ru/monitor/
+const branchComments: Partial<Record<Cpu, Record<string, {comment: string; anchor: string}>>> = { "8080": monitor8080 };
+
+export function operandPreview(file: Entry, end: number, tokens: Token[]): {text: string; kind?: "data" | "code" | "system"; href?: string} {
+    const target = tokens.find(token => token.operandBytes === 2)?.target;
+    if (target === undefined) return {text: ""};
+    const isBranch = branchMnemonic.test(tokens[0].text);
+    const comment = isBranch && branchComments[file.cpu]?.[hex(target, 4)];
+    if (comment) return {kind: "system", text: "; " + comment.comment, href: "https://rk86.ru/monitor/#" + comment.anchor};
+
+    let pos = file.offset + target - file.base;
+    if (pos < file.offset || pos >= end) return {text: ""};
+
+    if (isBranch) {
+        const instructions: string[] = [];
+        while (instructions.length < 6 && pos < end) {
+            const instruction = decode(file.cpu, file.bytes, pos, file.base + pos - file.offset, end);
+            instructions.push(instruction.tokens.map(token => token.text).join(""));
+            pos += instruction.length;
+        }
+        return {kind: "code", text: "; " + instructions.join(", ")};
+    }
+    const bytes = file.bytes.subarray(pos, Math.min(pos + 16, end));
+    return {kind: "data", text: "; " + Array.from(bytes, byte => hex(byte)).join(" ") + " - " +
+        Array.from(bytes, byte => character(byte, file.encoding)).join("")};
 }

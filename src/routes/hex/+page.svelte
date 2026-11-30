@@ -4,7 +4,7 @@
     import { character, hex, type Cpu, type Encoding } from "$lib/hexview/decode";
     import { rkHeader, restore, sample, save, uniqueName, type DataRegion, type Entry } from "$lib/hexview/library";
 
-    import { codeRows } from "$lib/hexview/listing";
+    import { codeRows, operandPreview } from "$lib/hexview/listing";
 
     let entries = $state.raw<Entry[]>([]);
     let active = $state("sample");
@@ -46,15 +46,6 @@
         return {...row, bytes: file.bytes.subarray(row.pos, Math.min(end, row.pos + row.length))};
     }
     let rows = $derived.by(() => Array.from({length: limit - first}, (_, i) => listingRow(first + i)));
-
-    function operandPreview(target: number | undefined) {
-        if (target === undefined) return "";
-        const pos = file.offset + target - file.base;
-        if (pos < file.offset || pos >= end) return "";
-        const bytes = file.bytes.subarray(pos, Math.min(pos + 8, end));
-        return "; " + Array.from(bytes, b => hex(b)).join(" ") + " - " +
-            Array.from(bytes, b => character(b, file.encoding)).join("");
-    }
 
     function persist() {
         try { save(entries, active); storageError = ""; }
@@ -138,7 +129,7 @@
             const prefix = addr + "  " + byteText.padEnd(3 * slots - 1) + "  ";
             if (region) return prefix + chars + "\n";
             const assembly = tokens.map(token => token.text).join("");
-            const preview = operandPreview(tokens.find(token => token.operandBytes === 2)?.target);
+            const preview = operandPreview(file, end, tokens).text;
             return prefix + chars.padEnd(slots) + "  " + (preview ? assembly.padEnd(16) + "  " + preview : assembly) + "\n";
         });
         const suffix = mode === "Hex" ? ".hex.lst" : ".lst";
@@ -322,8 +313,10 @@
                 <td><div class="bytes" style:min-width={mode === "Hex" ? columns * 27 + "px" : undefined}>
                 {@render byteButtons(row.pos, row.bytes)}</div></td>
                 <td class="chars"><div>{#each row.bytes as byte,i}<span class:chosen={selected === file.base+row.pos+i-file.offset}>{character(byte,file.encoding)}</span>{/each}</div></td>
-                {#if mode !== "Hex"}<td class="asm">{#each row.tokens as token}{#if token.target !== undefined}<button class="operand" onclick={() => {selected = file.base + row.pos - file.offset; navigate(token.target!);}}>{token.text}</button>{:else}{token.text}{/if}{/each}</td>
-                    <td class="preview">{operandPreview(row.tokens.find(t => t.operandBytes === 2)?.target)}</td>
+                {#if mode !== "Hex"}
+                    {@const preview = operandPreview(file, end, row.tokens)}
+                    <td class="asm">{#each row.tokens as token}{#if token.target !== undefined}<button class="operand" onclick={() => {selected = file.base + row.pos - file.offset; navigate(token.target!);}}>{token.text}</button>{:else}{token.text}{/if}{/each}</td>
+                    <td class="preview" data-kind={preview.kind}>{#if preview.href}; <a href={preview.href} target="_blank" rel="noopener noreferrer">{preview.text.slice(2)}</a>{:else}{preview.text}{/if}</td>
                 {/if}
             {/if}
             </tr>
@@ -338,12 +331,14 @@
     .viewer{
         --page:#f5f7f6; --text:#182824; --control:#fff; --button:#e1e8e5; --border:#a2b1ac;
         --hover:#d4e9e2; --line:#c6d2cd; --surface:#fff; --muted:#50665e;
+        --preview-data:#76603f; --preview-code:#496783;
         --selection:#285f4e; --link:#17664f; --status:#8a440e; --data-background:#edf5f1;
         background:var(--page);color:var(--text);color-scheme:light;min-height:100vh;font-family:system-ui,sans-serif
     }
     .viewer.dark{
         --page:#101719; --text:#e5edeb; --control:#223034; --button:#192529; --border:#47585b;
         --hover:#34554f; --line:#344346; --surface:#151f22; --muted:#9fb6b0;
+        --preview-data:#d0b792; --preview-code:#a2bed8;
         --selection:#38564f; --link:#81dbbf; --status:#ffc99e; --data-background:#1e302b; color-scheme:dark
     }
     .theme{display:grid;place-items:center;min-width:36px;min-height:36px}
@@ -361,7 +356,10 @@
     table{--byte-width:27px;font:14px/24px ui-monospace,monospace;border-collapse:collapse;white-space:pre}
     thead{position:sticky;top:0;background:var(--surface);z-index:1}
     th,td{text-align:left;padding:0 6px}th{font-size:12px;font-weight:500;color:var(--muted)}
-    .preview{color:var(--muted)}
+    .preview[data-kind="data"]{color:var(--preview-data)}
+    .preview[data-kind="code"]{color:var(--preview-code)}
+    .preview[data-kind="system"]{color:var(--link)}
+    .preview a{color:inherit;text-decoration:underline}
     .encoding-heading{display:inline-block;min-width:5ch}
     .addr{color:var(--muted);width:72px}.bytes{display:flex}
     .byte,.editor,.operand{font:inherit;border:0;border-radius:2px;padding:0;background:transparent}
