@@ -470,7 +470,7 @@ export async function main(host: HostCallbacks) {
     machine.screen.start(new CanvasRenderer());
     console.log("экран запущен");
 
-    const url = window.location.href;
+    const url = window.location.search;
 
     let match;
     const auto_run = (match = url.match(/(file|run)=([^&]+)/)) ? decodeURIComponent(match[2]) : null;
