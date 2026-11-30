@@ -257,8 +257,22 @@ on every build/dev.
   component builders set it to `console.log`; tests set it to
   `() => {}` to silence "установлен размер экрана…" noise. Core
   modules use `this.machine.log(...)`, never `console.log`.
-- Keyboard shortcuts: `Cmd/Ctrl+K` then a letter key (`D` for
-  debugger, `A` for assembler, etc.).
+- Commands: one registry, the `commands` array in `+page.svelte`
+  (type `Command` and `GROUPS` in `src/routes/commands.ts`). The
+  toolbar (`Toolbar.svelte`), its dropdown menus, the on/off chips and
+  the `Cmd/Ctrl+K` palette (`CommandPalette.svelte`) are all rendered
+  from it — add a new action there, not as markup. Fields: `group`
+  (Машина/Программа/Состояние/Инструменты/Ввод/Справка), `key`
+  (letter after Cmd/Ctrl+K), `hotkey` (direct emulator key such as
+  F10, display only), `quick` (icon on the toolbar, otherwise only in
+  the group's ▾ menu), `chip` (text toggle at top right), `active`,
+  `disabled`, `flash`, `keywords` (palette search aliases).
+- Toolbar tooltips are CSS (`data-tip`) under the hovered control;
+  the corner `#hint` (`data-text`) is used only by the debugger canvas.
+- Keyboard shortcuts: `Cmd/Ctrl+K` opens the command palette. With an
+  empty search box a bound letter runs its command at once (`D`
+  debugger, `A` assembler, etc.); Space, Cyrillic or an unbound
+  character starts a search over labels, group names and `keywords`.
 - Icon buttons in toolbar are non-focusable (`tabindex=-1`) to
   prevent accidental activation via Enter/Space.
 - Dialogs blur active element on close to prevent focus returning to
