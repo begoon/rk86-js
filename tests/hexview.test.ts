@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { codeRows } from "../src/lib/hexview/listing";
+import { codeRows, operandPreview } from "../src/lib/hexview/listing";
 import { i8080_opcode } from "../src/lib/core/i8080_disasm";
 import { decode, character } from "../src/lib/hexview/decode";
 import { sample, uniqueName, rkHeader } from "../src/lib/hexview/library";
@@ -44,9 +44,34 @@ test("data boundaries split truncated code, wrap at 16 bytes, and survive remapp
     file.bytes.set([0x21, 0x78, 0x56], 23);
     const rows = codeRows(file, 26, 0);
     expect(rows.map(row => [row.pos, row.length])).toEqual([[0,2], [2,16], [18,3], [21,2], [23,3]]);
+    const asmRows = codeRows({...file, mode: "Asm", base: 0xABCB}, 26, 0);
+    expect(asmRows.map(row => [row.pos, row.length])).toEqual([[0,2], [2,0], [2,8], [10,8], [18,3], [21,0], [21,2], [23,3]]);
+    expect(asmRows.filter(row => !row.length).map(row => row.tokens[0].text)).toEqual(["ABCD:", "ABE0:"]);
     expect(rows[0].tokens[0].text).toBe("DB 21, 34");
     expect(rows[4].tokens.map(token => token.text).join("")).toBe("LXI H, 5678");
     expect(codeRows({...file, offset: 17, base: 0xABCD}, 20, 18)[0]).toMatchObject({
         pos: 17, length: 3, region: file.regions[0], tokens: [],
     });
+});
+
+test("operand previews show up to six instructions or sixteen bytes at the mapped address", () => {
+    const file = {...sample(), base: 0x2000, offset: 1, bytes: Uint8Array.of(0xff, 0x3e, 0x41, 0xc9, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0xc9, 0x42, 0x43, 0x44, 0xc9)};
+    const preview = (op: number, low = 0) => operandPreview(file, file.bytes.length,
+        decode("8080", Uint8Array.of(op, low, 0x20), 0, 0).tokens).text;
+    expect(preview(0xc2)).toBe("; MVI A, 41, RET, NOP, RST 7, NOP, NOP");
+    expect(preview(0xcc, 16)).toBe("; RET");
+    expect(preview(0xcd, 17)).toBe("");
+    expect(preview(0x21)).toBe("; 3E 41 C9 00 FF 00 00 00 00 00 00 00 C9 42 43 44 - >A...........BCD");
+});
+
+test("monitor comments apply to 8080 word branches even outside the file", () => {
+    const preview = (cpu: "8080" | "Z80", op: number, base: number) => {
+        const file = {...sample(), cpu, base, bytes: Uint8Array.of(0)};
+        const {tokens} = decode(cpu, Uint8Array.of(op, 0x09, 0xf8), 0, 0);
+        return operandPreview(file, file.bytes.length, tokens);
+    };
+    expect(preview("8080", 0xcd, 0)).toEqual({kind: "system", text: "; вывод символа на экран (C - символ)", href: "https://rk86.ru/monitor/#FCBA"});
+    expect(preview("8080", 0xc2, 0xf809).text).toBe("; вывод символа на экран (C - символ)");
+    expect(preview("8080", 0x21, 0xf809)).toEqual({kind: "data", text: "; 00 - ."});
+    expect(preview("Z80", 0xcd, 0xf809)).toEqual({kind: "code", text: "; NOP"});
 });

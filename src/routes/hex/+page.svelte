@@ -4,12 +4,12 @@
     import { character, hex, type Cpu, type Encoding } from "$lib/hexview/decode";
     import { rkHeader, restore, sample, save, uniqueName, type DataRegion, type Entry } from "$lib/hexview/library";
 
-    import { codeRows } from "$lib/hexview/listing";
+    import { codeRows, operandPreview } from "$lib/hexview/listing";
 
     let entries = $state.raw<Entry[]>([]);
     let active = $state("sample");
     let file = $derived(entries.find(e => e.id === active) ?? entries[0]);
-    const modes = ["Hex", "Disassembly"] as const;
+    const modes = ["Hex", "Disassembly", "Asm"] as const;
     let mode = $derived(file?.mode ?? "Hex");
     let width = $state("16");
     let panelWidth = $state(800);
@@ -35,7 +35,8 @@
 
     let selection = $state<{start: number | null} | null>(null);
     let prompt = $derived(selection && (selection.start === null ? "Click the start address." : "Click the end address."));
-    let code = $derived(mode === "Disassembly" ? codeRows(file, end, boundary, selection?.start) : []);
+    let code = $derived(mode !== "Hex" ? codeRows(file, end, boundary, selection?.start) : []);
+    let tableColumns = $derived(mode === "Asm" ? 2 : mode === "Hex" ? 3 : 5);
     let rowCount = $derived(mode === "Hex" ? Math.ceil((end - file.offset) / columns) : code.length);
     let first = $derived(Math.min(rowCount, Math.max(0, Math.floor(scrollTop / rowHeight) - 5)));
     let limit = $derived(Math.min(rowCount, first + Math.ceil(panelHeight / rowHeight) + 12));
@@ -43,18 +44,13 @@
         const row = mode === "Hex"
             ? {pos: file.offset + index * columns, length: columns, tokens: [], region: undefined}
             : code[index];
-        return {...row, bytes: file.bytes.subarray(row.pos, Math.min(end, row.pos + row.length))};
+        const bytes = file.bytes.subarray(row.pos, Math.min(end, row.pos + row.length));
+        const tokens = mode === "Asm" && row.region
+            ? [{text: "DB " + Array.from(bytes, byte => hex(byte)).join(", ")}]
+            : row.tokens;
+        return {...row, bytes, tokens};
     }
     let rows = $derived.by(() => Array.from({length: limit - first}, (_, i) => listingRow(first + i)));
-
-    function operandPreview(target: number | undefined) {
-        if (target === undefined) return "";
-        const pos = file.offset + target - file.base;
-        if (pos < file.offset || pos >= end) return "";
-        const bytes = file.bytes.subarray(pos, Math.min(pos + 8, end));
-        return "; " + Array.from(bytes, b => hex(b)).join(" ") + " - " +
-            Array.from(bytes, b => character(b, file.encoding)).join("");
-    }
 
     function persist() {
         try { save(entries, active); storageError = ""; }
@@ -136,12 +132,13 @@
 
             const slots = region ? 16 : file.cpu === "Z80" ? 4 : 3;
             const prefix = addr + "  " + byteText.padEnd(3 * slots - 1) + "  ";
-            if (region) return prefix + chars + "\n";
+            if (region && mode === "Disassembly") return prefix + chars + "\n";
             const assembly = tokens.map(token => token.text).join("");
-            const preview = operandPreview(tokens.find(token => token.operandBytes === 2)?.target);
-            return prefix + chars.padEnd(slots) + "  " + (preview ? assembly.padEnd(16) + "  " + preview : assembly) + "\n";
+            const preview = operandPreview(file, end, tokens).text;
+            const instruction = preview ? assembly.padEnd(16) + "  " + preview : assembly;
+            return (mode === "Asm" ? "" : prefix + chars.padEnd(slots) + "  ") + instruction + "\n";
         });
-        const suffix = mode === "Hex" ? ".hex.lst" : ".lst";
+        const suffix = {Hex: ".hex.lst", Disassembly: ".lst", Asm: ".asm"}[mode];
         saveAs(new Blob([lines.join("")], {type: "text/plain;charset=utf-8"}), file.name + suffix);
     }
     function deleteEntry(entry: Entry) {
@@ -177,7 +174,7 @@
     async function position(target: number) {
         address = selected = target; editing = null; message = "";
         await tick();
-        const row = mode === "Hex" ? Math.floor((target - file.base) / columns) : code.findIndex(row => boundary >= row.pos && boundary < row.pos + row.length);
+        const row = mode === "Hex" ? Math.floor((target - file.base) / columns) : code.findIndex(row => boundary === row.pos || (boundary > row.pos && boundary < row.pos + row.length));
         pane.scrollTop = Math.max(0, row) * rowHeight;
     }
     function historyMove(source: number[], destination: number[]) {
@@ -277,7 +274,14 @@
         <label>Encoding<select aria-label="Encoding" value={file.encoding} onchange={e => update({encoding:e.currentTarget.value as Encoding})}><option>ASCII</option><option>RK</option></select></label>
         <label>CPU<select aria-label="CPU" value={file.cpu} onchange={e => update({cpu:e.currentTarget.value as Cpu})}><option>8080</option><option>Z80</option><option>6502</option><option>6800</option></select></label>
     </section>
-    {#if message || prompt || storageError}<p role="status">{message} {prompt ?? ""} {storageError}</p>{/if}
+    {#if message || prompt || storageError}
+        <p role="status">
+            {#if message}
+                {message} <button type="button" class="dismiss" aria-label="Dismiss message" title="Dismiss message" onclick={() => message = ""}>×</button>
+            {/if}
+            {prompt ?? ""} {storageError}
+        </p>
+    {/if}
     {#snippet byteButtons(start: number, bytes: Uint8Array)}
         {#each bytes as byte, i}
             {@const pos = start+i}
@@ -300,14 +304,15 @@
         {#if mode === "Disassembly"}
             <colgroup><col class="address-col" /><col class="bytes-col" /><col class="chars-col" /><col class="instruction-col" /><col /></colgroup>
         {/if}
-        <thead><tr><th>Address</th><th>Bytes</th><th><span class="encoding-heading">{file.encoding}</span></th>{#if mode !== "Hex"}<th>Instruction</th><th>Operand preview</th>{/if}</tr></thead>
+        <thead><tr>{#if mode !== "Asm"}<th>Address</th><th>Bytes</th><th><span class="encoding-heading">{file.encoding}</span></th>{/if}{#if mode !== "Hex"}<th>Instruction</th><th>Operand preview</th>{/if}</tr></thead>
         <tbody>
-        {#if first > 0}<tr aria-hidden="true" style:height={first * rowHeight + "px"}><td colspan={mode === "Hex" ? 3 : 5}></td></tr>{/if}
-        {#each rows as row (row.pos)}
+        {#if first > 0}<tr aria-hidden="true" style:height={first * rowHeight + "px"}><td colspan={tableColumns}></td></tr>{/if}
+        {#each rows as row (row.length === 0 ? "label-" + row.pos : row.pos)}
             {@const label = hex(file.base + row.pos - file.offset,4)}
             <tr class:data-region={!!row.region}
                 class:region-start={row.region && row.pos === Math.max(file.offset, row.region.start)}
                 class:region-end={row.region && row.pos + row.length === Math.min(end, row.region.end + 1)}>
+            {#if mode !== "Asm"}
                 <td class="addr">
                 {#if selection || row.region}
                     <button class="address-button" class:chosen={selection?.start === row.pos}
@@ -316,19 +321,24 @@
                         ondblclick={() => convertToCode(row.region)}>{label}</button>
                 {:else}{label}{/if}
             </td>
-            {#if row.region}
+            {/if}
+            {#if row.region && mode === "Disassembly"}
                 <td colspan="4"><div class="data-row"><div class="data-bytes">{@render byteButtons(row.pos, row.bytes)}</div><span>{Array.from(row.bytes, byte => character(byte, file.encoding)).join("")}</span></div></td>
             {:else}
+                {#if mode !== "Asm"}
                 <td><div class="bytes" style:min-width={mode === "Hex" ? columns * 27 + "px" : undefined}>
                 {@render byteButtons(row.pos, row.bytes)}</div></td>
                 <td class="chars"><div>{#each row.bytes as byte,i}<span class:chosen={selected === file.base+row.pos+i-file.offset}>{character(byte,file.encoding)}</span>{/each}</div></td>
-                {#if mode !== "Hex"}<td class="asm">{#each row.tokens as token}{#if token.target !== undefined}<button class="operand" onclick={() => {selected = file.base + row.pos - file.offset; navigate(token.target!);}}>{token.text}</button>{:else}{token.text}{/if}{/each}</td>
-                    <td class="preview">{operandPreview(row.tokens.find(t => t.operandBytes === 2)?.target)}</td>
+                {/if}
+                {#if mode !== "Hex"}
+                    {@const preview = operandPreview(file, end, row.tokens)}
+                    <td class="asm" class:block-label={row.length === 0}>{#each row.tokens as token}{#if token.target !== undefined}<button class="operand" onclick={() => {selected = file.base + row.pos - file.offset; navigate(token.target!);}}>{token.text}</button>{:else}{token.text}{/if}{/each}</td>
+                    <td class="preview" data-kind={preview.kind}>{#if preview.href}; <a href={preview.href} target="_blank" rel="noopener noreferrer">{preview.text.slice(2)}</a>{:else}{preview.text}{/if}</td>
                 {/if}
             {/if}
             </tr>
         {/each}
-        {#if limit < rowCount}<tr aria-hidden="true" style:height={(rowCount - limit) * rowHeight + "px"}><td colspan={mode === "Hex" ? 3 : 5}></td></tr>{/if}
+        {#if limit < rowCount}<tr aria-hidden="true" style:height={(rowCount - limit) * rowHeight + "px"}><td colspan={tableColumns}></td></tr>{/if}
         </tbody></table>
     </div>
     {/if}
@@ -338,12 +348,14 @@
     .viewer{
         --page:#f5f7f6; --text:#182824; --control:#fff; --button:#e1e8e5; --border:#a2b1ac;
         --hover:#d4e9e2; --line:#c6d2cd; --surface:#fff; --muted:#50665e;
+        --preview-data:#76603f; --preview-code:#496783;
         --selection:#285f4e; --link:#17664f; --status:#8a440e; --data-background:#edf5f1;
         background:var(--page);color:var(--text);color-scheme:light;min-height:100vh;font-family:system-ui,sans-serif
     }
     .viewer.dark{
         --page:#101719; --text:#e5edeb; --control:#223034; --button:#192529; --border:#47585b;
         --hover:#34554f; --line:#344346; --surface:#151f22; --muted:#9fb6b0;
+        --preview-data:#d0b792; --preview-code:#a2bed8;
         --selection:#38564f; --link:#81dbbf; --status:#ffc99e; --data-background:#1e302b; color-scheme:dark
     }
     .theme{display:grid;place-items:center;min-width:36px;min-height:36px}
@@ -361,7 +373,10 @@
     table{--byte-width:27px;font:14px/24px ui-monospace,monospace;border-collapse:collapse;white-space:pre}
     thead{position:sticky;top:0;background:var(--surface);z-index:1}
     th,td{text-align:left;padding:0 6px}th{font-size:12px;font-weight:500;color:var(--muted)}
-    .preview{color:var(--muted)}
+    .block-label, .preview[data-kind="data"]{color:var(--preview-data)}
+    .preview[data-kind="code"]{color:var(--preview-code)}
+    .preview[data-kind="system"]{color:var(--link)}
+    .preview a{color:inherit;text-decoration:underline}
     .encoding-heading{display:inline-block;min-width:5ch}
     .addr{color:var(--muted);width:72px}.bytes{display:flex}
     .byte,.editor,.operand{font:inherit;border:0;border-radius:2px;padding:0;background:transparent}
@@ -391,4 +406,5 @@
     .file-row .delete{font-size:20px;line-height:1}
     .file-row button:first-child{display:flex;justify-content:space-between;gap:12px;text-align:left;flex-wrap:wrap}
     p{color:var(--status);margin-bottom:8px}
+    .dismiss{background:transparent;border:0;padding:0;min-width:24px;min-height:24px}
 </style>
