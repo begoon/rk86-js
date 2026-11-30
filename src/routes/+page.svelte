@@ -782,6 +782,7 @@
         { id: "hwid", group: "input", label: "Аппаратный ID (STC×4)", icon: icons["hwid"], key: "i", chip: "HWID", active: hardwareIdMode, keywords: "hardware id stc", run: toggleHardwareId },
         // Справка
         { id: "help", group: "help", label: "Руководство", icon: icons["help"], keywords: "help manual", run: () => openUrl("https://github.com/begoon/rk86-js/blob/master/info/HELP.md") },
+        { id: "monitor", group: "help", label: "Листинг Монитора Радио-86РК", icon: icons["asm"], keywords: "monitor rom listing ПЗУ подпрограммы", run: () => openUrl("https://rk86.ru/monitor/") },
         { id: "web", group: "help", label: "Веб-компоненты", icon: icons["web"], keywords: "web component", run: () => openUrl(`${base}/web/`) },
         { id: "hub", group: "help", label: "Хаб", icon: icons["hub"], keywords: "hub", run: () => openUrl("https://hub.rk86.ru") },
         { id: "bug", group: "help", label: "Сообщить об ошибке", icon: icons["issue"], keywords: "bug issue github", run: reportIssue },
