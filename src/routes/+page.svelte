@@ -2,7 +2,7 @@
     import { type Machine } from "$lib/core/rk86_machine";
     import { Keyboard as RkKeyboard } from "$lib/core/rk86_keyboard";
 
-    let shortcutsDialog = $state<HTMLDialogElement>();
+    let palette = $state<CommandPalette>();
     let hintText = $state("");
 
     import { asset, base, resolve } from "$app/paths";
@@ -24,6 +24,9 @@
     import { loadAllProfiles, saveActiveProfileName, saveCustomProfiles } from "$lib/web/profile_store";
     import { emit_rk86_binary, RK86_EXTENSIONS } from "$lib/core/rk86_file_emit";
     import BreakpointEditor from "./BreakpointEditor.svelte";
+    import CommandPalette from "./CommandPalette.svelte";
+    import Toolbar from "./Toolbar.svelte";
+    import type { Command } from "./commands";
     import CatalogSelector from "./CatalogSelector.svelte";
     import Disassembler from "./Disassembler.svelte";
     import FreezeSelector from "./FreezeSelector.svelte";
@@ -165,8 +168,7 @@
         return `https://github.com/begoon/rk86-js/issues/new?${params}`;
     }
 
-    function reportIssue(e: MouseEvent) {
-        e.preventDefault();
+    function reportIssue() {
         const copied = copyScreenshotToClipboard();
         window.open(issueUrl(copied), "_blank", "noopener");
     }
@@ -338,10 +340,10 @@
     let pausedBeforeShortcuts: boolean | null = null;
 
     function openShortcuts() {
-        if (shortcutsDialog?.open) return;
+        if (palette?.isOpen()) return;
         pausedBeforeShortcuts = paused;
         if (!paused) machine?.pause(true);
-        shortcutsDialog?.showModal();
+        palette?.open();
     }
 
     function onShortcutsClose() {
@@ -413,49 +415,19 @@
         }
     }
 
-    const shortcuts: Record<string, () => void> = {
-        f: toggleFullscreen,
-        c: () => machine?.reset(),
-        r: () => machine?.restart(),
-        p: togglePaused,
-        s: toggleSound,
-        a: openAssembler,
-        v: toggleVisualizer,
-        d: toggleDebugger,
-        t: toggleTurbo,
-        j: toggleQwerty,
-        i: toggleHardwareId,
-        b: () => (keyboardVisible = !keyboardVisible),
-        l: () => openCatalog(),
-        o: () => window.open(resolve("/catalog"), "_blank"),
-        u: () => uploadInput?.click(),
-        g: () => machine?.runLoadedFile(),
-        w: () => machine?.ui.emulator_snapshot(),
-        z: freezeNow,
-        x: openFreezeSelector,
-        n: () => textConverterDialog?.showModal(),
-        m: openProfileEditor,
-    };
 
     function onKeyDown(e: KeyboardEvent) {
         if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
-            if (shortcutsDialog?.open) {
-                shortcutsDialog.close();
+            if (palette?.isOpen()) {
+                palette.close();
             } else {
                 openShortcuts();
             }
             return;
         }
-        if (shortcutsDialog?.open) {
-            const action = shortcuts[e.key];
-            if (action) {
-                e.preventDefault();
-                shortcutsDialog.close();
-                action();
-            }
-            return;
-        }
+        // The palette handles its own keys (search, arrows, letter shortcuts).
+        if (palette?.isOpen()) return;
         if (catalogDialog?.open) return;
         if (freezeDialog?.open) return;
         if (profileDialog?.open) return;
@@ -765,6 +737,55 @@
         // as Catalog → Запустить.
         setTimeout(() => machine?.runLoadedFile(), 500);
     }
+
+    function openUrl(url: string) {
+        window.open(url, "_blank", "noopener");
+    }
+
+    // Every toolbar button, menu item, status chip and Cmd/Ctrl+K entry.
+    // Order inside a group is the order in its menu and in the palette.
+    const commands: Command[] = $derived([
+        // Машина
+        { id: "reset", group: "machine", label: "Сигнал RESET", icon: icons["reset"], key: "c", quick: true, keywords: "reset сброс", run: () => machine?.reset() },
+        { id: "restart", group: "machine", label: "Перезапустить эмулятор", icon: icons["power-off"], key: "r", quick: true, keywords: "restart power", run: () => machine?.restart() },
+        { id: "pause", group: "machine", label: paused ? "Продолжить работу процессора" : "Приостановить процессор", icon: paused ? icons["paused"] : icons["pause"], key: "p", quick: true, active: paused, keywords: "pause пауза", run: togglePaused },
+        { id: "fullscreen", group: "machine", label: "Полноэкранный режим", icon: icons["fullscreen"], key: "f", quick: true, keywords: "fullscreen", run: toggleFullscreen },
+        { id: "turbo", group: "machine", label: "Турбо-режим", icon: icons["turbo"], key: "t", chip: "ТУРБО", active: turboMode, keywords: "turbo speed скорость", run: toggleTurbo },
+        { id: "sound", group: "machine", label: "Звук", icon: soundEnabled ? icons["sound"] : icons["sound-muted"], key: "s", chip: "ЗВУК", active: soundEnabled, keywords: "sound audio", run: toggleSound },
+        { id: "profiles", group: "machine", label: "Профили оборудования…", icon: icons["profile"], key: "m", active: ui.profileName !== CLASSIC_PROFILE_NAME, keywords: "profile hardware", run: openProfileEditor },
+        // Программа
+        { id: "catalog", group: "program", label: "Выбрать файл из каталога…", icon: icons["catalog"], key: "l", quick: true, keywords: "catalog load", run: () => openCatalog() },
+        { id: "upload", group: "program", label: "Загрузить внешний файл…", icon: icons["upload"], key: "u", quick: true, keywords: "upload open file", run: () => uploadInput?.click() },
+        { id: "run", group: "program", label: "Запустить программу", icon: icons["run"], key: "g", quick: true, keywords: "run go", run: () => machine?.runLoadedFile() },
+        { id: "catalog-page", group: "program", label: "Каталог программ (новая вкладка)", icon: icons["open-catalog"], key: "o", keywords: "catalog", run: () => openUrl(resolve("/catalog")) },
+        // Состояние
+        { id: "screenshot", group: "state", label: "Снимок экрана", icon: icons["screenshot"], key: "e", keywords: "screenshot png", run: () => machine?.ui.screenshot() },
+        { id: "memory-save", group: "state", label: "Сохранить память в файл…", icon: icons["memory"], keywords: "memory dump save", run: openMemorySaveDialog },
+        { id: "snapshot", group: "state", label: "Сохранить полное состояние", icon: icons["snapshot"], key: "w", keywords: "snapshot save json", run: () => machine?.ui.emulator_snapshot() },
+        { id: "freeze", group: "state", label: `Заморозить состояние (${freezes.length}/${FREEZE_CAP})`, icon: icons["freeze"], key: "z", flash: freezeFlash, keywords: "freeze", run: freezeNow },
+        { id: "restore", group: "state", label: freezes.length === 0 ? "Нет замороженных состояний" : `Восстановить состояние (${freezes.length})…`, icon: icons["restore"], key: "x", disabled: freezes.length === 0, keywords: "restore unfreeze", run: openFreezeSelector },
+        // Инструменты
+        { id: "debugger", group: "tools", label: "Отладчик", icon: icons["debug"], key: "d", quick: true, active: debuggerVisible, keywords: "debugger disassembler breakpoints", run: toggleDebugger },
+        { id: "visualizer", group: "tools", label: "Визуализация", icon: icons["visualizer"], key: "v", active: visualizerVisible, keywords: "visualizer opcodes", run: toggleVisualizer },
+        { id: "asm", group: "tools", label: "Ассемблер", icon: icons["asm"], key: "a", keywords: "assembler asm8", run: openAssembler },
+        { id: "iasm", group: "tools", label: "Классический ассемблер", icon: icons["iasm"], keywords: "assembler classic i8080asm", run: openIasm },
+        { id: "hex", group: "tools", label: "Hex-редактор и дизассемблер", icon: icons["hex"], key: "h", keywords: "hex editor disassembler", run: () => openUrl(resolve("/hex")) },
+        { id: "c8080", group: "tools", label: "Компилятор C", icon: icons["c8080"], keywords: "c compiler c8080", run: openC8080 },
+        { id: "plm80", group: "tools", label: "Компилятор PL/M-80", icon: icons["plm80"], keywords: "plm pl/m compiler", run: openPlm80 },
+        { id: "tape", group: "tools", label: "Визуализатор WAV-лент", icon: icons["tape"], keywords: "tape wav cassette", run: openTape },
+        { id: "file-analyzer", group: "tools", label: "Анализатор РК-файла", icon: icons["file-analyzer"], keywords: "file analyzer rk", run: openFileAnalyzer },
+        // Ввод
+        { id: "ruslat", group: "input", label: "Переключить РУС/ЛАТ", hotkey: "F10", chip: ui.rusLat ? "РУС" : "ЛАТ", active: ui.rusLat, keywords: "rus lat layout раскладка", run: toggleRusLat },
+        { id: "qwerty", group: "input", label: "Прямой ввод (QWERTY → ЙЦУКЕН)", icon: icons["qwerty"], key: "j", chip: "QWERTY", active: qwertyMode, keywords: "qwerty direct input", run: toggleQwerty },
+        { id: "keyboard", group: "input", label: "Экранная клавиатура", icon: icons["keyboard"], key: "b", active: keyboardVisible, keywords: "keyboard help", run: () => (keyboardVisible = !keyboardVisible) },
+        { id: "text-converter", group: "input", label: "Кириллица → РК…", icon: icons["koi7"], key: "n", keywords: "koi7 text converter", run: () => textConverterDialog?.showModal() },
+        { id: "hwid", group: "input", label: "Аппаратный ID (STC×4)", icon: icons["hwid"], key: "i", chip: "HWID", active: hardwareIdMode, keywords: "hardware id stc", run: toggleHardwareId },
+        // Справка
+        { id: "help", group: "help", label: "Руководство", icon: icons["help"], keywords: "help manual", run: () => openUrl("https://github.com/begoon/rk86-js/blob/master/info/HELP.md") },
+        { id: "web", group: "help", label: "Веб-компоненты", icon: icons["web"], keywords: "web component", run: () => openUrl(`${base}/web/`) },
+        { id: "hub", group: "help", label: "Хаб", icon: icons["hub"], keywords: "hub", run: () => openUrl("https://hub.rk86.ru") },
+        { id: "bug", group: "help", label: "Сообщить об ошибке", icon: icons["issue"], keywords: "bug issue github", run: reportIssue },
+    ]);
 </script>
 
 <svelte:window on:keydown={onKeyDown} on:keyup={onKeyUp} on:blur={releaseAllKeys} />
@@ -799,264 +820,27 @@
             if (focusable) e.preventDefault();
         }}
     >
-        <button class="icon" data-text="Сигнал RESET" onclick={() => machine?.reset()}>
-            <img class="icon" src={icons["reset"]} alt="Сигнал RESET" />
-        </button>
-        <button class="icon" data-text="Перезапустить эмулятор" onclick={() => machine?.restart()}>
-            <img class="icon" src={icons["power-off"]} alt="Перезапустить эмулятор" />
-        </button>
-        <button class="icon" data-text="Приостановить процессор" onclick={togglePaused}>
-            {#if paused}
-                <img class="icon" src={icons["paused"]} alt="Процессор приостановлен" />
-            {:else}
-                <img class="icon" src={icons["pause"]} alt="Приостановить процессор" />
-            {/if}
-        </button>
-        <button class="icon" data-text="Полноэкранный режим" onclick={toggleFullscreen}>
-            <img class="icon" src={icons["fullscreen"]} alt="Полноэкранный режим" />
-        </button>
-        <button
-            type="button"
-            class="icon"
-            class:active={keyboardVisible}
-            data-text="Клавиатура"
-            onclick={() => (keyboardVisible = !keyboardVisible)}
-        >
-            <img class="icon" src={icons["keyboard"]} alt="Клавиатура" />
-        </button>
-        <button
-            type="button"
-            class="icon"
-            data-text="Помощь"
-            onclick={() => window.open("https://github.com/begoon/rk86-js/blob/master/info/HELP.md", "_blank")}
-        >
-            <img class="icon" src={icons["help"]} alt="Помощь" />
-        </button>
-        <a href={resolve("/catalog")} class="icon" data-text="Каталог программ">
-            <img class="icon" src={icons["open-catalog"]} alt="Каталог программ" />
-        </a>
-        <a href="{base}/web/" target="_blank" rel="noopener" class="icon" data-text="Веб-компоненты">
-            <img class="icon" src={icons["web"]} alt="Веб-компоненты" />
-        </a>
-        <a href="https://hub.rk86.ru" target="_blank" rel="noopener" class="icon" data-text="Хаб">
-            <img class="icon" src={icons["hub"]} alt="Хаб" />
-        </a>
-        <a
-            href="https://github.com/begoon/rk86-js/issues/new"
-            target="_blank"
-            rel="noopener"
-            class="icon"
-            data-text="Сообщить об ошибке"
-            onclick={reportIssue}
-        >
-            <img class="icon" src={icons["bug"]} alt="Сообщить об ошибке" />
-        </a>
-        <a
-            href="https://donate.stripe.com/eVa9ATeZr18u2o8289"
-            target="_blank"
-            rel="noopener"
-            style="margin: 0 auto; color: white; font-family: monospace; align-self: center;"
-        >Поддержать проект</a>
-        <!-- Кнопки справа -->
-        <div style="display: flex; align-items: center; gap: 4px">
-            <button class="icon" data-text="Запись на ленту" aria-label="Запись на ленту">
+        <Toolbar {commands}>
+            {#snippet center()}
+                <a
+                    href="https://donate.stripe.com/eVa9ATeZr18u2o8289"
+                    target="_blank"
+                    rel="noopener"
+                    style="color: white; font-family: monospace;"
+                >Поддержать проект</a>
+            {/snippet}
+            {#snippet trailing()}
                 {#if ui.tapeActivityActive}
-                    {#if ui.tapeHighlight}
-                        <img class="icon" src={icons["tape-data"]} alt="Данные ленты" />
-                    {:else}
-                        <img class="icon" src={icons["tape-preamble"]} alt="Преамбула ленты" />
-                    {/if}
+                    <img
+                        class="icon"
+                        src={ui.tapeHighlight ? icons["tape-data"] : icons["tape-preamble"]}
+                        alt="Запись на ленту"
+                        title="Запись на ленту"
+                    />
                 {/if}
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Выбрать файл из каталога"
-                onclick={() => openCatalog()}
-            >
-                <img class="icon" src={icons["catalog"]} alt="Выбрать файл из каталога" />
-            </button>
-            <input
-                bind:this={uploadInput}
-                style="display: none"
-                type="file"
-                onchange={async (e) => {
-                    const file = (e.target as HTMLInputElement).files?.[0];
-                    if (file) await machine?.uploadFile(file);
-                    if (uploadInput) uploadInput.value = "";
-                }}
-            />
-            <button type="button" class="icon" data-text="Загрузить внешний файл" onclick={() => uploadInput?.click()}>
-                <img class="icon" src={icons["upload"]} alt="Загрузить внешний файл" />
-            </button>
-            <button type="button" class="icon" data-text="Запустить программу" onclick={() => machine?.runLoadedFile()}>
-                <img class="icon" src={icons["run"]} alt="Запустить программу" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Ассемблер"
-                onclick={openAssembler}
-            >
-                <img class="icon" src={icons["asm"]} alt="Ассемблер" />
-            </button>
-            <a href={resolve("/hex")} target="_blank" rel="noopener" class="icon" data-text="Hex-редактор и дизассемблер">
-                <img class="icon" src={icons["hex"]} alt="Hex-редактор и дизассемблер" />
-            </a>
-            <button
-                type="button"
-                class="icon"
-                data-text="Классический ассемблер"
-                onclick={openIasm}
-            >
-                <img class="icon" src={icons["iasm"]} alt="Классический ассемблер" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Компилятор C"
-                onclick={openC8080}
-            >
-                <img class="icon" src={icons["c8080"]} alt="Компилятор C" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Компилятор PL/M-80"
-                onclick={openPlm80}
-            >
-                <img class="icon" src={icons["plm80"]} alt="Компилятор PL/M-80" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Кириллица → РК"
-                onclick={() => textConverterDialog?.showModal()}
-            >
-                <img class="icon" src={icons["koi7"]} alt="Кириллица → РК" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                class:active={turboMode}
-                data-text="Турбо-режим"
-                onclick={toggleTurbo}
-            >
-                <img class="icon" src={icons["turbo"]} alt="Турбо" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                class:active={qwertyMode}
-                data-text="Прямой ввод"
-                onclick={toggleQwerty}
-            >
-                <img class="icon" src={icons["qwerty"]} alt="QWERTY → ЙЦУКЕН" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                class:active={hardwareIdMode}
-                data-text="Аппаратный ID (STC×4)"
-                onclick={toggleHardwareId}
-            >
-                <img class="icon" src={icons["hwid"]} alt="Аппаратный ID" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                class:active={debuggerVisible}
-                data-text="Отладчик"
-                onclick={toggleDebugger}
-            >
-                <img class="icon" src={icons["debug"]} alt="Отладчик" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Визуализатор WAV-лент"
-                onclick={openTape}
-            >
-                <img class="icon" src={icons["tape"]} alt="Визуализатор WAV-лент" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Анализатор РК-файла"
-                onclick={openFileAnalyzer}
-            >
-                <img class="icon" src={icons["file-analyzer"]} alt="Анализатор РК-файла" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                class:active={visualizerVisible}
-                data-text="Визуализация"
-                onclick={toggleVisualizer}
-            >
-                <img class="icon" src={icons["visualizer"]} alt="Визуализация" />
-            </button>
-            <button type="button" class="icon" data-text="Снимок экрана" onclick={() => machine?.ui.screenshot()}>
-                <img class="icon" src={icons["screenshot"]} alt="Снимок экрана" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Сохранить память в файл"
-                onclick={openMemorySaveDialog}
-            >
-                <img class="icon" src={icons["memory"]} alt="Сохранить память в файл" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                data-text="Сохранить полное состояние"
-                onclick={() => machine?.ui.emulator_snapshot()}
-            >
-                <img class="icon" src={icons["snapshot"]} alt="Сохранить полное состояние" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                class:flashing={freezeFlash}
-                data-text="Заморозить состояние ({freezes.length}/{FREEZE_CAP})"
-                onclick={freezeNow}
-            >
-                <img class="icon" src={icons["freeze"]} alt="Заморозить состояние" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                disabled={freezes.length === 0}
-                data-text={freezes.length === 0 ? "Нет замороженных состояний" : `Восстановить состояние (${freezes.length})`}
-                onclick={openFreezeSelector}
-            >
-                <img class="icon" src={icons["restore"]} alt="Восстановить состояние" />
-            </button>
-            <button
-                type="button"
-                class="icon"
-                class:active={ui.profileName !== CLASSIC_PROFILE_NAME}
-                data-text="Профили оборудования"
-                onclick={openProfileEditor}
-            >
-                <img class="icon" src={icons["profile"]} alt="Профили оборудования" />
-            </button>
-            <button type="button" class="icon" data-text="Включить/выключить звук" onclick={toggleSound}>
-                {#if soundEnabled}
-                    <img class="icon" src={icons["sound"]} alt="Включить звук" />
-                {:else}
-                    <img class="icon" src={icons["sound-muted"]} alt="Выключить звук" />
-                {/if}
-            </button>
-            <span id="sound_image" class={soundImageVisible ? "visible" : ""}>{soundEnabled ? "🔉" : "🔇"}</span>
-            <button type="button" data-text="Переключить РУС/ЛАТ (F10)" onclick={toggleRusLat}>
-                <span
-                    style="font-family: monospace; background: white; color: black; padding: 2px 4px; border-radius: 2px"
-                    >{ui.rusLat ? "РУС" : "ЛАТ"}</span
-                >
-            </button>
-        </div>
+            {/snippet}
+        </Toolbar>
+        <span id="sound_image" class={soundImageVisible ? "visible" : ""}>{soundEnabled ? "🔉" : "🔇"}</span>
     </div>
     <div id="hint" style="opacity: {hintText ? 1 : 0}">{hintText}</div>
     {#if debuggerVisible && machine}
@@ -1230,67 +1014,7 @@
     {/if}
 </main>
 
-<dialog
-    id="shortcuts"
-    bind:this={shortcutsDialog}
-    onclick={(e) => {
-        if (e.target === e.currentTarget) shortcutsDialog?.close();
-    }}
-    onclose={onShortcutsClose}
->
-    <div>
-        <h1 style="font-weight: bold">CMD-k + ...</h1>
-        <style>
-            mark {
-                background-color: #ffcc00;
-                color: black;
-                padding: 2px 4px;
-                border-radius: 4px;
-            }
-        </style>
-        <div id="shortcuts-panel" style="display: grid; grid-template-columns: repeat(2, 1fr)">
-            <style>
-                #shortcuts-panel div {
-                    padding: 4px;
-                    white-space: nowrap;
-                    text-align: left;
-                    display: grid;
-                    grid-template-columns: 2em auto;
-                    gap: 0 0.5em;
-                }
-                #shortcuts-panel mark {
-                    background-color: #ffcc00;
-                    color: black;
-                    padding: 2px 4px;
-                    border-radius: 4px;
-                    text-align: center;
-                    margin-right: 4px;
-                    text-transform: uppercase;
-                }
-            </style>
-            <!-- --- -->
-            <div><mark>l</mark> выбрать файл</div>
-            <div><mark>o</mark> открыть каталог</div>
-            <div><mark>u</mark> загрузить внешний файл</div>
-            <div><mark>g</mark> запустить программу</div>
-            <div><mark>a</mark> ассемблер</div>
-            <div><mark>d</mark> отладчик</div>
-            <div><mark>v</mark> визуализация</div>
-            <div><mark>p</mark> приостановить процессор</div>
-            <div><mark>c</mark> сигнал RESET</div>
-            <div><mark>r</mark> перезапустить эмулятор</div>
-            <div><mark>s</mark> звук</div>
-            <div><mark>f</mark> полноэкранный режим</div>
-            <div><mark>w</mark> сохранить состояние эмулятора</div>
-            <div><mark>z</mark> заморозить состояние</div>
-            <div><mark>x</mark> восстановить состояние</div>
-            <div><mark>b</mark> помощь по клавиатуре</div>
-            <div><mark>n</mark> кириллица → RK86</div>
-            <div><mark>j</mark> прямой ввод</div>
-            <div><mark>m</mark> профили оборудования</div>
-        </div>
-    </div>
-</dialog>
+<CommandPalette bind:this={palette} {commands} onclose={onShortcutsClose} />
 
 {#if keyboardVisible}
     <Keyboard
@@ -1464,25 +1188,6 @@
         height: 2em;
         vertical-align: middle;
     }
-    button.icon {
-        all: unset;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 2px 2px;
-        border: none;
-        cursor: pointer;
-    }
-    button.active {
-        padding: 2px;
-        outline: 2px solid white;
-        border-radius: 8px;
-    }
-    button.flashing {
-        outline: 2px solid #4cf;
-        border-radius: 8px;
-        padding: 2px;
-    }
     button:disabled {
         opacity: 0.35;
         cursor: not-allowed;
@@ -1616,22 +1321,6 @@
     .color-mode:hover {
         color: #ffcc00;
     }
-    #shortcuts {
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        translate: -50% -50%;
-        margin: 0;
-        background-color: #333333;
-        color: white;
-        padding: 10px;
-        font-size: 1.2em;
-        text-align: center;
-        border: none;
-        outline: none;
-        border-radius: 8px;
-    }
-    #shortcuts::backdrop,
     #catalog-dialog::backdrop,
     #freeze-dialog::backdrop,
     #profile-dialog::backdrop,
