@@ -5,8 +5,7 @@ JavaScript emulator of the Radio-86RK (Intel 8080) computer. SvelteKit
 the `rk86` npm package (terminal emulator).
 
 `docs/` is served by GitHub Pages at rk86.ru: `docs/` (root) = the
-production build, `docs/beta/` = experimental slot (built with
-`BASE_PATH=/beta`), `docs/monitor/` = separately maintained.
+production build, `docs/beta/index.html` redirects old emulator links to the root, `docs/monitor/` = separately maintained.
 
 The previous vanilla JS implementation lived under `classic/` and was
 removed from `master`; the last commit containing it is the tip of the
@@ -40,9 +39,6 @@ for other platforms.
 - `just test-ci` — full CI suite
 - `just release` / `just release-root` — production deploy to `docs/`
   (no BASE_PATH)
-- `just release-beta` — experimental deploy with base path to
-  `docs/beta/`
-- `just release-experimental` — same as `release-beta`
 - `just serve [port]` — static HTTP server from `docs/`
 - `just clean` — `git clean -fdx -e .claude`
 - `just terminal-run [args]` — run terminal emulator locally
@@ -108,7 +104,7 @@ info/
   asm/              — i8080 assembly examples
 docs/
   (root)            — production build output
-  beta/             — experimental build output (BASE_PATH=/beta)
+  beta/             — redirect for legacy emulator links
   monitor/          — hand-maintained monitor viewer
   classic/          — generated redirect to / (from /classic route)
 loader/
@@ -267,8 +263,7 @@ on every build/dev.
   prevent accidental activation via Enter/Space.
 - Dialogs blur active element on close to prevent focus returning to
   triggering button.
-- `BASE_PATH` env var sets deployment base path (e.g.
-  `BASE_PATH=/beta bun run build`).
+- `BASE_PATH` env var sets deployment base path.
 - URL auto-load: `?file=` / `?run=` (load + run) and `?load=` (load
   only) in `boot.ts`. Value can be a catalog name, absolute URL, or
   `data:[;name=<filename>];base64,<payload>` data URL. `name=` hint

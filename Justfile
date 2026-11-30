@@ -36,13 +36,7 @@ release-root:
     bun run build
     rsync -a build/ docs/
 
-release-beta:
-    BASE_PATH=/beta bun run build
-    cp -R ./build/* docs/beta/
-
 release: release-root
-
-release-experimental: release-beta
 
 #
 

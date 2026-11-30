@@ -40,7 +40,6 @@ bun run build             # статическая сборка в build/
 just test                 # модульные тесты + тесты CPU
 just test-ci              # полный набор включая CPU Exerciser
 just release              # сборка + публикация в docs/ (production)
-just release-experimental # публикация в docs/beta
 just serve [port]         # локальный вебсервер из docs/ (по умолчанию :8000)
 just clean                # git clean -fdx (сохраняет .claude)
 ```
@@ -58,8 +57,9 @@ GitHub Pages публикует [`docs/`](docs/) на <https://rk86.ru>.
 | Путь | Команда сборки |
 |------|----------------|
 | `docs/` (root) — production | `just release` |
-| `docs/beta/` — экспериментальный (`BASE_PATH=/beta`) | `just release-beta` |
 | `docs/monitor/` — поддерживается вручную | коммитится напрямую |
+
+Перед релизом выполните `just test && just release` и проверьте сайт через `just serve`. Публикуйте изменения в `docs/` отдельным коммитом. Для отката выполните `git revert` этого коммита и отправьте результат в `master`. Старые ссылки на `/beta/` и `/beta/index.html` перенаправляют на основной эмулятор с сохранением параметров и фрагмента URL.
 
 Маршрут `/classic/` остаётся как HTML-редирект на корень (`src/routes/classic/+page.svelte`), чтобы старые ссылки не давали 404.
 
@@ -265,7 +265,7 @@ tests/                  — bun-тесты (166 тестов, 1.7M провер�
 packages/rk86/          — npm-пакет для терминала
 docs/                   — публикуемый сайт (GH Pages, rk86.ru)
   (root)                — production-сборка
-  beta/                 — экспериментальный слот (BASE_PATH=/beta)
+  beta/                 — редирект на основной эмулятор
   monitor/              — просмотрщик ROM-монитора (отдельный артефакт)
 info/                   — документация и ассемблерные примеры
   RK86.md               — справочник программиста (память, периферия, монитор, видео, клавиатура)
