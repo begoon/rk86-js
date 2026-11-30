@@ -44,6 +44,9 @@ test("data boundaries split truncated code, wrap at 16 bytes, and survive remapp
     file.bytes.set([0x21, 0x78, 0x56], 23);
     const rows = codeRows(file, 26, 0);
     expect(rows.map(row => [row.pos, row.length])).toEqual([[0,2], [2,16], [18,3], [21,2], [23,3]]);
+    const asmRows = codeRows({...file, mode: "Asm", base: 0xABCB}, 26, 0);
+    expect(asmRows.map(row => [row.pos, row.length])).toEqual([[0,2], [2,0], [2,8], [10,8], [18,3], [21,0], [21,2], [23,3]]);
+    expect(asmRows.filter(row => !row.length).map(row => row.tokens[0].text)).toEqual(["ABCD:", "ABE0:"]);
     expect(rows[0].tokens[0].text).toBe("DB 21, 34");
     expect(rows[4].tokens.map(token => token.text).join("")).toBe("LXI H, 5678");
     expect(codeRows({...file, offset: 17, base: 0xABCD}, 20, 18)[0]).toMatchObject({

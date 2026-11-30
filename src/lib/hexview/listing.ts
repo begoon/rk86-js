@@ -11,13 +11,18 @@ interface CodeRow {
 
 export function codeRows(file: Entry, end: number, boundary: number, selectionStart?: number | null): CodeRow[] {
     const rows: CodeRow[] = [];
+    const bytesPerDataRow = file.mode === "Asm" ? 8 : 16;
     let regionIndex = 0;
     for (let pos = file.offset; pos < end;) {
         while (file.regions[regionIndex]?.end < pos) regionIndex++;
         const region = file.regions[regionIndex];
         let row: CodeRow;
         if (region && region.start <= pos) {
-            const length = Math.min(16, region.end + 1 - pos, end - pos);
+            if (file.mode === "Asm" && pos === Math.max(file.offset, region.start)) {
+                const address = hex(file.base + pos - file.offset, 4);
+                rows.push({pos, length: 0, tokens: [{text: address + ":"}]});
+            }
+            const length = Math.min(bytesPerDataRow, region.end + 1 - pos, end - pos);
             row = {pos, length, region, tokens: []};
         } else {
             // A jump into an operand starts a new instruction at that byte.

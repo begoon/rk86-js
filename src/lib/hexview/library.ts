@@ -10,7 +10,7 @@ export interface Entry {
     base: number;
     encoding: Encoding;
     cpu: Cpu;
-    mode: "Hex" | "Disassembly";
+    mode: "Hex" | "Disassembly" | "Asm";
     regions: DataRegion[];
 }
 
@@ -56,7 +56,7 @@ export function restore(): { entries: Entry[]; active: string } | undefined {
     const library = JSON.parse(value);
     const entries = library.entries.map((entry: Omit<Entry, "bytes" | "cpu" | "mode"> & { bytes: string; cpu: Cpu | "i8080"; mode?: Entry["mode"] }): Entry => ({
         ...entry, regions: entry.regions ?? [], cpu: entry.cpu === "i8080" ? "8080" : entry.cpu,
-        mode: entry.mode === "Disassembly" ? "Disassembly" : "Hex",
+        mode: entry.mode === "Disassembly" || entry.mode === "Asm" ? entry.mode : "Hex",
         bytes: entry.id === "sample" && entry.bytes === originalSampleBase64
             ? sample().bytes
             : Uint8Array.from(atob(entry.bytes), c => c.charCodeAt(0))
