@@ -268,7 +268,14 @@
         <label>Encoding<select aria-label="Encoding" value={file.encoding} onchange={e => update({encoding:e.currentTarget.value as Encoding})}><option>ASCII</option><option>RK</option></select></label>
         <label>CPU<select aria-label="CPU" value={file.cpu} onchange={e => update({cpu:e.currentTarget.value as Cpu})}><option>8080</option><option>Z80</option><option>6502</option><option>6800</option></select></label>
     </section>
-    {#if message || prompt || storageError}<p role="status">{message} {prompt ?? ""} {storageError}</p>{/if}
+    {#if message || prompt || storageError}
+        <p role="status">
+            {#if message}
+                {message} <button type="button" class="dismiss" aria-label="Dismiss message" title="Dismiss message" onclick={() => message = ""}>×</button>
+            {/if}
+            {prompt ?? ""} {storageError}
+        </p>
+    {/if}
     {#snippet byteButtons(start: number, bytes: Uint8Array)}
         {#each bytes as byte, i}
             {@const pos = start+i}
@@ -389,4 +396,5 @@
     .file-row .delete{font-size:20px;line-height:1}
     .file-row button:first-child{display:flex;justify-content:space-between;gap:12px;text-align:left;flex-wrap:wrap}
     p{color:var(--status);margin-bottom:8px}
+    .dismiss{background:transparent;border:0;padding:0;min-width:24px;min-height:24px}
 </style>
