@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 25.x
+      - run: bun install --frozen-lockfile
       - run: just test-ci
 
   bench-node:
