@@ -1,5 +1,5 @@
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 
 // Dev server: rewrite directory-style URLs under static/ subdirs (e.g. /asm/)
@@ -20,6 +20,29 @@ const staticIndexFallback = {
 	},
 };
 
+// asm8080 imports Node APIs for its CLI. The browser only uses its assembler.
+const asm8080CliImports: Record<string, string[]> = {
+	'node:fs': ['readFileSync', 'writeFileSync', 'mkdirSync'],
+	'node:path': ['join', 'dirname', 'basename', 'resolve', 'isAbsolute'],
+};
+const asm8080CliStub = '\0asm8080-cli:';
+const asm8080BrowserBuild: Plugin = {
+	name: 'asm8080-browser-build',
+	apply: 'build',
+	enforce: 'pre',
+	resolveId(id, importer, options) {
+		if (!options.ssr && importer?.endsWith('/asm8080/dist/asm8.js') && Object.hasOwn(asm8080CliImports, id)) {
+			return asm8080CliStub + id;
+		}
+	},
+	load(id) {
+		if (id.startsWith(asm8080CliStub)) {
+			const names = asm8080CliImports[id.slice(asm8080CliStub.length)];
+			return names.map(name => `export function ${name}() { throw new Error("asm8080 CLI requires Node.js"); }`).join('\n');
+		}
+	},
+};
+
 export default defineConfig({
-	plugins: [staticIndexFallback, tailwindcss(), sveltekit()]
+	plugins: [staticIndexFallback, asm8080BrowserBuild, tailwindcss(), sveltekit()]
 });

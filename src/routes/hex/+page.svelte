@@ -4,7 +4,7 @@
     import { character, hex, type Cpu, type Encoding } from "$lib/hexview/decode";
     import { rkHeader, restore, sample, save, uniqueName, type DataRegion, type Entry } from "$lib/hexview/library";
 
-    import { codeRows, operandPreview } from "$lib/hexview/listing";
+    import { assemblySource, codeRows, operandPreview } from "$lib/hexview/listing";
 
     let entries = $state.raw<Entry[]>([]);
     let active = $state("sample");
@@ -36,6 +36,23 @@
     let selection = $state<{start: number | null} | null>(null);
     let prompt = $derived(selection && (selection.start === null ? "Click the start address." : "Click the end address."));
     let code = $derived(mode !== "Hex" ? codeRows(file, end, boundary, selection?.start) : []);
+    let assemblyCheck = $state("");
+    $effect(() => {
+        if (mode !== "Asm" || file.cpu !== "8080") return;
+        const current = file;
+        const mappedEnd = end;
+        const sourceRows = code;
+        let cancelled = false;
+        assemblyCheck = "Checking with asm8…";
+        import("$lib/hexview/verify-assembly").then(({verifyAssembly}) => {
+            if (cancelled) return;
+            assemblyCheck = verifyAssembly(assemblySource(current, mappedEnd, sourceRows),
+                current.base, current.bytes.subarray(current.offset, mappedEnd));
+        }).catch(() => {
+            if (!cancelled) assemblyCheck = "Could not load asm8.";
+        });
+        return () => { cancelled = true; };
+    });
     let tableColumns = $derived(mode === "Asm" ? 2 : mode === "Hex" ? 3 : 5);
     let rowCount = $derived(mode === "Hex" ? Math.ceil((end - file.offset) / columns) : code.length);
     let first = $derived(Math.min(rowCount, Math.max(0, Math.floor(scrollTop / rowHeight) - 5)));
@@ -45,10 +62,7 @@
             ? {pos: file.offset + index * columns, length: columns, tokens: [], region: undefined}
             : code[index];
         const bytes = file.bytes.subarray(row.pos, Math.min(end, row.pos + row.length));
-        const tokens = mode === "Asm" && row.region
-            ? [{text: "DB " + Array.from(bytes, byte => hex(byte)).join(", ")}]
-            : row.tokens;
-        return {...row, bytes, tokens};
+        return {...row, bytes};
     }
     let rows = $derived.by(() => Array.from({length: limit - first}, (_, i) => listingRow(first + i)));
 
@@ -123,6 +137,10 @@
         saveAs(new Blob([entry.bytes.slice()], {type: "application/octet-stream"}), entry.name);
     }
     function downloadListing() {
+        if (mode === "Asm") {
+            saveAs(new Blob([assemblySource(file, end, code)], {type: "text/plain;charset=utf-8"}), file.name + ".asm");
+            return;
+        }
         const lines = Array.from({length: rowCount}, (_, index) => {
             const {pos, bytes, tokens, region} = listingRow(index);
             const addr = hex(file.base + pos - file.offset, 4);
@@ -132,13 +150,13 @@
 
             const slots = region ? 16 : file.cpu === "Z80" ? 4 : 3;
             const prefix = addr + "  " + byteText.padEnd(3 * slots - 1) + "  ";
-            if (region && mode === "Disassembly") return prefix + chars + "\n";
+            if (region) return prefix + chars + "\n";
             const assembly = tokens.map(token => token.text).join("");
             const preview = operandPreview(file, end, tokens).text;
             const instruction = preview ? assembly.padEnd(16) + "  " + preview : assembly;
-            return (mode === "Asm" ? "" : prefix + chars.padEnd(slots) + "  ") + instruction + "\n";
+            return prefix + chars.padEnd(slots) + "  " + instruction + "\n";
         });
-        const suffix = {Hex: ".hex.lst", Disassembly: ".lst", Asm: ".asm"}[mode];
+        const suffix = mode === "Hex" ? ".hex.lst" : ".lst";
         saveAs(new Blob([lines.join("")], {type: "text/plain;charset=utf-8"}), file.name + suffix);
     }
     function deleteEntry(entry: Entry) {
@@ -273,6 +291,9 @@
             onclick={() => header && changeMap(header.offset, header.base)}>Tape</button>
         <label>Encoding<select aria-label="Encoding" value={file.encoding} onchange={e => update({encoding:e.currentTarget.value as Encoding})}><option>ASCII</option><option>RK</option></select></label>
         <label>CPU<select aria-label="CPU" value={file.cpu} onchange={e => update({cpu:e.currentTarget.value as Cpu})}><option>8080</option><option>Z80</option><option>6502</option><option>6800</option></select></label>
+        {#if mode === "Asm" && file.cpu === "8080"}
+            <span class="assembly-check" role="status">{assemblyCheck}</span>
+        {/if}
     </section>
     {#if message || prompt || storageError}
         <p role="status">
@@ -304,10 +325,12 @@
         {#if mode === "Disassembly"}
             <colgroup><col class="address-col" /><col class="bytes-col" /><col class="chars-col" /><col class="instruction-col" /><col /></colgroup>
         {/if}
-        <thead><tr>{#if mode !== "Asm"}<th>Address</th><th>Bytes</th><th><span class="encoding-heading">{file.encoding}</span></th>{/if}{#if mode !== "Hex"}<th>Instruction</th><th>Operand preview</th>{/if}</tr></thead>
+        {#if mode !== "Asm"}
+            <thead><tr><th>Address</th><th>Bytes</th><th><span class="encoding-heading">{file.encoding}</span></th>{#if mode === "Disassembly"}<th>Instruction</th><th>Operand preview</th>{/if}</tr></thead>
+        {/if}
         <tbody>
         {#if first > 0}<tr aria-hidden="true" style:height={first * rowHeight + "px"}><td colspan={tableColumns}></td></tr>{/if}
-        {#each rows as row (row.length === 0 ? "label-" + row.pos : row.pos)}
+        {#each rows as row (row.length === 0 ? row.tokens[0].text : row.pos)}
             {@const label = hex(file.base + row.pos - file.offset,4)}
             <tr class:data-region={!!row.region}
                 class:region-start={row.region && row.pos === Math.max(file.offset, row.region.start)}
@@ -402,6 +425,7 @@
     .disassembly .chars span{min-width:0}
     .disassembly .chars > div:has(:nth-child(4)){font-size:11px}
     .range{margin-left:auto;color:var(--muted);font-size:13px;white-space:nowrap}.library{display:grid;gap:4px;margin-top:12px}
+    .assembly-check{align-self:center;color:var(--muted);font-size:13px}
     .file-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px}
     .file-row .delete{font-size:20px;line-height:1}
     .file-row button:first-child{display:flex;justify-content:space-between;gap:12px;text-align:left;flex-wrap:wrap}

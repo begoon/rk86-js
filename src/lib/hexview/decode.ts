@@ -60,7 +60,7 @@ export function decode(cpu: Cpu, bytes: Uint8Array, start: number, address: numb
         } else if (part === "{disp}") {
             const delta = signed(displacement ?? bytes[cursor++]);
             tokens.push({ text: (delta < 0 ? "-" : "+") + hex(Math.abs(delta)) });
-        } else if (part === "{byte}") tokens.push({ text: hex(bytes[cursor++] ?? 0) });
+        } else if (part === "{byte}") tokens.push({ text: hex(bytes[cursor++] ?? 0), operandBytes: 1 });
         else tokens.push({ text: part });
     }
     if (dataStart !== undefined && dataStart <= end && cursor > dataStart) {
