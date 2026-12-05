@@ -17,15 +17,7 @@
         "peripheral_window": "0x2000"
     },
     "boot": {
-        "keyboard": [
-            {
-                "keys": [
-                    13
-                ],
-                "duration": 100,
-                "action": "press"
-            }
-        ]
+        "keyboard": []
     },
     "cpu": {
         "a": "0x80",
