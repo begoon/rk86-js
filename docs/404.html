@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Страница не найдена</title>
+<script>
+    // GitHub Pages serves this page for any missing path. Paths under
+    // /articles go to the articles site with the rest of the path, the
+    // query string and the fragment.
+    (function () {
+        const match = location.pathname.match(/^\/articles(\/.*)?$/);
+        if (match) location.replace("https://articles.rk86.ru" + (match[1] || "/") + location.search + location.hash);
+    })();
+</script>
+<style>
+    body { font-family: monospace; background: #000; color: #fff; padding: 2em; }
+    a { color: #ffcc00; }
+</style>
+<h1>404</h1>
+<p>Страница не найдена. <a href="/">Перейти к эмулятору Радио-86РК</a></p>
+</html>
