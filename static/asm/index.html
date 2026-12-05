@@ -15,11 +15,52 @@
   </head>
   <body>
     <header>
-      <div class="title">
-        <h1>asm8</h1>
-        <div class="build-time" id="build-time"></div>
-      </div>
+      <h1 class="visually-hidden">asm8 playground</h1>
       <div class="toolbar">
+        <span class="label" id="project-label">Project:</span>
+        <div class="project-picker">
+          <button
+            type="button"
+            id="project-button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-labelledby="project-label project-name"
+          >
+            <span id="project-name">Without project</span>
+            <span class="caret" aria-hidden="true">▾</span>
+          </button>
+          <div
+            id="project-menu"
+            class="project-menu"
+            role="menu"
+            aria-labelledby="project-label"
+            hidden
+          ></div>
+        </div>
+        <button
+          type="button"
+          id="project-download"
+          class="icon"
+          title="Download open files (.json)"
+          aria-label="Download open files (.json)"
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path
+              d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 11v2.5h11V11"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <input
+          type="file"
+          id="project-input"
+          accept=".json,application/json"
+          hidden
+        />
         <select id="example" aria-label="Examples">
           <option value="" selected disabled hidden>Examples</option>
         </select>
@@ -45,7 +86,11 @@
         >
           run <kbd>Ctrl+E</kbd>
         </button>
-        <label id="emulator-destination-label" for="emulator-destination" hidden>
+        <label
+          id="emulator-destination-label"
+          for="emulator-destination"
+          hidden
+        >
           into
         </label>
         <select id="emulator-destination" hidden>
@@ -157,6 +202,7 @@
         </aside>
       </div>
       <div id="error" class="error"></div>
+      <div id="storage-error" class="error" role="alert"></div>
     </main>
     <div id="modal" class="modal" hidden>
       <div
@@ -177,6 +223,25 @@
         </div>
       </div>
     </div>
+    <div id="prompt-modal" class="modal" hidden>
+      <div class="modal-panel confirm-panel" role="dialog" aria-modal="true">
+        <form id="prompt-form">
+          <label id="prompt-message" for="prompt-input"></label>
+          <input
+            type="text"
+            id="prompt-input"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <div id="prompt-error" class="prompt-error" role="alert"></div>
+          <div class="modal-actions">
+            <button type="button" id="prompt-cancel">Cancel</button>
+            <button type="submit" class="primary">OK</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="build-time" id="build-time"></div>
     <script src="conf.js"></script>
     <script src="examples.js"></script>
     <script type="module" src="playground.js"></script>
