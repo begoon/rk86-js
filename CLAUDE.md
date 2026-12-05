@@ -46,7 +46,9 @@ for other platforms.
   does not use the regenerable `rk86.ts` bundle intermediate,
   which is produced only by `just terminal-build` when publishing)
 - `just terminal-build` — bundle terminal to `packages/rk86/rk86.js`
-- `just terminal-publish` — build + bump + npm publish
+- `just terminal-bump` / `just terminal-tag` — release the `rk86` npm
+  package: bump in a PR, then push the `rk86-vX.Y.Z` tag; GitHub
+  Actions publishes with trusted publishing (see RELEASING.md)
 - `just build-asm` — assemble i8080 programs in `info/asm/`
 
 ## Structure

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // @bun
-// node_modules/asm8080/dist/asm8.js
+// ../rk86-js/node_modules/asm8080/dist/asm8.js
 class AsmError extends Error {
   line;
   column;
@@ -1096,6 +1096,38 @@ function resolvePendingEqus(symbols, pending) {
   }
 }
 var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
+function rk86CheckSum(v) {
+  let sum = 0;
+  let j = 0;
+  while (j < v.length - 1) {
+    const c = v[j];
+    sum = sum + c + (c << 8) & 65535;
+    j += 1;
+  }
+  const sumH = sum & 65280;
+  const sumL = sum & 255;
+  return sumH | sumL + v[j] & 255;
+}
+function wrapRk86File(payload, start, end, format, trailerPadding = 0) {
+  if (format === "bin")
+    return payload;
+  const hasSync = format === "pki" || format === "gam";
+  const out = new Uint8Array((hasSync ? 5 : 4) + payload.length + trailerPadding + 3);
+  let o = 0;
+  if (hasSync)
+    out[o++] = 230;
+  out[o++] = start >> 8 & 255;
+  out[o++] = start & 255;
+  out[o++] = end >> 8 & 255;
+  out[o++] = end & 255;
+  out.set(payload, o);
+  o += payload.length + trailerPadding;
+  const checksum = rk86CheckSum(payload);
+  out[o++] = 230;
+  out[o++] = checksum >> 8 & 255;
+  out[o++] = checksum & 255;
+  return out;
+}
 if (false) {}
 
 // src/lib/terminal/rk86_terminal.ts
@@ -1106,7 +1138,7 @@ import { basename } from "path";
 // packages/rk86/package.json
 var package_default = {
   name: "rk86",
-  version: "2.0.33",
+  version: "2.0.34",
   description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
@@ -1124,7 +1156,8 @@ var package_default = {
   license: "MIT",
   repository: {
     type: "git",
-    url: "https://github.com/begoon/rk86-js"
+    url: "git+https://github.com/begoon/rk86-js.git",
+    directory: "packages/rk86"
   }
 };
 
@@ -2931,6 +2964,8 @@ class Screen {
   vrtc_rows = 1;
   render_mode = "vg75";
   renderer;
+  render_timer;
+  render_frame;
   constructor(machine) {
     this.machine = machine;
     this.cursor_rate = 500;
@@ -2982,9 +3017,17 @@ class Screen {
     this.set_video_memory(this.video_memory_base);
   }
   start(renderer) {
+    this.stop();
     this.renderer = renderer;
     this.renderer.connect(this.machine);
     this.schedule_next_render();
+  }
+  stop() {
+    clearTimeout(this.render_timer);
+    if (this.render_frame !== undefined)
+      cancelAnimationFrame(this.render_frame);
+    this.render_timer = undefined;
+    this.render_frame = undefined;
   }
   set_render_mode(mode) {
     if (this.render_mode === mode)
@@ -3008,20 +3051,22 @@ class Screen {
     }
   }
   render_loop = () => {
+    this.render_timer = undefined;
+    this.render_frame = undefined;
     if (this.ready)
       this.renderer.update();
     this.schedule_next_render();
   };
   schedule_next_render() {
     if (!this.ready) {
-      setTimeout(this.render_loop, Screen.#IDLE_RENDER_MS);
+      this.render_timer = setTimeout(this.render_loop, Screen.#IDLE_RENDER_MS);
       return;
     }
     if (this.render_mode === "monitor" && typeof requestAnimationFrame !== "undefined") {
-      requestAnimationFrame(this.render_loop);
+      this.render_frame = requestAnimationFrame(this.render_loop);
       return;
     }
-    setTimeout(this.render_loop, this.frame_period_ms());
+    this.render_timer = setTimeout(this.render_loop, this.frame_period_ms());
   }
   last_width = -1;
   last_height = -1;
@@ -3216,6 +3261,27 @@ class Tape {
       URL.revokeObjectURL(url);
     }, 100);
   }
+}
+
+// src/lib/terminal/asm_rk.ts
+function asm_to_rk(source) {
+  const sections = asm(source).filter((s) => s.data.length > 0);
+  if (sections.length === 0)
+    throw new Error("\u0430\u0441\u0441\u0435\u043C\u0431\u043B\u0435\u0440 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u043D\u0438 \u043E\u0434\u043D\u043E\u0433\u043E \u0431\u0430\u0439\u0442\u0430");
+  const sorted = [...sections].sort((a, b) => a.start - b.start);
+  for (let i = 1;i < sorted.length; i++) {
+    const [a, b] = [sorted[i - 1], sorted[i]];
+    if (b.start <= a.end) {
+      const hex = (n) => n.toString(16).toUpperCase().padStart(4, "0");
+      throw new Error(`\u0441\u0435\u043A\u0446\u0438\u0438 \u043F\u0435\u0440\u0435\u043A\u0440\u044B\u0432\u0430\u044E\u0442\u0441\u044F: ${hex(a.start)}-${hex(a.end)} \u0438 ${hex(b.start)}-${hex(b.end)}`);
+    }
+  }
+  const start = sorted[0].start;
+  const end = Math.max(...sorted.map((s) => s.end));
+  const payload = new Uint8Array(end - start + 1);
+  for (const s of sorted)
+    payload.set(s.data, s.start - start);
+  return { rk: wrapRk86File(payload, start, end, "rk"), start, end, entry: sections[0].start };
 }
 
 // src/lib/terminal/rk86_terminal.ts
@@ -3661,7 +3727,7 @@ function printHelp() {
   -m <\u0444\u0430\u0439\u043B>                \u043C\u043E\u043D\u0438\u0442\u043E\u0440 (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E: \u0432\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 mon32.bin)
   -p                       \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0444\u0430\u0439\u043B \u0431\u0435\u0437 \u0437\u0430\u043F\u0443\u0441\u043A\u0430
   -g <\u0430\u0434\u0440\u0435\u0441>               \u0430\u0434\u0440\u0435\u0441 \u0437\u0430\u043F\u0443\u0441\u043A\u0430 (\u043D\u0435\u0441\u043E\u0432\u043C\u0435\u0441\u0442\u0438\u043C \u0441 -p)
-  -G <\u0430\u0434\u0440\u0435\u0441>                \u0437\u0430\u043F\u0443\u0441\u043A \u0447\u0435\u0440\u0435\u0437 \u043A\u043E\u043C\u0430\u043D\u0434\u0443 G \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430 (\u0438\u043D\u044A\u0435\u043A\u0446\u0438\u044F \u043A\u043B\u0430\u0432\u0438\u0448)
+  -G <\u0430\u0434\u0440\u0435\u0441>               \u0437\u0430\u043F\u0443\u0441\u043A \u0447\u0435\u0440\u0435\u0437 \u043A\u043E\u043C\u0430\u043D\u0434\u0443 G \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430 (\u0438\u043D\u044A\u0435\u043A\u0446\u0438\u044F \u043A\u043B\u0430\u0432\u0438\u0448)
   --exit-halt              \u0432\u044B\u0445\u043E\u0434 \u043F\u0440\u0438 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438 HLT
   --exit-address [\u0430\u0434\u0440\u0435\u0441]   \u0432\u044B\u0445\u043E\u0434 \u043F\u0440\u0438 \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0435 \u043D\u0430 \u0430\u0434\u0440\u0435\u0441 (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E: 0xFFFE)
   --headless               \u0431\u0435\u0437 \u043E\u0442\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F \u044D\u043A\u0440\u0430\u043D\u0430 (\u0434\u043B\u044F \u0430\u0432\u0442\u043E\u0442\u0435\u0441\u0442\u043E\u0432)
@@ -3676,7 +3742,7 @@ function printHelp() {
                            \u0442\u043E\u043A\u0435\u043D *N \u0437\u0430\u0434\u0430\u0451\u0442 \u043F\u0430\u0443\u0437\u0443 N \u043C\u0441 (\u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 *200)
   --color <0|1|2|3>        \u0440\u0435\u0436\u0438\u043C \u0446\u0432\u0435\u0442\u0430: 0=\u0447/\u0431 (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E), 1=\u0422\u043E\u043B\u043A\u0430\u043B\u0438\u043D,
                            2=\u0410\u043A\u0438\u043C\u0435\u043D\u043A\u043E, 3=\u0410\u043F\u043E\u0433\u0435\u0439
-  --online                 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 \u043E\u043D\u043B\u0430\u0439\u043D-\u044D\u043C\u0443\u043B\u044F\u0442\u043E\u0440\u0435 rk86.ru
+  --online                 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 \u043E\u043D\u043B\u0430\u0439\u043D-\u044D\u043C\u0443\u043B\u044F\u0442\u043E\u0440\u0435 rk86.ru (.asm \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F \u0432 .rk)
 
 \u041F\u0440\u0438\u043C\u0435\u0440\u044B:
   bunx rk86                          \u0437\u0430\u043F\u0443\u0441\u043A \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430
@@ -3721,9 +3787,25 @@ async function runOnline(file) {
     console.error(`\u0444\u0430\u0439\u043B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D: ${file}`);
     process.exit(1);
   }
-  const data = await readFile(file);
+  let data = await readFile(file);
+  let name = basename(file);
+  if (file_ext(name).toLowerCase() === "asm") {
+    let assembled;
+    try {
+      assembled = asm_to_rk(new TextDecoder().decode(data));
+    } catch (e) {
+      const where = e instanceof AsmError ? `${file}:${e.line}: ` : `${file}: `;
+      console.error(`\u043E\u0448\u0438\u0431\u043A\u0430: ${where}${e.message}`);
+      process.exit(1);
+    }
+    data = assembled.rk;
+    name = name.replace(/\.asm$/i, "") + ".rk";
+    console.log(`\u0441\u043E\u0431\u0440\u0430\u043D: ${file} -> ${name} (${hex16(assembled.start)}-${hex16(assembled.end)})`);
+    if (assembled.entry !== assembled.start) {
+      console.log(`\u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u0435: \u043A\u043E\u0434 \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 ${hex16(assembled.entry)}, ` + `\u043D\u043E \u044D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u0443 \u0441 \u043D\u0430\u0438\u043C\u0435\u043D\u044C\u0448\u0435\u0433\u043E \u0430\u0434\u0440\u0435\u0441\u0430 ${hex16(assembled.start)}`);
+    }
+  }
   const binary = Buffer.from(data).toString("base64");
-  const name = basename(file);
   const response = await fetch(`${UPLOAD_SERVER}/load`, {
     method: "POST",
     headers: { "content-type": "application/json" },

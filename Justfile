@@ -63,8 +63,11 @@ terminal-build:
 terminal-bump:
     cd packages/rk86 && npm version patch
 
-terminal-publish: terminal-bump terminal-build
-    cd packages/rk86 && npm publish
+# rk86 is published to npm by .github/workflows/publish-rk86.yml when a
+# rk86-vX.Y.Z tag is pushed; see RELEASING.md.
+terminal-tag:
+    git tag "rk86-v$(node -p 'require("./packages/rk86/package.json").version')"
+    git push origin "rk86-v$(node -p 'require("./packages/rk86/package.json").version')"
 
 #
 
