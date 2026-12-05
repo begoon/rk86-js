@@ -117,17 +117,31 @@
           accept=".asm,.txt,text/plain"
           hidden
         />
-        <button type="button" id="download-btn">download</button>
-        <label for="download-format">as</label>
-        <select id="download-format" title="download format">
-          <option value="asm" selected>.asm</option>
-          <option value="rk">.rk</option>
-          <option value="rkr">.rkr</option>
-          <option value="rks">.rks</option>
-          <option value="pki">.pki</option>
-          <option value="gam">.gam</option>
-          <option value="bin">.bin</option>
-        </select>
+        <div class="project-picker">
+          <button
+            type="button"
+            id="download-btn"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            title="Download the source or the assembled program"
+          >
+            download <span class="caret" aria-hidden="true">▾</span>
+          </button>
+          <div
+            id="download-menu"
+            class="project-menu"
+            role="menu"
+            aria-label="Download as"
+            hidden
+          ></div>
+        </div>
+        <button
+          type="button"
+          id="bbcode-btn"
+          title="Share: a run link and the source as BBCode for a forum post"
+        >
+          share
+        </button>
         <button type="button" id="reset" class="danger">reset</button>
         <button
           type="button"
@@ -239,6 +253,41 @@
             <button type="submit" class="primary">OK</button>
           </div>
         </form>
+      </div>
+    </div>
+    <div id="bbcode-modal" class="modal" hidden>
+      <div
+        class="modal-panel bbcode-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bbcode-title"
+      >
+        <h2 id="bbcode-title">BBCode for a forum post</h2>
+        <label for="bbcode-link"
+          >Run link (starts the program in the emulator)</label
+        >
+        <input
+          type="text"
+          id="bbcode-link"
+          readonly
+          spellcheck="false"
+          autocomplete="off"
+        />
+        <div id="bbcode-link-status" class="bbcode-status" role="status"></div>
+        <label for="bbcode-text">Source</label>
+        <textarea
+          id="bbcode-text"
+          readonly
+          spellcheck="false"
+          wrap="off"
+        ></textarea>
+        <div class="modal-actions">
+          <span id="bbcode-copied" class="bbcode-copied" role="status"></span>
+          <button type="button" id="bbcode-close">Close</button>
+          <button type="button" id="bbcode-copy" class="primary">
+            Copy to clipboard
+          </button>
+        </div>
       </div>
     </div>
     <div class="build-time" id="build-time"></div>
