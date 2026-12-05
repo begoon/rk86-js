@@ -824,7 +824,7 @@
         <Toolbar {commands}>
             {#snippet center()}
                 <a
-                    href="https://donate.stripe.com/eVa9ATeZr18u2o8289"
+                    href="https://buy.stripe.com/3cIcN5e1X9Jp9yDeJT8Ra03"
                     target="_blank"
                     rel="noopener"
                     style="color: white; font-family: monospace;"
