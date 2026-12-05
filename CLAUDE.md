@@ -135,6 +135,8 @@ loader/
 - `src/lib/catalog_data.ts` — catalog metadata from
   `static/catalog/*/info.md`
 - `src/lib/rk86_version.ts` — build timestamp
+- `src/lib/web/speaker_worklet_code.ts` — the speaker AudioWorklet
+  bundled into a string (`tools/build_speaker_worklet.ts`)
 - `static/catalog.json` — the same catalog metadata as plain JSON
   (fetched at runtime, see Conventions)
 - `static/radio86-emulator.js` — bundled web component
@@ -255,6 +257,20 @@ on every build/dev.
   FREQ / 100` ≈ 10 ms эмуляции) — что и держит терминальное
   `--input`-вмешательство (которое планируется по `at_ticks`)
   bit-identical между прогонами и между turbo-on/turbo-off.
+- Sound (`src/lib/web/sound.ts`): the runner reports every speaker
+  edge (IFF change from EI/DI) with its CPU tick via `out()`, and the
+  current tick at the end of each quantum via `sync()`. The edges go to
+  an AudioWorklet in one message per quantum. There `SpeakerSynth`
+  (`speaker_synth.ts`, pure, tested in `tests/speaker_synth.test.ts`)
+  inserts each edge as a band-limited step (windowed-sinc, 32 taps, at
+  the edge's fractional sample position) with a DC blocker, playing
+  60 ms behind the CPU. An empty buffer holds playback until it refills;
+  a CPU more than 250 ms ahead (turbo, background tab) is skipped to;
+  clock drift is corrected by at most ±0.05% playback speed. The
+  worklet is bundled into a string by `tools/build_speaker_worklet.ts`
+  (run from `svelte.config.js`) and loaded from a Blob URL, because
+  `bundleStrategy: "inline"` would leave a separate worklet file out of
+  the build.
 - Cursor blink is CPU-tick-driven too (`screen.tick_cursor`, called
   from the runner) — wall-clock `setTimeout` would desync with
   turbo.

@@ -1,89 +1,74 @@
-// 1-битный спикер РК86: вместо синтеза частоты по полупериоду EI/DI
-// напрямую драйвим линию динамика — DC-источник через GainNode, по
-// каждому изменению IFF переключаем gain между 0 и `on_gain`. Время
-// каждого фронта планируется в координатах AudioContext по CPU-тикам,
-// поэтому форма волны точно повторяет паттерн EI/DI (бипы, чирпы,
-// PWM-музыка — всё естественно).
+// 1-битный спикер РК86. Фронты линии спикера (каждое изменение IFF по
+// EI/DI) копятся вместе с тактом CPU и раз в квант исполнителя уходят в
+// AudioWorklet, где SpeakerSynth (`speaker_synth.ts`) превращает их в
+// сэмплы, усредняя уровень по тактам каждого сэмпла. Время звука ведут
+// такты CPU, а не момент исполнения JavaScript, поэтому квантование
+// исполнителя и неровная работа основного потока на звук не влияют.
+//
+// Прежняя схема переключала GainNode через setValueAtTime на каждый
+// фронт; она округляла фронты до сэмпла и сбивала фазу на стыках квантов.
 
 // Данная реализация звука во многом заимствована из эмулятора 86rk.ru
-// Виктора Поединка.
+// Виктора Поединка (исходная схема с GainNode).
+
+import type { SoundAdapter } from "../core/rk86_sound_interface.js";
+import type { SpeakerSynthStats } from "./speaker_synth.js";
+import { SPEAKER_WORKLET_CODE } from "./speaker_worklet_code.js";
 
 const CPU_FREQ = 1780000;
-const ON_GAIN = 0.1;
 
-// Фронты планируются с постоянным опережением LEAD_S относительно
-// часов AudioContext. CPU работает микро-квантами, которые догоняют уже
-// прошедшее wall-clock-время, поэтому тики кванта «опаздывают» на его
-// длину. Раньше каждое такое опоздание сбрасывало время на currentTime, и
-// фаза первого фронта в каждом кванте прыгала на несколько миллисекунд —
-// отсюда «грязный» звук. Теперь время фронтов идёт строго по тикам, а
-// ресинк происходит только когда опережение уходит из [MIN_LEAD_S,
-// MAX_LEAD_S] (пауза, фоновая вкладка, CPU не успевает за реальным
-// временем).
-export const LEAD_S = 0.05;
-export const MIN_LEAD_S = 0.01;
-export const MAX_LEAD_S = 0.2;
-
-export class SoundClock {
-    audio_time = 0;
-    last_ticks = 0;
-    initialized = false;
-    resyncs = 0;
-
-    constructor(private freq = CPU_FREQ) {}
-
-    // Время AudioContext для фронта на тике cpu_ticks, если сейчас его
-    // часы показывают now.
-    when(cpu_ticks: number, now: number): number {
-        if (!this.initialized) {
-            this.initialized = true;
-            this.last_ticks = cpu_ticks;
-            this.audio_time = now + LEAD_S;
-            return this.audio_time;
-        }
-        this.audio_time += (cpu_ticks - this.last_ticks) / this.freq;
-        this.last_ticks = cpu_ticks;
-        const lead = this.audio_time - now;
-        if (lead < MIN_LEAD_S || lead > MAX_LEAD_S) {
-            this.audio_time = now + LEAD_S;
-            this.resyncs += 1;
-        }
-        return this.audio_time;
-    }
-}
-
-export class Sound {
+export class Sound implements SoundAdapter {
     audioCtx: AudioContext;
-    gain: GainNode;
-    source: AudioBufferSourceNode;
-    clock = new SoundClock();
+    node: AudioWorkletNode | null = null;
+    pending: number[] = [];
+    stats: SpeakerSynthStats = { underruns: 0, skips: 0 };
+    closed = false;
 
     constructor() {
         this.audioCtx = new AudioContext();
         this.audioCtx.resume();
-        const buffer = this.audioCtx.createBuffer(1, 1, 48000);
-        buffer.getChannelData(0)[0] = 1.0;
-        this.gain = new GainNode(this.audioCtx, { gain: 0 });
-        this.gain.connect(this.audioCtx.destination);
-        this.source = new AudioBufferSourceNode(this.audioCtx, { loop: true, buffer });
-        this.source.connect(this.gain);
-        this.source.start();
+        const workletUrl = URL.createObjectURL(new Blob([SPEAKER_WORKLET_CODE], { type: "text/javascript" }));
+        this.audioCtx.audioWorklet
+            .addModule(workletUrl)
+            .then(() => {
+                URL.revokeObjectURL(workletUrl);
+                if (this.closed) return;
+                const node = new AudioWorkletNode(this.audioCtx, "rk86-speaker", {
+                    numberOfInputs: 0,
+                    outputChannelCount: [1],
+                    processorOptions: { cpuFreq: CPU_FREQ },
+                });
+                node.port.onmessage = (event: MessageEvent<SpeakerSynthStats>) => {
+                    this.stats = event.data;
+                };
+                node.connect(this.audioCtx.destination);
+                this.node = node;
+            })
+            .catch((error) => console.error(`звук: не удалось загрузить AudioWorklet: ${error}`));
     }
 
     out(level: number, cpu_ticks: number): void {
+        this.pending.push(cpu_ticks, level);
+    }
+
+    sync(cpu_ticks: number): void {
         // браузер мог авто-suspend-нуть контекст в фоновой вкладке;
         // resume() после первого жеста уже не требует нового жеста.
         if (this.audioCtx.state === "suspended") this.audioCtx.resume();
-        const when = this.clock.when(cpu_ticks, this.audioCtx.currentTime);
-        this.gain.gain.setValueAtTime(level ? ON_GAIN : 0, when);
+        if (!this.node) {
+            // Пока worklet грузится, фронты не копим: играть их всё равно
+            // поздно. Последний уровень сохраняем.
+            if (this.pending.length > 2) this.pending.splice(0, this.pending.length - 2);
+            return;
+        }
+        const edges = new Float64Array(this.pending);
+        this.pending.length = 0;
+        this.node.port.postMessage({ edges, now: cpu_ticks }, [edges.buffer]);
     }
 
     done(): void {
-        try {
-            this.source.stop();
-        } catch {}
-        this.source.disconnect();
-        this.gain.disconnect();
+        this.closed = true;
+        this.node?.disconnect();
         this.audioCtx.close();
     }
 }
