@@ -124,24 +124,35 @@ header {
   gap: 16px;
 }
 
-header h1 {
-  font-size: 16px;
-  margin: 0;
-  font-weight: 500;
+/* The page heading is for screen readers only; the toolbar needs the room. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
-.title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
+/* Fixed in the bottom-right corner, under any floating panel. */
 .build-time {
-  font-size: 9px;
-  color: var(--muted);
+  position: fixed;
+  right: 6px;
+  bottom: 6px;
+  z-index: 5;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--primary-bg) 75%, transparent);
+  color: #fff;
+  font-size: 10px;
   font-family:
     ui-monospace, SFMono-Regular, Menlo, Monaco, "Courier New", monospace;
-  line-height: 1;
+  line-height: 1.4;
+  pointer-events: none;
+  user-select: none;
 }
 
 .build-time:empty {
@@ -153,7 +164,7 @@ header h1 {
   flex-wrap: wrap;
   align-content: flex-start;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   flex: 1;
 }
 
@@ -183,6 +194,103 @@ header h1 {
 
 .toolbar #example {
   width: 7.5em;
+}
+
+.toolbar .label {
+  font-size: 13px;
+  color: var(--label);
+}
+
+.project-picker {
+  position: relative;
+}
+
+.toolbar #project-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 18em;
+}
+
+#project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#project-button .caret {
+  font-size: 10px;
+  color: var(--label);
+}
+
+.toolbar button.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+}
+
+.project-menu[hidden] {
+  display: none;
+}
+
+.project-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 50;
+  min-width: 100%;
+  max-width: 24em;
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  box-shadow: var(--modal-shadow);
+}
+
+.toolbar .project-menu .menu-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 5px 12px 5px 26px;
+  position: relative;
+}
+
+.project-menu .menu-icon {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translateY(-50%);
+}
+
+.toolbar .project-menu .menu-item.checked::before {
+  content: "✓";
+  position: absolute;
+  left: 9px;
+}
+
+.toolbar .project-menu .menu-item:hover:not(:disabled),
+.toolbar .project-menu .menu-item:focus-visible {
+  outline: none;
+  background: var(--btn-hover);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--panel-border);
 }
 
 .toolbar button:hover:not(:disabled) {
@@ -353,6 +461,9 @@ main {
   overflow: hidden;
   background: var(--panel);
   border: 1px solid var(--border);
+  /* Above the build-time badge (z-index 5) when docked in the corner. */
+  position: relative;
+  z-index: 6;
 }
 
 .inline-emulator:not([hidden]) {
@@ -379,7 +490,8 @@ main {
   color: var(--fg);
 }
 
-.inline-emulator:has(#inline-emulator-mount:focus-within) .inline-emulator-header {
+.inline-emulator:has(#inline-emulator-mount:focus-within)
+  .inline-emulator-header {
   background: var(--primary-bg);
   border-bottom-color: var(--primary-border);
   color: var(--primary-fg);
@@ -567,6 +679,32 @@ main {
   color: var(--fg);
   font-size: 14px;
   line-height: 1.4;
+}
+
+.confirm-panel label {
+  display: block;
+  margin: 0 0 8px;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.confirm-panel input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--btn-bg);
+  color: var(--fg);
+  border: 1px solid var(--btn-border);
+  padding: 6px 8px;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.prompt-error {
+  min-height: 1.4em;
+  margin: 6px 0 10px;
+  color: var(--danger-fg);
+  font-size: 13px;
 }
 
 .modal-actions {

@@ -1603,7 +1603,7 @@ var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
 if (false) {}
 
 // docs/build-info.ts
-var BUILD_TIME = "2026-11-29 09:23:54";
+var BUILD_TIME = "2026-12-05 09:20:46";
 
 // docs/inline-panel.ts
 var arrowSteps = new Map([
@@ -1698,6 +1698,249 @@ function makePanelDraggable(panel, handle) {
   new ResizeObserver(keepInViewport).observe(panel);
 }
 
+// docs/projects.ts
+var LEGACY_TABS_KEY = "asm8-playground:tabs";
+var LEGACY_ACTIVE_KEY = "asm8-playground:active";
+var LEGACY_MAIN_KEY = "asm8-playground:main";
+var PROJECTS_KEY = "asm8-playground:projects";
+var CURRENT_PROJECT_KEY = "asm8-playground:current-project";
+var PROJECT_KEY_PREFIX = "asm8-playground:project:";
+var NO_PROJECT_NAME = "Without project";
+var PROJECT_FILE_FORMAT = "asm8-project";
+var PROJECT_FILE_VERSION = 1;
+var MAX_NAME_LENGTH = 100;
+var projectKey = (id) => PROJECT_KEY_PREFIX + id;
+function numOrUndef(v) {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
+}
+function parseTabs(raw, defaultFilename) {
+  if (!Array.isArray(raw) || raw.length === 0)
+    return null;
+  return raw.map((t) => ({
+    filename: String(t?.filename ?? defaultFilename),
+    source: String(t?.source ?? ""),
+    selectionStart: numOrUndef(t?.selectionStart),
+    selectionEnd: numOrUndef(t?.selectionEnd),
+    scrollTop: numOrUndef(t?.scrollTop),
+    scrollLeft: numOrUndef(t?.scrollLeft)
+  }));
+}
+function parseIndex(v, length) {
+  if (v === null || v === undefined || v === "")
+    return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n < length ? n : null;
+}
+function readJson(storage, key) {
+  try {
+    const raw = storage.getItem(key);
+    return raw === null ? null : JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+function loadLegacyWorkspace(storage, defaultFilename) {
+  const tabs = parseTabs(readJson(storage, LEGACY_TABS_KEY), defaultFilename);
+  if (!tabs)
+    return null;
+  let a = 0;
+  let savedMain = null;
+  try {
+    a = Number(storage.getItem(LEGACY_ACTIVE_KEY) ?? 0) | 0;
+    savedMain = storage.getItem(LEGACY_MAIN_KEY);
+  } catch {}
+  return {
+    tabs,
+    active: a < 0 || a >= tabs.length ? 0 : a,
+    main: parseIndex(savedMain, tabs.length)
+  };
+}
+function saveLegacyWorkspace(storage, ws) {
+  storage.setItem(LEGACY_TABS_KEY, JSON.stringify(ws.tabs));
+  storage.setItem(LEGACY_ACTIVE_KEY, String(ws.active));
+  storage.setItem(LEGACY_MAIN_KEY, ws.main === null ? "" : String(ws.main));
+}
+function listProjects(storage) {
+  const raw = readJson(storage, PROJECTS_KEY);
+  if (!Array.isArray(raw))
+    return [];
+  const seen = new Set;
+  const out = [];
+  for (const p of raw) {
+    if (!p || typeof p.id !== "string" || !p.id || seen.has(p.id))
+      continue;
+    if (typeof p.name !== "string" || !p.name.trim())
+      continue;
+    seen.add(p.id);
+    out.push({
+      id: p.id,
+      name: p.name,
+      created: typeof p.created === "number" ? p.created : 0
+    });
+  }
+  return out;
+}
+function sortProjects(list) {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, {
+    numeric: true,
+    sensitivity: "base"
+  }));
+}
+function writeProjects(storage, list) {
+  storage.setItem(PROJECTS_KEY, JSON.stringify(list));
+}
+function loadProjectWorkspace(storage, id, defaultFilename) {
+  const raw = readJson(storage, projectKey(id));
+  if (!raw || typeof raw !== "object")
+    return null;
+  const tabs = parseTabs(raw.tabs, defaultFilename);
+  if (!tabs)
+    return null;
+  return {
+    tabs,
+    active: parseIndex(raw.active, tabs.length) ?? 0,
+    main: parseIndex(raw.main, tabs.length)
+  };
+}
+function currentProjectId(storage) {
+  let id = null;
+  try {
+    id = storage.getItem(CURRENT_PROJECT_KEY);
+  } catch {}
+  if (!id)
+    return null;
+  return listProjects(storage).some((p) => p.id === id) ? id : null;
+}
+function setCurrentProjectId(storage, id) {
+  storage.setItem(CURRENT_PROJECT_KEY, id ?? "");
+}
+function saveWorkspace(storage, id, ws) {
+  if (id === null) {
+    saveLegacyWorkspace(storage, ws);
+    return;
+  }
+  storage.setItem(projectKey(id), JSON.stringify({ tabs: ws.tabs, active: ws.active, main: ws.main }));
+}
+function newProjectId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+function validateProjectName(list, name, exceptId = null) {
+  const n = name.trim();
+  if (!n)
+    return "The project name cannot be empty.";
+  if (n.length > MAX_NAME_LENGTH)
+    return `The project name is longer than ${MAX_NAME_LENGTH} characters.`;
+  const lower = n.toLocaleLowerCase();
+  if (lower === NO_PROJECT_NAME.toLocaleLowerCase())
+    return `"${NO_PROJECT_NAME}" is reserved.`;
+  if (list.some((p) => p.id !== exceptId && p.name.toLocaleLowerCase() === lower))
+    return `A project named "${n}" already exists.`;
+  return null;
+}
+function nextProjectName(list) {
+  let n = 1;
+  while (validateProjectName(list, `Project ${n}`) !== null)
+    n++;
+  return `Project ${n}`;
+}
+function uniqueProjectName(list, name) {
+  const base = name.trim().slice(0, MAX_NAME_LENGTH - 8);
+  if (!base || base.toLocaleLowerCase() === NO_PROJECT_NAME.toLocaleLowerCase())
+    return nextProjectName(list);
+  if (validateProjectName(list, base) === null)
+    return base;
+  let n = 2;
+  while (validateProjectName(list, `${base} (${n})`) !== null)
+    n++;
+  return `${base} (${n})`;
+}
+function createProject(storage, name, ws) {
+  const list = listProjects(storage);
+  const err = validateProjectName(list, name);
+  if (err)
+    throw new Error(err);
+  const meta = {
+    id: newProjectId(),
+    name: name.trim(),
+    created: Date.now()
+  };
+  saveWorkspace(storage, meta.id, ws);
+  try {
+    writeProjects(storage, [...list, meta]);
+  } catch (e) {
+    try {
+      storage.removeItem(projectKey(meta.id));
+    } catch {}
+    throw e;
+  }
+  return meta;
+}
+function renameProject(storage, id, name) {
+  const list = listProjects(storage);
+  const err = validateProjectName(list, name, id);
+  if (err)
+    throw new Error(err);
+  writeProjects(storage, list.map((p) => p.id === id ? { ...p, name: name.trim() } : p));
+}
+function deleteProject(storage, id) {
+  writeProjects(storage, listProjects(storage).filter((p) => p.id !== id));
+  storage.removeItem(projectKey(id));
+  try {
+    if (storage.getItem(CURRENT_PROJECT_KEY) === id)
+      storage.setItem(CURRENT_PROJECT_KEY, "");
+  } catch {}
+}
+function exportProject(name, ws) {
+  return {
+    format: PROJECT_FILE_FORMAT,
+    version: PROJECT_FILE_VERSION,
+    name,
+    main: ws.main === null ? null : ws.tabs[ws.main].filename,
+    active: ws.tabs[ws.active].filename,
+    files: ws.tabs.map((t) => ({ filename: t.filename, source: t.source }))
+  };
+}
+function parseProjectFile(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("The file is not valid JSON.");
+  }
+  if (!data || typeof data !== "object" || data.format !== PROJECT_FILE_FORMAT)
+    throw new Error("The file is not an asm8 project.");
+  if (typeof data.version !== "number" || data.version > PROJECT_FILE_VERSION)
+    throw new Error(`Unsupported project file version: ${String(data.version)}.`);
+  if (!Array.isArray(data.files) || data.files.length === 0)
+    throw new Error("The project has no files.");
+  const names = new Set;
+  const tabs = data.files.map((f, i) => {
+    if (!f || typeof f.filename !== "string" || !f.filename.trim())
+      throw new Error(`File #${i + 1} has no name.`);
+    if (typeof f.source !== "string")
+      throw new Error(`File "${f.filename}" has no source text.`);
+    const filename = f.filename.trim();
+    if (names.has(filename))
+      throw new Error(`The file "${filename}" appears twice.`);
+    names.add(filename);
+    return { filename, source: f.source };
+  });
+  const indexOf = (v) => {
+    if (typeof v !== "string")
+      return null;
+    const i = tabs.findIndex((t) => t.filename === v.trim());
+    return i === -1 ? null : i;
+  };
+  return {
+    name: typeof data.name === "string" ? data.name.trim() : "",
+    workspace: {
+      tabs,
+      active: indexOf(data.active) ?? 0,
+      main: indexOf(data.main)
+    }
+  };
+}
+
 // docs/tab-includes.ts
 function tabIncludeOptions(tabs, file) {
   return {
@@ -1755,9 +1998,6 @@ function tabMatchesExample(t) {
 }
 var STORAGE_KEY = "asm8-playground:source";
 var FILENAME_KEY = "asm8-playground:filename";
-var TABS_KEY = "asm8-playground:tabs";
-var ACTIVE_KEY = "asm8-playground:active";
-var MAIN_KEY = "asm8-playground:main";
 var THEME_KEY = "asm8-playground:theme";
 var FORMAT_KEY = "asm8-playground:format";
 var EMULATOR_DESTINATION_KEY = "asm8-playground:emulator-destination";
@@ -1775,6 +2015,7 @@ var DEFAULT_FORMAT = "asm";
 var tabs = [];
 var active = 0;
 var main = null;
+var currentProject = null;
 function applyTheme(t) {
   const light = t === "light";
   document.documentElement.classList.toggle("theme-light", light);
@@ -1813,6 +2054,18 @@ var themeBtn = document.getElementById("theme");
 var filenameInput = document.getElementById("filename");
 var mainSelect = document.getElementById("main-file");
 var tabsEl = document.getElementById("tabs");
+var projectButton = document.getElementById("project-button");
+var projectNameElement = document.getElementById("project-name");
+var projectMenu = document.getElementById("project-menu");
+var projectDownloadButton = document.getElementById("project-download");
+var projectInput = document.getElementById("project-input");
+var storageErrorElement = document.getElementById("storage-error");
+var promptModal = document.getElementById("prompt-modal");
+var promptForm = document.getElementById("prompt-form");
+var promptMessage = document.getElementById("prompt-message");
+var promptInput = document.getElementById("prompt-input");
+var promptErrorElement = document.getElementById("prompt-error");
+var promptCancel = document.getElementById("prompt-cancel");
 function asmName() {
   return filenameInput.value.trim() || DEFAULT_FILENAME;
 }
@@ -2017,10 +2270,50 @@ modal.addEventListener("click", (e) => {
   if (e.target === modal)
     closeModal();
 });
+var promptResolver = null;
+var promptValidate = () => null;
+function askPrompt(message, value, validate) {
+  promptMessage.textContent = message;
+  promptInput.value = value;
+  promptErrorElement.textContent = "";
+  promptValidate = validate;
+  promptModal.hidden = false;
+  promptInput.focus();
+  promptInput.select();
+  return new Promise((resolve) => {
+    promptResolver = resolve;
+  });
+}
+function closePrompt(value) {
+  promptModal.hidden = true;
+  const r = promptResolver;
+  promptResolver = null;
+  if (r)
+    r(value);
+}
+promptForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const err = promptValidate(promptInput.value);
+  if (err) {
+    promptErrorElement.textContent = err;
+    return;
+  }
+  closePrompt(promptInput.value.trim());
+});
+promptInput.addEventListener("input", () => {
+  promptErrorElement.textContent = "";
+});
+promptCancel.addEventListener("click", () => closePrompt(null));
+promptModal.addEventListener("click", (e) => {
+  if (e.target === promptModal)
+    closePrompt(null);
+});
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (!modal.hidden)
       closeModal();
+    else if (!promptModal.hidden)
+      closePrompt(null);
     else if (!confirmModal.hidden)
       closeConfirm(false);
   }
@@ -2323,12 +2616,20 @@ function compile() {
     renderHighlight(errLine);
   }
 }
+function workspace() {
+  return { tabs, active, main };
+}
+function showStorageError(message) {
+  storageErrorElement.textContent = message ?? "";
+  storageErrorElement.classList.toggle("visible", message !== null);
+}
 function saveTabs() {
   try {
-    localStorage.setItem(TABS_KEY, JSON.stringify(tabs));
-    localStorage.setItem(ACTIVE_KEY, String(active));
-    localStorage.setItem(MAIN_KEY, main === null ? "" : String(main));
-  } catch {}
+    saveWorkspace(localStorage, currentProject, workspace());
+    showStorageError(null);
+  } catch (e) {
+    showStorageError(`Could not save your files in the browser: ${e.message}. ` + "Recent changes may be lost on reload; save the project to a file.");
+  }
 }
 function save() {
   captureView();
@@ -2740,32 +3041,21 @@ themeBtn.addEventListener("click", () => {
   saveTheme(next);
 });
 applyTheme(currentTheme());
-function numOrUndef(v) {
-  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
-}
 async function loadTabsFromStorage() {
-  try {
-    const raw = localStorage.getItem(TABS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        tabs = parsed.map((t) => ({
-          filename: String(t.filename ?? DEFAULT_FILENAME),
-          source: String(t.source ?? ""),
-          selectionStart: numOrUndef(t.selectionStart),
-          selectionEnd: numOrUndef(t.selectionEnd),
-          scrollTop: numOrUndef(t.scrollTop),
-          scrollLeft: numOrUndef(t.scrollLeft)
-        }));
-        const a = Number(localStorage.getItem(ACTIVE_KEY) ?? 0) | 0;
-        active = a < 0 || a >= tabs.length ? 0 : a;
-        const savedMain = localStorage.getItem(MAIN_KEY);
-        const m = Number(savedMain);
-        main = savedMain !== null && savedMain !== "" && Number.isInteger(m) && m >= 0 && m < tabs.length ? m : null;
-        return;
-      }
+  currentProject = currentProjectId(localStorage);
+  if (currentProject !== null) {
+    const ws = loadProjectWorkspace(localStorage, currentProject, DEFAULT_FILENAME);
+    if (ws) {
+      ({ tabs, active, main } = ws);
+      return;
     }
-  } catch {}
+    currentProject = null;
+  }
+  const ws = loadLegacyWorkspace(localStorage, DEFAULT_FILENAME);
+  if (ws) {
+    ({ tabs, active, main } = ws);
+    return;
+  }
   let src = "";
   let name = "";
   try {
@@ -2780,6 +3070,245 @@ async function loadTabsFromStorage() {
   active = 0;
   saveTabs();
 }
+function currentProjectName() {
+  if (currentProject === null)
+    return NO_PROJECT_NAME;
+  return listProjects(localStorage).find((p) => p.id === currentProject)?.name ?? NO_PROJECT_NAME;
+}
+function renderProjects() {
+  const name = currentProjectName();
+  projectNameElement.textContent = name;
+  projectButton.title = `Project: ${name}. Click to switch or manage projects.`;
+  const downloadLabel = currentProject === null ? "Download open files (.json)" : "Download project (.json)";
+  projectDownloadButton.title = downloadLabel;
+  projectDownloadButton.setAttribute("aria-label", downloadLabel);
+  if (!projectMenu.hidden)
+    renderProjectMenu();
+}
+function renderProjectMenu() {
+  projectMenu.replaceChildren();
+  const item = (label, action, opts = {}) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", opts.checked === undefined ? "menuitem" : "menuitemradio");
+    if (opts.checked !== undefined)
+      b.setAttribute("aria-checked", String(opts.checked));
+    b.className = "menu-item" + (opts.checked ? " checked" : "");
+    b.textContent = label;
+    if (opts.icon) {
+      const icon = opts.icon.cloneNode(true);
+      icon.classList.add("menu-icon");
+      b.prepend(icon);
+    }
+    b.disabled = !!opts.disabled;
+    b.addEventListener("click", () => {
+      closeProjectMenu();
+      action();
+    });
+    projectMenu.appendChild(b);
+  };
+  const separator = () => {
+    const d = document.createElement("div");
+    d.className = "menu-separator";
+    d.setAttribute("role", "separator");
+    projectMenu.appendChild(d);
+  };
+  item(NO_PROJECT_NAME, () => switchProject(null), {
+    checked: currentProject === null
+  });
+  for (const p of sortProjects(listProjects(localStorage))) {
+    item(p.name, () => switchProject(p.id), {
+      checked: p.id === currentProject
+    });
+  }
+  separator();
+  const inProject = currentProject !== null;
+  item("New project…", () => newProject(false));
+  item("New project from open files…", () => newProject(true));
+  item("Rename project…", renameCurrentProject, { disabled: !inProject });
+  item("Delete project…", deleteCurrentProject, { disabled: !inProject });
+  separator();
+  item(inProject ? "Download project…" : "Download open files…", exportCurrentProject, { icon: projectDownloadButton.querySelector("svg") ?? undefined });
+  item("Open project file…", () => projectInput.click());
+}
+function menuItems() {
+  return [
+    ...projectMenu.querySelectorAll(".menu-item")
+  ].filter((b) => !b.disabled);
+}
+function openProjectMenu() {
+  renderProjectMenu();
+  projectMenu.hidden = false;
+  projectButton.setAttribute("aria-expanded", "true");
+  const items = menuItems();
+  (items.find((b) => b.classList.contains("checked")) ?? items[0])?.focus();
+}
+function closeProjectMenu(refocus = false) {
+  if (projectMenu.hidden)
+    return;
+  projectMenu.hidden = true;
+  projectButton.setAttribute("aria-expanded", "false");
+  if (refocus)
+    projectButton.focus();
+}
+function switchProject(id) {
+  if (id !== currentProject)
+    openProject(id);
+}
+projectButton.addEventListener("click", () => {
+  if (projectMenu.hidden)
+    openProjectMenu();
+  else
+    closeProjectMenu();
+});
+projectButton.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" && projectMenu.hidden) {
+    e.preventDefault();
+    openProjectMenu();
+  }
+});
+projectMenu.addEventListener("keydown", (e) => {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement);
+  let next = null;
+  if (e.key === "ArrowDown")
+    next = (i + 1) % items.length;
+  else if (e.key === "ArrowUp")
+    next = (i - 1 + items.length) % items.length;
+  else if (e.key === "Home")
+    next = 0;
+  else if (e.key === "End")
+    next = items.length - 1;
+  else if (e.key === "Escape" || e.key === "Tab") {
+    if (e.key === "Escape")
+      e.preventDefault();
+    e.stopPropagation();
+    closeProjectMenu(e.key === "Escape");
+    return;
+  }
+  if (next !== null) {
+    e.preventDefault();
+    items[next]?.focus();
+  }
+});
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target;
+  if (!projectMenu.contains(t) && !projectButton.contains(t))
+    closeProjectMenu();
+});
+projectDownloadButton.addEventListener("click", () => exportCurrentProject());
+function openProject(id, saveCurrent = true) {
+  let ws;
+  if (id === null) {
+    ws = loadLegacyWorkspace(localStorage, DEFAULT_FILENAME) ?? {
+      tabs: [{ filename: DEFAULT_FILENAME, source: "" }],
+      active: 0,
+      main: null
+    };
+  } else {
+    ws = loadProjectWorkspace(localStorage, id, DEFAULT_FILENAME);
+    if (!ws) {
+      alert("This project's files could not be read.");
+      renderProjects();
+      return false;
+    }
+  }
+  if (saveCurrent) {
+    captureView();
+    saveTabs();
+  }
+  currentProject = id;
+  ({ tabs, active, main } = ws);
+  try {
+    setCurrentProjectId(localStorage, id);
+  } catch {}
+  showTab(tabs[active]);
+  renderProjects();
+  renderTabs();
+  compile();
+  syncScroll();
+  return true;
+}
+function storeNewProject(name, ws) {
+  let id;
+  try {
+    id = createProject(localStorage, name, ws).id;
+  } catch (e) {
+    alert(`Could not create the project: ${e.message}`);
+    renderProjects();
+    return;
+  }
+  openProject(id);
+}
+async function askProjectName(message, value, exceptId = null) {
+  return askPrompt(message, value, (v) => validateProjectName(listProjects(localStorage), v, exceptId));
+}
+async function newProject(fromOpenFiles) {
+  const name = await askProjectName(fromOpenFiles ? "Name of the new project (the open files are copied into it):" : "Name of the new project:", nextProjectName(listProjects(localStorage)));
+  if (name === null)
+    return;
+  captureView();
+  const ws = fromOpenFiles ? structuredClone(workspace()) : {
+    tabs: [{ filename: DEFAULT_FILENAME, source: "" }],
+    active: 0,
+    main: null
+  };
+  storeNewProject(name, ws);
+}
+async function renameCurrentProject() {
+  const id = currentProject;
+  if (id === null)
+    return;
+  const name = await askProjectName("New name of the project:", currentProjectName(), id);
+  if (name === null)
+    return;
+  try {
+    renameProject(localStorage, id, name);
+  } catch (e) {
+    alert(`Could not rename the project: ${e.message}`);
+  }
+  renderProjects();
+}
+async function deleteCurrentProject() {
+  const id = currentProject;
+  if (id === null)
+    return;
+  const ok = await askConfirm(`Delete project "${currentProjectName()}" and all its files? ` + "This cannot be undone. Download it first if you may need it.");
+  if (!ok)
+    return;
+  try {
+    deleteProject(localStorage, id);
+  } catch (e) {
+    alert(`Could not delete the project: ${e.message}`);
+    return;
+  }
+  openProject(null, false);
+}
+function exportCurrentProject() {
+  captureView();
+  saveTabs();
+  const name = currentProjectName();
+  const data = exportProject(name, workspace());
+  const base = name.trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ") || "project";
+  downloadBlob(JSON.stringify(data, null, 2) + `
+`, `${base}.asm8.json`, "application/json");
+}
+projectInput.addEventListener("change", async () => {
+  const f = projectInput.files?.[0];
+  projectInput.value = "";
+  if (!f)
+    return;
+  let parsed;
+  try {
+    parsed = parseProjectFile(await f.text());
+  } catch (e) {
+    alert(`Could not load "${f.name}": ${e.message}`);
+    return;
+  }
+  const fallback = f.name.replace(/(\.asm8)?\.json$/i, "");
+  const name = uniqueProjectName(listProjects(localStorage), parsed.name || fallback);
+  storeNewProject(name, parsed.workspace);
+});
 window.addEventListener("pagehide", () => {
   captureView();
   saveTabs();
@@ -2787,6 +3316,7 @@ window.addEventListener("pagehide", () => {
 (async () => {
   await loadTabsFromStorage();
   showTab(tabs[active]);
+  renderProjects();
   renderTabs();
   onChange();
 })();
