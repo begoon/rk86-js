@@ -1603,7 +1603,7 @@ var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
 if (false) {}
 
 // docs/build-info.ts
-var BUILD_TIME = "2026-12-05 17:49:04";
+var BUILD_TIME = "2026-12-05 17:55:38";
 
 // docs/inline-panel.ts
 var arrowSteps = new Map([
@@ -2985,7 +2985,7 @@ function openBbcode() {
   bbcodeText.value = code;
   bbcodeText.scrollTop = 0;
   bbcodeCopied.textContent = "";
-  bbcodeModal.dataset.post = bbcodePost(link, entry.filename, code);
+  bbcodeModal.dataset.post = bbcodePost(link, `Запустить ${entry.filename}`, code);
   bbcodeModal.hidden = false;
   bbcodeCopyButton.focus();
 }
