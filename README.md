@@ -6,6 +6,8 @@
 
 Запустить можно сразу — [rk86.ru](https://rk86.ru/).
 
+Все статьи о Радио-86РК из журнала «Радио» — [articles.rk86.ru](https://articles.rk86.ru/) ([исходники](https://github.com/begoon/rk86-articles)).
+
 Историческая классическая версия (vanilla JS) удалена из `master`; последний рабочий снимок живёт в ветке [`classic`](https://github.com/begoon/rk86-js/tree/classic).
 
 Проект основан на [i8080-js](http://github.com/begoon/i8080-js/). [Пост с описанием](http://demin.ws/blog/russian/2012/10/04/rk86-js/). Немного [информации о семействе микросхем КР580](http://demin.ws/projects/radio86/info/kr580/).
@@ -62,6 +64,8 @@ GitHub Pages публикует [`docs/`](docs/) на <https://rk86.ru>.
 Перед релизом выполните `just test && just release` и проверьте сайт через `just serve`. Публикуйте изменения в `docs/` отдельным коммитом. Для отката выполните `git revert` этого коммита и отправьте результат в `master`. Старые ссылки на `/beta/` и `/beta/index.html` перенаправляют на основной эмулятор с сохранением параметров и фрагмента URL.
 
 Маршрут `/classic/` остаётся как HTML-редирект на корень (`src/routes/classic/+page.svelte`), чтобы старые ссылки не давали 404.
+
+`/articles` и `/articles/` перенаправляют на [articles.rk86.ru](https://articles.rk86.ru/) (`src/routes/articles/+page.svelte`). Более глубокие пути (`/articles/a/…`) GitHub Pages отдаёт как 404, и [`static/404.html`](static/404.html) перенаправляет их туда же с остатком пути, параметрами и фрагментом URL.
 
 ## Возможности
 
