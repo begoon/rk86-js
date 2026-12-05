@@ -1603,7 +1603,7 @@ var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
 if (false) {}
 
 // docs/build-info.ts
-var BUILD_TIME = "2026-12-05 17:55:38";
+var BUILD_TIME = "2026-12-05 17:57:19";
 
 // docs/inline-panel.ts
 var arrowSteps = new Map([
@@ -2075,6 +2075,7 @@ var downloadBtn = document.getElementById("download-btn");
 var downloadMenu = document.getElementById("download-menu");
 var bbcodeButton = document.getElementById("bbcode-btn");
 var bbcodeModal = document.getElementById("bbcode-modal");
+var bbcodeLinkTextInput = document.getElementById("bbcode-link-text");
 var bbcodeLinkInput = document.getElementById("bbcode-link");
 var bbcodeLinkStatus = document.getElementById("bbcode-link-status");
 var bbcodeText = document.getElementById("bbcode-text");
@@ -2953,6 +2954,12 @@ document.addEventListener("pointerdown", (e) => {
   if (!downloadMenu.contains(t) && !downloadBtn.contains(t))
     closeDownloadMenu();
 });
+var shareLink = null;
+var shareCode = "";
+function renderSharePost() {
+  bbcodeText.value = bbcodePost(shareLink, bbcodeLinkTextInput.value, shareCode);
+  bbcodeCopied.textContent = "";
+}
 function openBbcode() {
   captureView();
   const file = asmName();
@@ -2982,10 +2989,12 @@ function openBbcode() {
   bbcodeLinkInput.placeholder = link ? "" : "no run link";
   bbcodeLinkStatus.textContent = status;
   bbcodeLinkStatus.classList.toggle("error", error);
-  bbcodeText.value = code;
+  shareLink = link;
+  shareCode = code;
+  bbcodeLinkTextInput.value = `Запустить ${entry.filename}`;
+  bbcodeLinkTextInput.disabled = !link;
+  renderSharePost();
   bbcodeText.scrollTop = 0;
-  bbcodeCopied.textContent = "";
-  bbcodeModal.dataset.post = bbcodePost(link, `Запустить ${entry.filename}`, code);
   bbcodeModal.hidden = false;
   bbcodeCopyButton.focus();
 }
@@ -2994,6 +3003,7 @@ function closeBbcode() {
   bbcodeButton.focus();
 }
 bbcodeButton.addEventListener("click", openBbcode);
+bbcodeLinkTextInput.addEventListener("input", renderSharePost);
 bbcodeCloseButton.addEventListener("click", closeBbcode);
 bbcodeModal.addEventListener("click", (e) => {
   if (e.target === bbcodeModal)
@@ -3006,7 +3016,7 @@ bbcodeModal.addEventListener("keydown", (e) => {
   }
 });
 bbcodeCopyButton.addEventListener("click", async () => {
-  const post = bbcodeModal.dataset.post ?? "";
+  const post = bbcodeText.value;
   try {
     await navigator.clipboard.writeText(post);
     bbcodeCopied.textContent = bbcodeLinkInput.value ? "Copied the link and the source." : "Copied the source.";

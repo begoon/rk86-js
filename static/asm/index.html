@@ -263,6 +263,13 @@
         aria-labelledby="bbcode-title"
       >
         <h2 id="bbcode-title">BBCode for a forum post</h2>
+        <label for="bbcode-link-text">Link text</label>
+        <input
+          type="text"
+          id="bbcode-link-text"
+          spellcheck="false"
+          autocomplete="off"
+        />
         <label for="bbcode-link"
           >Run link (starts the program in the emulator)</label
         >
@@ -274,7 +281,7 @@
           autocomplete="off"
         />
         <div id="bbcode-link-status" class="bbcode-status" role="status"></div>
-        <label for="bbcode-text">Source</label>
+        <label for="bbcode-text">Post (this is what gets copied)</label>
         <textarea
           id="bbcode-text"
           readonly
