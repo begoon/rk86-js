@@ -271,6 +271,15 @@ on every build/dev.
   (run from `svelte.config.js`) and loaded from a Blob URL, because
   `bundleStrategy: "inline"` would leave a separate worklet file out of
   the build.
+- Sound is on by default; the choice is stored in localStorage
+  `rk86:sound` (`on`/`off`). `startSound()` in `+page.svelte` creates the
+  `Sound` right after boot. Browsers keep its AudioContext suspended
+  until the first user action, so `soundBlocked` is true until then:
+  the chip reads «🔇 ЗВУК» with an explanatory tooltip, and window
+  capture listeners for `pointerdown`/`keydown` call
+  `runner.sound.unlock()`. While blocked, `Sound.sync()` drops edges.
+  A click on the chip while blocked only unlocks, it does not turn
+  sound off.
 - Cursor blink is CPU-tick-driven too (`screen.tick_cursor`, called
   from the runner) — wall-clock `setTimeout` would desync with
   turbo.
