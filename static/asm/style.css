@@ -838,3 +838,64 @@ main {
 .error.visible {
   display: block;
 }
+
+.bbcode-panel {
+  box-sizing: border-box;
+  width: 80vw;
+  height: 80vh;
+  max-width: none;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.bbcode-panel h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: var(--fg);
+}
+
+.bbcode-panel label {
+  color: var(--label);
+  font-size: 13px;
+}
+
+.bbcode-panel input,
+.bbcode-panel textarea {
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--btn-bg);
+  color: var(--fg);
+  border: 1px solid var(--btn-border);
+  padding: 6px 8px;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, "Courier New", monospace;
+  font-size: 13px;
+}
+
+.bbcode-panel textarea {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  overflow: auto;
+  line-height: 18px;
+}
+
+.bbcode-status {
+  min-height: 1.4em;
+  font-size: 13px;
+  color: var(--label);
+}
+
+.bbcode-status.error {
+  color: var(--danger-fg);
+}
+
+.bbcode-copied {
+  margin-right: auto;
+  align-self: center;
+  font-size: 13px;
+  color: var(--ok);
+}
