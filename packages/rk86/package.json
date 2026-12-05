@@ -18,6 +18,7 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "https://github.com/begoon/rk86-js"
+        "url": "git+https://github.com/begoon/rk86-js.git",
+        "directory": "packages/rk86"
     }
 }
