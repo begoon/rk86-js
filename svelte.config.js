@@ -4,6 +4,7 @@ import * as child_process from "node:child_process";
 
 child_process.execSync("bun tools/build_catalog.ts", { stdio: "inherit" });
 child_process.execSync("bun tools/build_embedded_monitors.ts", { stdio: "inherit" });
+child_process.execSync("bun tools/build_speaker_worklet.ts", { stdio: "inherit" });
 child_process.execSync("bun build src/lib/component/radio86-emulator.ts --outfile static/radio86-emulator.js --minify", { stdio: "inherit" });
 
 /** @type {import('@sveltejs/kit').Config} */

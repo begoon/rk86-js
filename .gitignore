@@ -11,6 +11,7 @@ src/lib/tape_catalog.ts
 static/catalog.json
 src/lib/rk86_version.ts
 src/lib/component/embedded_monitors.ts
+src/lib/web/speaker_worklet_code.ts
 static/radio86-emulator.js
 packages/radio86-emulator/radio86-emulator.js
 .claude/settings.local.json

@@ -191,6 +191,8 @@ export class Runner {
                 }
             }
 
+            if (this.sound && !this.turbo) this.sound.sync?.(this.total_ticks);
+
             // Скользящее окно метрик: считаем по wall-clock, а не по
             // времени работы внутри кванта — иначе при коротких квантах
             // с большими yield-перерывами IPS получится завышенным.
