@@ -1,7 +1,7 @@
 {
     "name": "rk86",
     "version": "2.0.34",
-    "description": "Эмулятор Радио-86РК (Intel 8080) для терминала",
+    "description": "Radio-86RK (Intel 8080) emulator for the terminal",
     "bin": {
         "rk86": "rk86.js"
     },
