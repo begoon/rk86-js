@@ -35,6 +35,7 @@
     import CursorInfo from "./CursorInfo.svelte";
     import ProfileEditor from "./ProfileEditor.svelte";
     import RkTextConverter from "./RkTextConverter.svelte";
+    import DonateDialog from "./DonateDialog.svelte";
     import { debuggerState, ui } from "./state.svelte";
     import Visualizer from "./Visualizer.svelte";
 
@@ -44,6 +45,7 @@
     let textConverterDialog = $state<HTMLDialogElement>();
     let memorySaveDialog = $state<HTMLDialogElement>();
     let iasmDialog = $state<HTMLDialogElement>();
+    let donateDialog = $state<HTMLDialogElement>();
     let memSaveStart = $state("0000");
     let memSaveEnd = $state("FFFF");
     let memSaveExt = $state("bin");
@@ -867,12 +869,9 @@
     >
         <Toolbar {commands}>
             {#snippet center()}
-                <a
-                    href="https://donate.stripe.com/eVa9ATeZr18u2o8289"
-                    target="_blank"
-                    rel="noopener"
-                    style="color: white; font-family: monospace;"
-                >Поддержать проект</a>
+                <button type="button" class="donate-link" tabindex={-1} onclick={() => donateDialog?.showModal()}
+                    >Поддержать проект</button
+                >
             {/snippet}
             {#snippet trailing()}
                 {#if ui.tapeActivityActive}
@@ -1139,6 +1138,17 @@
 </dialog>
 
 <dialog
+    id="donate-dialog"
+    bind:this={donateDialog}
+    onclick={(e) => {
+        if (e.target === e.currentTarget) donateDialog?.close();
+    }}
+    onclose={() => (document.activeElement as HTMLElement)?.blur()}
+>
+    <DonateDialog onclose={() => donateDialog?.close()} />
+</dialog>
+
+<dialog
     id="text-converter-dialog"
     bind:this={textConverterDialog}
     onclick={(e) => {
@@ -1357,6 +1367,17 @@
         gap: 4px;
         font-family: monospace;
     }
+    .donate-link {
+        all: unset;
+        cursor: pointer;
+        color: white;
+        font-family: monospace;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+    .donate-link:hover {
+        color: #ffcc00;
+    }
     .color-mode {
         all: unset;
         cursor: pointer;
@@ -1370,6 +1391,7 @@
     #freeze-dialog::backdrop,
     #profile-dialog::backdrop,
     #text-converter-dialog::backdrop,
+    #donate-dialog::backdrop,
     #memory-save-dialog::backdrop,
     #iasm-dialog::backdrop {
         background-color: rgba(0, 0, 0, 0.5);
@@ -1378,6 +1400,7 @@
     #freeze-dialog,
     #profile-dialog,
     #text-converter-dialog,
+    #donate-dialog,
     #memory-save-dialog,
     #iasm-dialog {
         position: fixed;
