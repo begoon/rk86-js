@@ -1,7 +1,7 @@
 // Terminal-based RK86 emulator — renders the screen as Unicode text in a terminal.
 // Usage: bun src/lib/rk86_terminal.ts [program.GAM]
 
-import { asm } from "asm8080";
+import { asm, AsmError } from "asm8080";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -28,6 +28,7 @@ import { Runner } from "../core/rk86_runner.js";
 import { Screen } from "../core/rk86_screen.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { Tape } from "../web/tape.js";
+import { asm_to_rk } from "./asm_rk.js";
 
 // --- RK86 byte → Unicode character mapping ---
 // Built from rk86_font.bmp analysis.
@@ -598,7 +599,7 @@ function printHelp() {
                            токен *N задаёт паузу N мс (например *200)
   --color <0|1|2|3>        режим цвета: 0=ч/б (по умолчанию), 1=Толкалин,
                            2=Акименко, 3=Апогей
-  --online                 открыть в онлайн-эмуляторе rk86.ru
+  --online                 открыть в онлайн-эмуляторе rk86.ru (.asm собирается в .rk)
 
 Примеры:
   bunx rk86                          запуск монитора
@@ -652,9 +653,30 @@ async function runOnline(file: string | undefined): Promise<void> {
         console.error(`файл не найден: ${file}`);
         process.exit(1);
     }
-    const data = await readFile(file);
+    let data: Uint8Array = await readFile(file);
+    let name = basename(file);
+    // The browser emulator has no assembler: assemble here and upload the
+    // .rk tape image instead of the source text.
+    if (FileParser.file_ext(name).toLowerCase() === "asm") {
+        let assembled: ReturnType<typeof asm_to_rk>;
+        try {
+            assembled = asm_to_rk(new TextDecoder().decode(data));
+        } catch (e) {
+            const where = e instanceof AsmError ? `${file}:${e.line}: ` : `${file}: `;
+            console.error(`ошибка: ${where}${(e as Error).message}`);
+            process.exit(1);
+        }
+        data = assembled.rk;
+        name = name.replace(/\.asm$/i, "") + ".rk";
+        console.log(`собран: ${file} -> ${name} (${hex16(assembled.start)}-${hex16(assembled.end)})`);
+        if (assembled.entry !== assembled.start) {
+            console.log(
+                `предупреждение: код начинается с ${hex16(assembled.entry)}, ` +
+                    `но эмулятор запустит программу с наименьшего адреса ${hex16(assembled.start)}`,
+            );
+        }
+    }
     const binary = Buffer.from(data).toString("base64");
-    const name = basename(file);
 
     const response = await fetch(`${UPLOAD_SERVER}/load`, {
         method: "POST",

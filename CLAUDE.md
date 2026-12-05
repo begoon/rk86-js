@@ -63,7 +63,10 @@ src/lib/terminal/   — terminal emulator (Node.js/Bun, Unicode screen
                       --input "Key…[,*ms…]", -g <addr> (CPU jump),
                       -G <addr> (route through monitor G command)
                       for e2e testing; --online uploads file to
-                      UPLOAD_SERVER and opens rk86.ru in browser)
+                      UPLOAD_SERVER and opens rk86.ru in browser;
+                      a .asm is assembled first by asm_rk.ts and
+                      uploaded as .rk, since the browser emulator
+                      has no assembler)
 src/lib/component/  — standalone <radio86-emulator> web component
 src/routes/         — SvelteKit pages and UI components
 src/routes/state.svelte.ts — reactive bridge between imperative
