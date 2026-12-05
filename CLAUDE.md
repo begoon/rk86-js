@@ -12,6 +12,12 @@ removed from `master`; the last commit containing it is the tip of the
 `classic` branch. The `/classic/` URL is preserved as an HTML redirect
 to the root via `src/routes/classic/+page.svelte`.
 
+`/articles` and `/articles/` redirect to https://articles.rk86.ru/ (the
+Радио magazine articles site, repo begoon/rk86-articles) via
+`src/routes/articles/+page.svelte`. Deeper `/articles/…` paths are
+missing on GitHub Pages, so `static/404.html` (served for every missing
+path) redirects them there with the rest of the path, query and hash.
+
 ## Toolchain
 
 `bun` as runtime/test-runner and `just` as the task runner. Single root
@@ -112,6 +118,9 @@ docs/
   beta/             — redirect for legacy emulator links
   monitor/          — hand-maintained monitor viewer
   classic/          — generated redirect to / (from /classic route)
+  articles/         — generated redirect to articles.rk86.ru
+  404.html          — GitHub Pages fallback (from static/404.html);
+                      redirects /articles/* to articles.rk86.ru
 loader/
   main.ts           — original Deno Deploy server, retained unchanged.
   main.go           — Go replacement: normal HTTP server on PORT (8000
