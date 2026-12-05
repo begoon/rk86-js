@@ -1139,7 +1139,7 @@ import { basename } from "path";
 var package_default = {
   name: "rk86",
   version: "2.0.34",
-  description: "Radio-86RK (Intel 8080) emulator for the terminal",
+  description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
   },
