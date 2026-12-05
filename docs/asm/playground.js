@@ -1603,7 +1603,7 @@ var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
 if (false) {}
 
 // docs/build-info.ts
-var BUILD_TIME = "2026-12-05 09:20:46";
+var BUILD_TIME = "2026-12-05 17:57:19";
 
 // docs/inline-panel.ts
 var arrowSteps = new Map([
@@ -1941,6 +1941,33 @@ function parseProjectFile(text) {
   };
 }
 
+// docs/share.ts
+var RUN_LINK_BASE = "https://rk86.ru/";
+var MAX_RUN_LINK_LENGTH = 8000;
+function base64url(bytes) {
+  let s = "";
+  for (let i = 0;i < bytes.length; i++)
+    s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function runLink(rk, filename, base = RUN_LINK_BASE) {
+  return `${base}?run=data:;name=${encodeURIComponent(filename)};base64,${base64url(rk)}`;
+}
+function bbcodeSources(files) {
+  const block = (f) => `[code]${f.source.replace(/\s+$/, "")}[/code]`;
+  if (files.length === 1)
+    return block(files[0]);
+  return files.map((f) => `[b]${f.filename}[/b]
+${block(f)}`).join(`
+
+`);
+}
+function bbcodePost(link, linkText, code) {
+  return link ? `[url=${link}]${linkText}[/url]
+
+${code}` : code;
+}
+
 // docs/tab-includes.ts
 function tabIncludeOptions(tabs, file) {
   return {
@@ -1999,19 +2026,17 @@ function tabMatchesExample(t) {
 var STORAGE_KEY = "asm8-playground:source";
 var FILENAME_KEY = "asm8-playground:filename";
 var THEME_KEY = "asm8-playground:theme";
-var FORMAT_KEY = "asm8-playground:format";
 var EMULATOR_DESTINATION_KEY = "asm8-playground:emulator-destination";
 var DEFAULT_FILENAME = "program.asm";
-var OUTPUT_FORMATS = [
-  "asm",
-  "bin",
-  "rk",
-  "rkr",
-  "rks",
-  "pki",
-  "gam"
+var DOWNLOAD_FORMATS = [
+  { format: "asm", label: "Source (.asm)" },
+  { format: "rk", label: "Tape .rk" },
+  { format: "rkr", label: "Tape .rkr" },
+  { format: "rks", label: "Tape .rks" },
+  { format: "pki", label: "Tape .pki" },
+  { format: "gam", label: "Tape .gam" },
+  { format: "bin", label: "Raw binary (.bin)" }
 ];
-var DEFAULT_FORMAT = "asm";
 var tabs = [];
 var active = 0;
 var main = null;
@@ -2047,7 +2072,16 @@ var loadEmuBtn = document.getElementById("load-emu");
 var uploadBtn = document.getElementById("upload-asm");
 var fileInput = document.getElementById("file-input");
 var downloadBtn = document.getElementById("download-btn");
-var downloadFormatSel = document.getElementById("download-format");
+var downloadMenu = document.getElementById("download-menu");
+var bbcodeButton = document.getElementById("bbcode-btn");
+var bbcodeModal = document.getElementById("bbcode-modal");
+var bbcodeLinkTextInput = document.getElementById("bbcode-link-text");
+var bbcodeLinkInput = document.getElementById("bbcode-link");
+var bbcodeLinkStatus = document.getElementById("bbcode-link-status");
+var bbcodeText = document.getElementById("bbcode-text");
+var bbcodeCopyButton = document.getElementById("bbcode-copy");
+var bbcodeCloseButton = document.getElementById("bbcode-close");
+var bbcodeCopied = document.getElementById("bbcode-copied");
 var runBinBtn = document.getElementById("run-bin");
 var resetBtn = document.getElementById("reset");
 var themeBtn = document.getElementById("theme");
@@ -2595,12 +2629,10 @@ function compile() {
     renderHighlight(null);
     errorEl.classList.remove("visible");
     errorEl.textContent = "";
-    updateDownloadEnabled();
     runBinBtn.disabled = lastSections.length === 0;
     loadEmuBtn.disabled = lastSections.length === 0;
   } catch (e) {
     lastSections = null;
-    updateDownloadEnabled();
     runBinBtn.disabled = true;
     loadEmuBtn.disabled = true;
     if (e instanceof AsmError) {
@@ -2826,33 +2858,6 @@ function toBase64(bytes) {
     s += String.fromCharCode(bytes[i]);
   return btoa(s);
 }
-function loadFormat() {
-  try {
-    const v = localStorage.getItem(FORMAT_KEY);
-    if (v && OUTPUT_FORMATS.includes(v)) {
-      return v;
-    }
-  } catch {}
-  return DEFAULT_FORMAT;
-}
-function saveFormat(f) {
-  try {
-    localStorage.setItem(FORMAT_KEY, f);
-  } catch {}
-}
-function selectedFormat() {
-  return downloadFormatSel.value;
-}
-function updateDownloadEnabled() {
-  const fmt = selectedFormat();
-  downloadBtn.disabled = fmt !== "asm" && (!lastSections || lastSections.length === 0);
-}
-downloadFormatSel.value = loadFormat();
-updateDownloadEnabled();
-downloadFormatSel.addEventListener("change", () => {
-  saveFormat(selectedFormat());
-  updateDownloadEnabled();
-});
 function downloadSources() {
   captureView();
   const file = asmName();
@@ -2862,8 +2867,10 @@ function downloadSources() {
     downloadBlob(tab.source, tab.filename, "text/plain");
   }
 }
-downloadBtn.addEventListener("click", () => {
-  const fmt = selectedFormat();
+function hasAssembly() {
+  return !!lastSections && lastSections.length > 0;
+}
+function downloadAs(fmt) {
   if (fmt === "asm") {
     downloadSources();
     return;
@@ -2872,6 +2879,150 @@ downloadBtn.addEventListener("click", () => {
   if (!data)
     return;
   downloadBlob(data, outputName(fmt), "application/octet-stream");
+}
+function menuKeydown(e, menu, close) {
+  const items = [
+    ...menu.querySelectorAll(".menu-item")
+  ].filter((b) => !b.disabled);
+  const i = items.indexOf(document.activeElement);
+  let next = null;
+  if (e.key === "ArrowDown")
+    next = (i + 1) % items.length;
+  else if (e.key === "ArrowUp")
+    next = (i - 1 + items.length) % items.length;
+  else if (e.key === "Home")
+    next = 0;
+  else if (e.key === "End")
+    next = items.length - 1;
+  else if (e.key === "Escape" || e.key === "Tab") {
+    if (e.key === "Escape")
+      e.preventDefault();
+    e.stopPropagation();
+    close(e.key === "Escape");
+    return;
+  }
+  if (next !== null) {
+    e.preventDefault();
+    items[next]?.focus();
+  }
+}
+function openDownloadMenu() {
+  downloadMenu.replaceChildren();
+  const assembled = hasAssembly();
+  for (const { format, label } of DOWNLOAD_FORMATS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("role", "menuitem");
+    b.className = "menu-item";
+    b.textContent = label;
+    b.disabled = format !== "asm" && !assembled;
+    if (b.disabled)
+      b.title = "Fix the assembly errors first";
+    b.addEventListener("click", () => {
+      closeDownloadMenu();
+      downloadAs(format);
+    });
+    downloadMenu.appendChild(b);
+  }
+  downloadMenu.hidden = false;
+  downloadBtn.setAttribute("aria-expanded", "true");
+  downloadMenu.querySelector(".menu-item")?.focus();
+}
+function closeDownloadMenu(refocus = false) {
+  if (downloadMenu.hidden)
+    return;
+  downloadMenu.hidden = true;
+  downloadBtn.setAttribute("aria-expanded", "false");
+  if (refocus)
+    downloadBtn.focus();
+}
+downloadBtn.addEventListener("click", () => {
+  if (downloadMenu.hidden)
+    openDownloadMenu();
+  else
+    closeDownloadMenu();
+});
+downloadBtn.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" && downloadMenu.hidden) {
+    e.preventDefault();
+    openDownloadMenu();
+  }
+});
+downloadMenu.addEventListener("keydown", (e) => menuKeydown(e, downloadMenu, closeDownloadMenu));
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target;
+  if (!downloadMenu.contains(t) && !downloadBtn.contains(t))
+    closeDownloadMenu();
+});
+var shareLink = null;
+var shareCode = "";
+function renderSharePost() {
+  bbcodeText.value = bbcodePost(shareLink, bbcodeLinkTextInput.value, shareCode);
+  bbcodeCopied.textContent = "";
+}
+function openBbcode() {
+  captureView();
+  const file = asmName();
+  const liveTabs = tabs.map((tab, i) => i === active ? { filename: file, source: source.value } : tab);
+  const entry = liveTabs[main ?? active];
+  const code = bbcodeSources(includeClosure(liveTabs, entry.filename));
+  let link = null;
+  let status;
+  let error = true;
+  const overlap = hasAssembly() ? findOverlap(lastSections) : null;
+  if (!hasAssembly()) {
+    status = "No run link: the source does not assemble.";
+  } else if (overlap) {
+    const [a, b] = overlap;
+    status = `No run link: sections overlap (${hex42(a.start)}-${hex42(a.end)} and ${hex42(b.start)}-${hex42(b.end)}).`;
+  } else {
+    const candidate = runLink(buildOutputFile(lastSections, "rk"), outputName("rk"));
+    if (candidate.length > MAX_RUN_LINK_LENGTH) {
+      status = `No run link: the program is too big. The link would be ` + `${candidate.length} characters, and rk86.ru accepts at most ` + `${MAX_RUN_LINK_LENGTH}. Only the source is copied.`;
+    } else {
+      link = candidate;
+      error = false;
+      status = `${link.length} of ${MAX_RUN_LINK_LENGTH} characters.`;
+    }
+  }
+  bbcodeLinkInput.value = link ?? "";
+  bbcodeLinkInput.placeholder = link ? "" : "no run link";
+  bbcodeLinkStatus.textContent = status;
+  bbcodeLinkStatus.classList.toggle("error", error);
+  shareLink = link;
+  shareCode = code;
+  bbcodeLinkTextInput.value = `Запустить ${entry.filename}`;
+  bbcodeLinkTextInput.disabled = !link;
+  renderSharePost();
+  bbcodeText.scrollTop = 0;
+  bbcodeModal.hidden = false;
+  bbcodeCopyButton.focus();
+}
+function closeBbcode() {
+  bbcodeModal.hidden = true;
+  bbcodeButton.focus();
+}
+bbcodeButton.addEventListener("click", openBbcode);
+bbcodeLinkTextInput.addEventListener("input", renderSharePost);
+bbcodeCloseButton.addEventListener("click", closeBbcode);
+bbcodeModal.addEventListener("click", (e) => {
+  if (e.target === bbcodeModal)
+    closeBbcode();
+});
+bbcodeModal.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeBbcode();
+  }
+});
+bbcodeCopyButton.addEventListener("click", async () => {
+  const post = bbcodeText.value;
+  try {
+    await navigator.clipboard.writeText(post);
+    bbcodeCopied.textContent = bbcodeLinkInput.value ? "Copied the link and the source." : "Copied the source.";
+  } catch {
+    bbcodeCopied.textContent = "Copy failed: select the text and copy it.";
+  }
 });
 var EMULATOR_URL_DEFAULT = "https://rk86.ru/";
 var EMULATOR_URL = window.asm8EmulatorUrl ?? EMULATOR_URL_DEFAULT;
@@ -3018,11 +3169,11 @@ fileInput.addEventListener("change", async () => {
   onChange();
 });
 resetBtn.addEventListener("click", async () => {
-  const ok = await askConfirm("Reset the current tab to the 'aloha' example? This replaces its content.");
-  if (!ok)
-    return;
   const def = EXAMPLES.find((e) => e.name === "aloha");
   if (!def)
+    return;
+  const ok = await askConfirm(`Reset the current tab to the starter program (${def.filename})? This replaces its content.`);
+  if (!ok)
     return;
   const defSource = await def.source;
   const uniqueName = uniqueFilename(def.filename);
@@ -3167,30 +3318,7 @@ projectButton.addEventListener("keydown", (e) => {
     openProjectMenu();
   }
 });
-projectMenu.addEventListener("keydown", (e) => {
-  const items = menuItems();
-  const i = items.indexOf(document.activeElement);
-  let next = null;
-  if (e.key === "ArrowDown")
-    next = (i + 1) % items.length;
-  else if (e.key === "ArrowUp")
-    next = (i - 1 + items.length) % items.length;
-  else if (e.key === "Home")
-    next = 0;
-  else if (e.key === "End")
-    next = items.length - 1;
-  else if (e.key === "Escape" || e.key === "Tab") {
-    if (e.key === "Escape")
-      e.preventDefault();
-    e.stopPropagation();
-    closeProjectMenu(e.key === "Escape");
-    return;
-  }
-  if (next !== null) {
-    e.preventDefault();
-    items[next]?.focus();
-  }
-});
+projectMenu.addEventListener("keydown", (e) => menuKeydown(e, projectMenu, closeProjectMenu));
 document.addEventListener("pointerdown", (e) => {
   const t = e.target;
   if (!projectMenu.contains(t) && !projectButton.contains(t))
