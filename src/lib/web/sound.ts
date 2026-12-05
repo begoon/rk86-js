@@ -23,10 +23,21 @@ export class Sound implements SoundAdapter {
     pending: number[] = [];
     stats: SpeakerSynthStats = { underruns: 0, skips: 0 };
     closed = false;
+    // Звук уже хоть раз шёл: значит, пользователь со страницей
+    // взаимодействовал, и resume() после авто-suspend сработает без жеста.
+    started = false;
+    on_blocked_change?: (blocked: boolean) => void;
 
     constructor() {
         this.audioCtx = new AudioContext();
+        // До первого действия пользователя браузер держит контекст в
+        // состоянии suspended: resume() здесь сработает, только если звук
+        // для сайта уже разрешён (настройки сайта, история воспроизведения).
         this.audioCtx.resume();
+        this.audioCtx.onstatechange = () => {
+            if (this.audioCtx.state === "running") this.started = true;
+            this.on_blocked_change?.(this.blocked);
+        };
         const workletUrl = URL.createObjectURL(new Blob([SPEAKER_WORKLET_CODE], { type: "text/javascript" }));
         this.audioCtx.audioWorklet
             .addModule(workletUrl)
@@ -47,17 +58,28 @@ export class Sound implements SoundAdapter {
             .catch((error) => console.error(`звук: не удалось загрузить AudioWorklet: ${error}`));
     }
 
+    get blocked(): boolean {
+        return this.audioCtx.state !== "running";
+    }
+
+    unlock(): void {
+        if (this.audioCtx.state === "suspended") this.audioCtx.resume();
+    }
+
     out(level: number, cpu_ticks: number): void {
         this.pending.push(cpu_ticks, level);
     }
 
     sync(cpu_ticks: number): void {
         // браузер мог авто-suspend-нуть контекст в фоновой вкладке;
-        // resume() после первого жеста уже не требует нового жеста.
-        if (this.audioCtx.state === "suspended") this.audioCtx.resume();
-        if (!this.node) {
-            // Пока worklet грузится, фронты не копим: играть их всё равно
-            // поздно. Последний уровень сохраняем.
+        // resume() после первого жеста уже не требует нового жеста. До
+        // первого жеста не дёргаем: браузер ругался бы на каждый вызов.
+        if (this.started && this.audioCtx.state === "suspended") this.audioCtx.resume();
+        if (!this.node || this.audioCtx.state !== "running") {
+            // Пока worklet грузится или звук ещё не разрешён, фронты не
+            // копим: играть их всё равно поздно. Последний уровень
+            // сохраняем; когда звук пойдёт, синтезатор перескочит к
+            // текущему такту.
             if (this.pending.length > 2) this.pending.splice(0, this.pending.length - 2);
             return;
         }

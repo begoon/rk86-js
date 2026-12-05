@@ -280,6 +280,7 @@
                 if (!debuggerVisible) toggleDebugger();
             };
             machine = m;
+            startSound(m);
             // The classic assembler iframe (static/i8080asm/) calls
             // window.rk86.focusEmulator() after "Run"/"Upload"; close its
             // dialog and route the keyboard back to the emulator canvas.
@@ -678,13 +679,56 @@
 
     let dbg = $state<Debugger>();
 
-    let soundEnabled = $state(false);
+    // Звук включён по умолчанию; выбор пользователя хранится в
+    // localStorage. Браузер не даёт звуку зазвучать до первого действия на
+    // странице, поэтому до него звук «ждёт» (soundBlocked), а первый щелчок
+    // или нажатие клавиши где угодно его запускает.
+    const SOUND_KEY = "rk86:sound";
+    let soundEnabled = $state(loadSoundEnabled());
+    let soundBlocked = $state(false);
     let soundImageVisible = $state(false);
     let soundImageTimeout: ReturnType<typeof setTimeout>;
 
+    function loadSoundEnabled(): boolean {
+        try {
+            return localStorage.getItem(SOUND_KEY) !== "off";
+        } catch {
+            return true;
+        }
+    }
+
+    function startSound(m: Machine) {
+        m.runner.init_sound(soundEnabled);
+        const sound = m.runner.sound;
+        soundBlocked = !!sound?.blocked;
+        if (sound) sound.on_blocked_change = (blocked) => (soundBlocked = blocked);
+    }
+
+    function unlockSound() {
+        machine?.runner.sound?.unlock?.();
+    }
+
+    // Любое действие пользователя (захват, до обработчиков эмулятора)
+    // даёт браузеру разрешение на звук.
+    $effect(() => {
+        window.addEventListener("pointerdown", unlockSound, true);
+        window.addEventListener("keydown", unlockSound, true);
+        return () => {
+            window.removeEventListener("pointerdown", unlockSound, true);
+            window.removeEventListener("keydown", unlockSound, true);
+        };
+    });
+
     function toggleSound() {
+        // Первый щелчок по «ЗВУК», пока браузер не пустил звук, только
+        // запускает его (это делает unlockSound), а не выключает.
+        if (soundEnabled && soundBlocked) return;
         soundEnabled = !soundEnabled;
-        machine?.runner.init_sound(soundEnabled);
+        try {
+            localStorage.setItem(SOUND_KEY, soundEnabled ? "on" : "off");
+        } catch {}
+        if (machine) startSound(machine);
+        if (!soundEnabled) soundBlocked = false;
         soundImageVisible = true;
         clearTimeout(soundImageTimeout);
         soundImageTimeout = setTimeout(() => (soundImageVisible = false), 2000);
@@ -751,7 +795,7 @@
         { id: "pause", group: "machine", label: paused ? "Продолжить работу процессора" : "Приостановить процессор", icon: paused ? icons["paused"] : icons["pause"], key: "p", quick: true, active: paused, keywords: "pause пауза", run: togglePaused },
         { id: "fullscreen", group: "machine", label: "Полноэкранный режим", icon: icons["fullscreen"], key: "f", quick: true, keywords: "fullscreen", run: toggleFullscreen },
         { id: "turbo", group: "machine", label: "Турбо-режим", icon: icons["turbo"], key: "t", chip: "ТУРБО", active: turboMode, keywords: "turbo speed скорость", run: toggleTurbo },
-        { id: "sound", group: "machine", label: "Звук", icon: soundEnabled ? icons["sound"] : icons["sound-muted"], key: "s", chip: "ЗВУК", active: soundEnabled, keywords: "sound audio", run: toggleSound },
+        { id: "sound", group: "machine", label: soundEnabled && soundBlocked ? "Звук включится после первого щелчка или нажатия клавиши" : "Звук", icon: soundEnabled && !soundBlocked ? icons["sound"] : icons["sound-muted"], key: "s", chip: soundEnabled && soundBlocked ? "🔇 ЗВУК" : "ЗВУК", active: soundEnabled, keywords: "sound audio", run: toggleSound },
         { id: "profiles", group: "machine", label: "Профили оборудования…", icon: icons["profile"], key: "m", active: ui.profileName !== CLASSIC_PROFILE_NAME, keywords: "profile hardware", run: openProfileEditor },
         // Программа
         { id: "catalog", group: "program", label: "Выбрать файл из каталога…", icon: icons["catalog"], key: "l", quick: true, keywords: "catalog load", run: () => openCatalog() },
