@@ -22,6 +22,7 @@
             "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
             "shots": [
                 3,
+                3.6,
                 6,
                 12
             ]
@@ -30,6 +31,7 @@
             "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
             "shots": [
                 3,
+                3.6,
                 6,
                 12
             ]
@@ -288,9 +290,9 @@
             ]
         },
         "LORUNNER.GAM": {
-            "input": "*1500,Space,*6000,Digit1,*1000,Digit1",
+            "input": "*2500,Space,*6000,Digit1,*1000,Digit1",
             "shots": [
-                3,
+                3.5,
                 9,
                 15
             ]
