@@ -206,6 +206,11 @@
         font-size: 0.9em;
         color: #555;
     }
+    .description :global(a) {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
     hr {
         border: none;
         border-top: 1px solid #ccc;
