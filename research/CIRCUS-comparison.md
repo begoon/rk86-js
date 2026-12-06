@@ -109,6 +109,12 @@ static/files/CIRCUS.RKR`:
 - The repaired path itself was not exercised: in about 100 seconds of
   random play (arrows and space) neither 1B41 nor its mirror 1C80 was
   reached, so it seems to be a rare move.
+- The title score changes from «ОЧКИ: 2300» to «ОЧКИ: 0» because of the
+  variable reset, not because of the repaired block: a copy with only the
+  block repaired still shows 2300, a copy with only the variables reset
+  shows 0 (the saved score was `08FC` at 1D4F). With no key presses,
+  `--exit-address` shows that neither 1B19–1B55 nor the mirror
+  1C58–1C88 runs within 8 seconds.
 
 ## Note on the start key
 
