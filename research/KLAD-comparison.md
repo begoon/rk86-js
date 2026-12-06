@@ -42,8 +42,12 @@ screenshots show this).
 
 The same −5 shift was found in PACMAN.RK (fixed, see PACMAN-FIX.md)
 and PITON.RK (removed, see PITON-comparison.md). All three are `.RK`
-copies, so they probably come from one source, perhaps prepared for a
-monitor or setup with a different screen origin; this is a guess.
+copies, so they probably come from one source.
+
+**Later finding:** LOMAZE.RK, a Партнёр-01.01 port of MAZE.GAM (VG75 at
+D800, keyboard ВВ55 at D900), clears the screen from 77BD as well, so
+the −5 shift is most likely Партнёр's screen origin rather than damage
+(see MAZE-comparison.md). This is an inference from the files.
 
 ## Verification
 

@@ -31,6 +31,11 @@ The top-left corner of the visible screen is 77C2 (where the monitor's
 
 The same −5 shift was found in PACMAN.RK (see PACMAN-FIX.md).
 
+**Later finding:** LOMAZE.RK, a Партнёр-01.01 port of MAZE.GAM (VG75 at
+D800, keyboard ВВ55 at D900), clears the screen from 77BD as well, so
+the −5 shift is most likely Партнёр's screen origin rather than damage
+(see MAZE-comparison.md). This is an inference from the files.
+
 - **Border.** In PITON.RK the box starts at VG75 column 3 instead of 8,
   inside the left margin that a TV usually cuts off. The emulator
   shows it, so it just looks shifted left.

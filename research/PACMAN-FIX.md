@@ -53,6 +53,11 @@ Symptoms on the standard monitor:
   two «O» are visible; ghosts and walls are out of step with the maze;
 - the best-score code copies maze characters («---+») instead of digits.
 
+**Later finding:** LOMAZE.RK, a Партнёр-01.01 port of MAZE.GAM (VG75 at
+D800, keyboard ВВ55 at D900), clears the screen from 77BD as well, so
+the −5 shift is most likely Партнёр's screen origin rather than damage
+(see MAZE-comparison.md). This is an inference from the files.
+
 ## The fix
 
 5 is added to every direct screen address: 40 instruction operands
