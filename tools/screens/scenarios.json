@@ -1,6 +1,27 @@
 {
     "defaults": {
-        "shots": [3, 6, 12]
+        "shots": [
+            3,
+            6,
+            12
+        ]
     },
-    "programs": {}
+    "programs": {
+        "SDEMISE.GAM": {
+            "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
+            "shots": [
+                3,
+                6,
+                12
+            ]
+        },
+        "SPYSDEM.RK": {
+            "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
+            "shots": [
+                3,
+                6,
+                12
+            ]
+        }
+    }
 }
