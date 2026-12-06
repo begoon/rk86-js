@@ -85,3 +85,6 @@ prints «BASIC» / «OK :» at the normal position, and `10 PRINT 123`,
 BASICMICRON.RK and BAS_MICR.PKI (the «NEW?» variant) have a different
 layout; at 1B91 they hold other code (`00 7E C3`), and they do not run
 the stray block move. Not changed.
+
+Later: BASICMICRON.RK was removed as a broken duplicate of BAS_MICR.PKI
+(see [BASIC-family-comparison.md](BASIC-family-comparison.md)).
