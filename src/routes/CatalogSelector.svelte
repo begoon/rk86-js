@@ -1,9 +1,10 @@
 <script lang="ts">
-    import { resolve, base } from "$app/paths";
-    import { tape_catalog } from "$lib/tape_catalog";
-    import type { CatalogEntry } from "$lib/catalog_data";
-    import { parse_rk86_binary, file_ext } from "$lib/core/rk86_file_parser.js";
-    import { emit_rk86_binary, replace_ext, RK86_EXTENSIONS } from "$lib/core/rk86_file_emit.js";
+    import { resolve } from "$app/paths";
+    import { staticUrl } from "#lib/static_url";
+    import { tape_catalog } from "#lib/tape_catalog";
+    import type { CatalogEntry } from "#lib/catalog_data";
+    import { parse_rk86_binary, file_ext } from "#lib/core/rk86_file_parser.js";
+    import { emit_rk86_binary, replace_ext, RK86_EXTENSIONS } from "#lib/core/rk86_file_emit.js";
     import { onMount } from "svelte";
 
     let {
@@ -30,7 +31,7 @@
         if (catalogRequested) return;
         catalogRequested = true;
         try {
-            const response = await fetch(`${base}/catalog.json`);
+            const response = await fetch(`${staticUrl("catalog.json")}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const catalog: CatalogEntry[] = await response.json();
             byName = new Map(catalog.map((e) => [e.name, e]));
@@ -137,10 +138,10 @@
         const sourceExt = file_ext(name).toLowerCase();
         const outName = replace_ext(name, targetExt);
         if (targetExt === sourceExt) {
-            triggerDownload(`${base}/files/${name}`, outName);
+            triggerDownload(`${staticUrl(`files/${name}`)}`, outName);
             return;
         }
-        const response = await fetch(`${base}/files/${name}`);
+        const response = await fetch(`${staticUrl(`files/${name}`)}`);
         const buf = await response.arrayBuffer();
         const file = parse_rk86_binary(name, Array.from(new Uint8Array(buf)));
         const bytes = emit_rk86_binary(targetExt, file.start, file.end, file.image);

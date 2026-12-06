@@ -1,7 +1,7 @@
 <script lang="ts">
-    import { base } from "$app/paths";
-    import { rk86_check_sum } from "$lib/core/rk86_check_sum.js";
-    import { emit_rk86_binary, replace_ext, RK86_EXTENSIONS } from "$lib/core/rk86_file_emit.js";
+    import { staticUrl } from "#lib/static_url";
+    import { rk86_check_sum } from "#lib/core/rk86_check_sum.js";
+    import { emit_rk86_binary, replace_ext, RK86_EXTENSIONS } from "#lib/core/rk86_file_emit.js";
 
     type Role =
         | "prolog" | "header" | "data" | "gap" | "trailer" | "trailer-bad" | "cksum" | "cksum-bad" | "tail"
@@ -268,7 +268,7 @@
 
 <svelte:head>
     <title>Анализатор РК-файла — rk86.ru</title>
-    {@html `<style>@font-face { font-family: "Radio-86RKPixel"; src: url("${base}/rk86font.ttf") format("truetype"); }</style>`}
+    {@html `<style>@font-face { font-family: "Radio-86RKPixel"; src: url("${staticUrl("rk86font.ttf")}") format("truetype"); }</style>`}
 </svelte:head>
 
 <svelte:window

@@ -1,9 +1,9 @@
 <script lang="ts">
-    import { i8080_opcode, i8080_cycles, type I8080Instruction } from "$lib/core/i8080_disasm";
+    import { i8080_opcode, i8080_cycles, type I8080Instruction } from "#lib/core/i8080_disasm";
 
-    import type { I8080 } from "$lib/core/i8080";
-    import type { Memory } from "$lib/core/rk86_memory";
-    import type Debugger from "$lib/core/rk86_debugger";
+    import type { I8080 } from "#lib/core/i8080";
+    import type { Memory } from "#lib/core/rk86_memory";
+    import type Debugger from "#lib/core/rk86_debugger";
     import { debuggerState } from "./state.svelte";
 
     let {

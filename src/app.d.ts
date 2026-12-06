@@ -2,7 +2,7 @@
 // for information about these interfaces
 declare global {
 	interface Window {
-		machine?: import("$lib/rk86_machine").Machine;
+		machine?: import("#lib/rk86_machine").Machine;
 	}
 
 	namespace App {

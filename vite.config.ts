@@ -1,6 +1,16 @@
 import { sveltekit } from '@sveltejs/kit/vite';
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
+import { execSync } from 'node:child_process';
+
+// Generated inputs: the catalog, embedded monitors, the speaker worklet and
+// the standalone emulator bundle.
+execSync('bun tools/build_catalog.ts', { stdio: 'inherit' });
+execSync('bun tools/build_embedded_monitors.ts', { stdio: 'inherit' });
+execSync('bun tools/build_speaker_worklet.ts', { stdio: 'inherit' });
+execSync('bun build src/lib/component/radio86-emulator.ts --outfile static/radio86-emulator.js --minify', { stdio: 'inherit' });
 
 // Dev server: rewrite directory-style URLs under static/ subdirs (e.g. /asm/)
 // to their index.html. Production (static adapter) lets the serving webserver
@@ -44,5 +54,22 @@ const asm8080BrowserBuild: Plugin = {
 };
 
 export default defineConfig({
-	plugins: [staticIndexFallback, asm8080BrowserBuild, tailwindcss(), sveltekit()]
+	plugins: [
+		staticIndexFallback,
+		asm8080BrowserBuild,
+		tailwindcss(),
+		sveltekit({
+			preprocess: vitePreprocess(),
+			adapter: adapter({ strict: false }),
+			prerender: {
+				entries: ['*', '/', '/catalog'],
+				handleHttpError: 'warn',
+			},
+			paths: { base: (process.env.BASE_PATH || '') as '' | `/${string}` },
+			output: { bundleStrategy: 'inline' },
+			version: {
+				name: execSync('git rev-parse --short HEAD').toString().trim(),
+			},
+		}),
+	]
 });

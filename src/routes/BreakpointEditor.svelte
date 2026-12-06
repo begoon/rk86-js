@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type Debugger from "$lib/core/rk86_debugger";
-    import type { Breakpoint, BreakpointType } from "$lib/core/rk86_debugger";
+    import type Debugger from "#lib/core/rk86_debugger";
+    import type { Breakpoint, BreakpointType } from "#lib/core/rk86_debugger";
     import { debuggerState } from "./state.svelte";
 
     let {

@@ -11,7 +11,7 @@
         validateProfile,
         type MachineProfile,
         type ProfileAddressField,
-    } from "$lib/core/rk86_profile";
+    } from "#lib/core/rk86_profile";
 
     let {
         profiles,

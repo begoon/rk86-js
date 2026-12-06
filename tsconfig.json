@@ -1,6 +1,10 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
+		"paths": {
+			"#lib": ["./src/lib"],
+			"#lib/*": ["./src/lib/*"]
+		},
 		"allowJs": true,
 		"checkJs": true,
 		"esModuleInterop": true,
@@ -13,14 +17,12 @@
 		"allowArbitraryExtensions": true,
 		"allowImportingTsExtensions": true,
 		"types": [
+			"$app/types",
 			"node",
 			"bun"
 		],
 	},
 	"include": [
-		".svelte-kit/ambient.d.ts",
-		".svelte-kit/non-ambient.d.ts",
-		".svelte-kit/types/**/$types.d.ts",
 		"vite.config.ts",
 		"src/**/*.js",
 		"src/**/*.ts",

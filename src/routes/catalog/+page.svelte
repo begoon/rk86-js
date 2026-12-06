@@ -1,6 +1,7 @@
 <script lang="ts">
-    import { resolve, base } from "$app/paths";
-    import type { CatalogEntry } from "$lib/catalog_data";
+    import { resolve } from "$app/paths";
+    import { staticUrl } from "#lib/static_url";
+    import type { CatalogEntry } from "#lib/catalog_data";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -124,7 +125,7 @@
                 <div class="actions">
                     <a class="run-btn" href="{resolve('/')}?run={entry.name}" target="_blank" rel="noopener">Запустить</a>
                     <a class="load-btn" href="{resolve('/')}?load={entry.name}" target="_blank" rel="noopener">Загрузить</a>
-                    <a class="download-btn" href="{base}/files/{entry.name}" download={entry.name} target="_blank" rel="noopener">Скачать</a>
+                    <a class="download-btn" href={staticUrl(`files/${entry.name}`)} download={entry.name} target="_blank" rel="noopener">Скачать</a>
                     <a class="top-btn" href="#top">В начало</a>
                 </div>
             </div>

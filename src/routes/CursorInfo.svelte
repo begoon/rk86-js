@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type { Memory } from "$lib/core/rk86_memory";
-    import type { Screen } from "$lib/core/rk86_screen";
+    import type { Memory } from "#lib/core/rk86_memory";
+    import type { Screen } from "#lib/core/rk86_screen";
 
     let {
         memory,

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { saveAs } from "$lib/web/saver";
+    import { saveAs } from "#lib/web/saver";
 
     export type FreezeEntry = {
         id: string;

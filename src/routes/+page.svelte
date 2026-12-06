@@ -1,28 +1,29 @@
 <script lang="ts">
-    import { type Machine } from "$lib/core/rk86_machine";
-    import { Keyboard as RkKeyboard } from "$lib/core/rk86_keyboard";
+    import { type Machine } from "#lib/core/rk86_machine";
+    import { Keyboard as RkKeyboard } from "#lib/core/rk86_keyboard";
 
     let palette = $state<CommandPalette>();
     let hintText = $state("");
 
-    import { asset, base, resolve } from "$app/paths";
-    import { COLOR_MODES, COLOR_MODE_LABELS, type ColorMode } from "$lib/core/rk86_colors";
-    import { version } from "$lib/rk86_version";
-    import { icons } from "$lib/icons";
-    import { main as boot, type HostCallbacks } from "$lib/web/boot";
-    import Debugger from "$lib/core/rk86_debugger";
-    import { rk86_snapshot, rk86_snapshot_restore } from "$lib/core/rk86_snapshot";
+    import { resolve } from "$app/paths";
+    import { staticUrl } from "#lib/static_url";
+    import { COLOR_MODES, COLOR_MODE_LABELS, type ColorMode } from "#lib/core/rk86_colors";
+    import { version } from "#lib/rk86_version";
+    import { icons } from "#lib/icons";
+    import { main as boot, type HostCallbacks } from "#lib/web/boot";
+    import Debugger from "#lib/core/rk86_debugger";
+    import { rk86_snapshot, rk86_snapshot_restore } from "#lib/core/rk86_snapshot";
     import {
         loadFreezes,
         saveFreeze,
         deleteFreezeFromStore,
         trimFreezes,
         type Freeze,
-    } from "$lib/web/freeze_store";
-    import { saveAs } from "$lib/web/saver";
-    import { CLASSIC_PROFILE_NAME, type MachineProfile } from "$lib/core/rk86_profile";
-    import { loadAllProfiles, saveActiveProfileName, saveCustomProfiles } from "$lib/web/profile_store";
-    import { emit_rk86_binary, RK86_EXTENSIONS } from "$lib/core/rk86_file_emit";
+    } from "#lib/web/freeze_store";
+    import { saveAs } from "#lib/web/saver";
+    import { CLASSIC_PROFILE_NAME, type MachineProfile } from "#lib/core/rk86_profile";
+    import { loadAllProfiles, saveActiveProfileName, saveCustomProfiles } from "#lib/web/profile_store";
+    import { emit_rk86_binary, RK86_EXTENSIONS } from "#lib/core/rk86_file_emit";
     import BreakpointEditor from "./BreakpointEditor.svelte";
     import CommandPalette from "./CommandPalette.svelte";
     import Toolbar from "./Toolbar.svelte";
@@ -358,7 +359,7 @@
     }
 
     function openAssembler() {
-        window.open(asset("/asm/"), "_blank", "noopener");
+        window.open(staticUrl("/asm/"), "_blank", "noopener");
     }
 
     // The classic assembler iframe is mounted on first open (and kept after
@@ -372,18 +373,18 @@
     }
 
     function openC8080() {
-        window.open(asset("/c8080/"), "_blank", "noopener");
+        window.open(staticUrl("/c8080/"), "_blank", "noopener");
     }
 
     function openPlm80() {
-        window.open(asset("/plm80/"), "_blank", "noopener");
+        window.open(staticUrl("/plm80/"), "_blank", "noopener");
     }
 
     function openTape() {
-        window.open(asset("/tape/"), "_blank", "noopener");
+        window.open(staticUrl("/tape/"), "_blank", "noopener");
     }
     function openFileAnalyzer() {
-        window.open(asset("/file/"), "_blank", "noopener");
+        window.open(staticUrl("/file/"), "_blank", "noopener");
     }
 
     function toggleVisualizer() {
@@ -829,7 +830,7 @@
         // Справка
         { id: "help", group: "help", label: "Руководство", icon: icons["help"], keywords: "help manual", run: () => openUrl("https://github.com/begoon/rk86-js/blob/master/info/HELP.md") },
         { id: "monitor", group: "help", label: "Листинг Монитора Радио-86РК", icon: icons["asm"], keywords: "monitor rom listing ПЗУ подпрограммы", run: () => openUrl("https://rk86.ru/monitor/") },
-        { id: "web", group: "help", label: "Веб-компоненты", icon: icons["web"], keywords: "web component", run: () => openUrl(`${base}/web/`) },
+        { id: "web", group: "help", label: "Веб-компоненты", icon: icons["web"], keywords: "web component", run: () => openUrl(`${staticUrl("web/")}`) },
         { id: "articles", group: "help", label: "Статьи из журнала «Радио»", icon: icons["catalog"], keywords: "articles статьи журнал радио", run: () => openUrl("https://articles.rk86.ru/") },
         { id: "hub", group: "help", label: "Хаб", icon: icons["hub"], keywords: "hub", run: () => openUrl("https://hub.rk86.ru") },
         { id: "bug", group: "help", label: "Сообщить об ошибке", icon: icons["issue"], keywords: "bug issue github", run: reportIssue },
@@ -1206,7 +1207,7 @@
     <div class="iasm">
         <button type="button" class="iasm-close" title="Закрыть" onclick={() => iasmDialog?.close()}>✕</button>
         {#if iasmMounted}
-            <iframe class="iasm-frame" title="Классический ассемблер" src={asset("/i8080asm/")}></iframe>
+            <iframe class="iasm-frame" title="Классический ассемблер" src={staticUrl("/i8080asm/")}></iframe>
         {/if}
     </div>
 </dialog>

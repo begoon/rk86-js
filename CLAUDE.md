@@ -106,9 +106,10 @@ tools/              — build scripts (catalog generator, version);
                       runner, canvas shim, PNG codec, scenarios.json,
                       cards/*.asm test cards (VG75 codes, attributes)
 packages/rk86/      — published npm package (terminal CLI)
-svelte.config.js    — runs tools/build_catalog.ts + bundles the
-                      web-component on every build/dev
-vite.config.ts      — Tailwind + sveltekit() plugin; dev middleware
+vite.config.ts      — SvelteKit config (passed to sveltekit(); kit 3
+                      has no svelte.config.js), runs tools/build_catalog.ts
+                      + bundles the web-component on every build/dev,
+                      Tailwind; dev middleware
                       staticIndexFallback rewrites /asm → /asm/
                       index.html (prod served by real webserver)
 info/
@@ -161,7 +162,7 @@ loader/
 - `tests/cpu/*_data.ts` — CPU test tables (regenerate with
   `bun tests/generate_cpu_data.ts`)
 
-The `src/lib/*` files are auto-generated via `svelte.config.js`
+The `src/lib/*` files are auto-generated via `vite.config.ts`
 on every build/dev.
 
 ## Conventions
@@ -294,7 +295,7 @@ on every build/dev.
   a CPU more than 250 ms ahead (turbo, background tab) is skipped to;
   clock drift is corrected by at most ±0.05% playback speed. The
   worklet is bundled into a string by `tools/build_speaker_worklet.ts`
-  (run from `svelte.config.js`) and loaded from a Blob URL, because
+  (run from `vite.config.ts`) and loaded from a Blob URL, because
   `bundleStrategy: "inline"` would leave a separate worklet file out of
   the build.
 - Sound is on by default; the choice is stored in localStorage

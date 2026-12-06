@@ -1,10 +1,10 @@
 <script lang="ts">
     import { onMount, tick } from "svelte";
-    import { saveAs } from "$lib/web/saver";
-    import { character, hex, type Cpu, type Encoding } from "$lib/hexview/decode";
-    import { rkHeader, restore, sample, save, uniqueName, type DataRegion, type Entry } from "$lib/hexview/library";
+    import { saveAs } from "#lib/web/saver";
+    import { character, hex, type Cpu, type Encoding } from "#lib/hexview/decode";
+    import { rkHeader, restore, sample, save, uniqueName, type DataRegion, type Entry } from "#lib/hexview/library";
 
-    import { assemblySource, codeRows, operandPreview } from "$lib/hexview/listing";
+    import { assemblySource, codeRows, operandPreview } from "#lib/hexview/listing";
 
     let entries = $state.raw<Entry[]>([]);
     let active = $state("sample");
@@ -44,7 +44,7 @@
         const sourceRows = code;
         let cancelled = false;
         assemblyCheck = "Checking with asm8…";
-        import("$lib/hexview/verify-assembly").then(({verifyAssembly}) => {
+        import("#lib/hexview/verify-assembly").then(({verifyAssembly}) => {
             if (cancelled) return;
             assemblyCheck = verifyAssembly(assemblySource(current, mappedEnd, sourceRows),
                 current.base, current.bytes.subarray(current.offset, mappedEnd));

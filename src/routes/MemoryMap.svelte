@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Memory } from "$lib/core/rk86_memory";
+    import type { Memory } from "#lib/core/rk86_memory";
 
     let {
         memory,

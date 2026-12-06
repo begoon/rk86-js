@@ -3,7 +3,7 @@
 // `Command[]` built in `+page.svelte`, so a command added there shows up
 // everywhere with the same label, icon and shortcut.
 
-import { icons } from "$lib/icons";
+import { icons } from "#lib/icons";
 
 export type CommandGroup = "machine" | "program" | "state" | "tools" | "input" | "help";
 
