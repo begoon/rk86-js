@@ -258,27 +258,36 @@
 
     <div class="sticky-header">
         <div class="search-row">
-            <span class="search-box">
-                <input
-                    type="search"
-                    placeholder="Название, автор, файл…  ( / )"
-                    aria-label="Поиск по каталогу"
-                    bind:value={filter}
-                    bind:this={searchElement}
-                />
-                {#if filter}
-                    <button
-                        type="button"
-                        class="clear-button"
-                        aria-label="Очистить поиск"
-                        title="Очистить (Esc)"
-                        onclick={() => {
-                            filter = "";
-                            searchElement?.focus();
-                        }}>×</button
-                    >
-                {/if}
-            </span>
+            <!-- The count stays under the search field when the controls wrap. -->
+            <div class="search-column">
+                <span class="search-box">
+                    <input
+                        type="search"
+                        placeholder="Название, автор, файл…  ( / )"
+                        aria-label="Поиск по каталогу"
+                        bind:value={filter}
+                        bind:this={searchElement}
+                    />
+                    {#if filter}
+                        <button
+                            type="button"
+                            class="clear-button"
+                            aria-label="Очистить поиск"
+                            title="Очистить (Esc)"
+                            onclick={() => {
+                                filter = "";
+                                searchElement?.focus();
+                            }}>×</button
+                        >
+                    {/if}
+                </span>
+                <p class="found">
+                    Найдено: {filtered.length} из {catalog.length}
+                    {#if filter || category}
+                        · <button type="button" class="link-button" onclick={resetFilters}>сбросить</button>
+                    {/if}
+                </p>
+            </div>
             <span class="view-controls">
                 <label class="category-select">
                     <span class="visually-hidden">Раздел</span>
@@ -309,12 +318,6 @@
                 </span>
             </span>
         </div>
-        <p class="found">
-            Найдено: {filtered.length} из {catalog.length}
-            {#if filter || category}
-                · <button type="button" class="link-button" onclick={resetFilters}>сбросить</button>
-            {/if}
-        </p>
     </div>
 
     {#if filtered.length === 0}
@@ -542,15 +545,18 @@
     }
     .search-row {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 0.75em;
         flex-wrap: wrap;
     }
+    .search-column {
+        flex: 1 1 18em;
+        min-width: 0;
+    }
     .search-box {
         position: relative;
-        display: inline-flex;
+        display: flex;
         align-items: center;
-        flex: 1 1 18em;
     }
     .search-box input {
         width: 100%;
@@ -586,7 +592,6 @@
         display: flex;
         gap: 0.5em;
         align-items: center;
-        margin-left: auto;
     }
     select {
         height: var(--control-height);
@@ -794,6 +799,7 @@
         margin-top: 1em;
     }
     .tile {
+        container-type: inline-size;
         display: flex;
         flex-direction: column;
         background: #f3f3f3;
@@ -903,12 +909,39 @@
     .info-body .meta table {
         margin-top: 0.3em;
     }
+    /* The tile's buttons and "i" stay on one row: in narrow tiles the
+       buttons get tighter, and as a last resort their text is cut with "…". */
     .tile .actions {
         gap: 4px;
+        flex-wrap: nowrap;
+        align-items: center;
     }
     .tile .action {
         padding: 4px 8px;
         font-size: 0.8em;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .tile .info-button {
+        flex-shrink: 0;
+    }
+    /* Two-column tiles on phones (about 160 px wide) still fit both
+       buttons and "i" with these sizes. */
+    @container (max-width: 200px) {
+        .tile .actions {
+            gap: 2px;
+        }
+        .tile .action {
+            padding: 3px;
+            font-size: 11px;
+        }
+        .tile .info-button {
+            width: 20px;
+            height: 20px;
+            font-size: 11px;
+        }
     }
 
     .to-top {
@@ -1005,21 +1038,14 @@
         font-size: 0.9em;
     }
 
-    /* Phones: the card stacks, screenshots scroll sideways, the section
-       dropdown takes its own full-width row. */
+    /* Phones: the card stacks, screenshots scroll sideways. */
     @media (max-width: 700px) {
         h1 {
             font-size: 1.3em;
         }
-        .view-controls {
-            margin-left: 0;
-        }
-        .category-select {
-            display: block;
-            flex: 1 1 100%;
-        }
-        .category-select select {
-            width: 100%;
+        /* No button guide on phones, to keep the list close to the top. */
+        .help {
+            display: none;
         }
         .view-controls {
             flex-wrap: wrap;
