@@ -34,5 +34,6 @@ export const ui = $state({
     selectedFileEntry: 0,
     colorMode: DEFAULT_COLOR_MODE as ColorMode,
     renderMode: "vg75" as RenderMode,
+    tvCrop: false,
     profileName: CLASSIC_PROFILE_NAME,
 });

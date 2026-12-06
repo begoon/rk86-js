@@ -105,6 +105,9 @@ The two layers tell changes apart:
   `mon32-color.bin` for the colour programs that expect visible
   field-attribute mode.
 - `color`: `mono`, `color1`, `color2` or `color3`.
+- `tv_crop`: `true` captures only the part of the frame an old TV shows
+  (the КАДР ТВ option, `tvWindow` in `src/lib/web/renderer.ts`). Only the
+  PNG is cropped; the text dump is the whole frame.
 - `skip`: leave the program out, with the reason.
 
 Without an entry a program gets the defaults. With the defaults alone,
@@ -147,6 +150,11 @@ it, puts one code in it and reprograms the VG75 and DMA:
 | 2.9 s | F2 at the same place: rows 0-10 up to column 39, no shift |
 | 4 s | F7 at the same place, the same as F3 |
 | 5.1 s | FF at row 0 column 48 with 34 rows, as ATTACK.RK does: the screen starts at row 0 column 49 |
+
+`tv-crop-card.asm` fills the monitor's buffer with dots and draws a box
+on the edges of the TV window (columns 6-73, rows 2-28). Its scenario
+turns on `tv_crop`, so the 2 s capture is 68×27 cells with the box as
+its border.
 
 To add a case, add a phase record and a text table to a card, or add a
 new card, then add or extend its scenario.

@@ -431,6 +431,13 @@ on every build/dev.
   persists across rows, resets only at frame start (VRTC). Color uses
   86rk's inverted palette — bit set DISABLES the wired colour; default
   attr (no bits) is white, all bits is black.
+- TV crop (`screen.tv_crop`, the КАДР button, localStorage
+  `rk86:tv-crop`, not in snapshots): the canvas shows only `tvWindow()`
+  from `renderer.ts`, 68 columns × 27 rows of 10 lines (columns 6-73,
+  rows 2-28 of the monitor's 78×30) worth of dots and scan lines, as an
+  old TV's overscan did. The renderer still draws the whole frame in
+  frame coordinates through a canvas translation; the light pen adds the
+  origin back. Screenshot scenarios take `tv_crop` (tv-crop-card.asm).
 - i8275 SCN3 captured by `memory.ts`: low nibble → `screen.char_height`
   (scan lines per row, default 10 from monitor's `0x79`), high nibble
   → `screen.underline_scanline` (0-based LTEN line, default 7).

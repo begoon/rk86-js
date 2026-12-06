@@ -323,6 +323,15 @@
         } catch {}
     }
 
+    function toggleTvCrop() {
+        const next = !ui.tvCrop;
+        ui.tvCrop = next;
+        if (machine) machine.screen.tv_crop = next;
+        try {
+            localStorage.setItem("rk86:tv-crop", next ? "1" : "0");
+        } catch {}
+    }
+
     function toggleFullscreen() {
         if (!document.fullscreenElement) {
             canvas?.requestFullscreen();
@@ -1015,6 +1024,18 @@
                 title={ui.renderMode === "vg75" ? "ВГ75 (~50 Гц) — клик: переключить на монитор (requestAnimationFrame)" : "Монитор (requestAnimationFrame) — клик: переключить на ВГ75"}
             >
                 {ui.renderMode === "vg75" ? "ВГ75" : "МОНИТОР"}
+            </button>
+        </div>
+        <div class="gauge">
+            <span class="dimmed">КАДР</span>
+            <button
+                type="button"
+                class="color-mode"
+                tabindex={-1}
+                onclick={toggleTvCrop}
+                title={ui.tvCrop ? "Как на телевизоре: края кадра обрезаны (overscan) — клик: весь кадр" : "Весь кадр ВГ75 — клик: обрезать края, как на телевизоре"}
+            >
+                {ui.tvCrop ? "ТВ" : "ПОЛНЫЙ"}
             </button>
         </div>
         <div class="gauge">

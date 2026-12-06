@@ -63,6 +63,12 @@
                 4.0,
                 5.1
             ]
+        },
+        "tv-crop-card.asm": {
+            "tv_crop": true,
+            "shots": [
+                2
+            ]
         }
     }
 }

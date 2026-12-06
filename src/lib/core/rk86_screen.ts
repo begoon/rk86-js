@@ -61,6 +61,10 @@ export class Screen {
     // programs may move it higher or lower.
     underline_scanline = 7;
     color_mode: ColorMode = DEFAULT_COLOR_MODE;
+    // Show only the part of the frame an old TV shows (overscan crop,
+    // see tvWindow in web/renderer.ts). A display option, not saved in
+    // snapshots.
+    tv_crop = false;
     ready = false;
     // HRTC chars и VRTC rows из инициализации ВГ75 (SCN4 нижний ниббл,
     // SCN2 верхние 2 бита). Дефолты совпадают со значениями, которые

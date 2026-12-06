@@ -6,6 +6,7 @@
 //   - ctx.drawImage(src, dx, dy) and the 9-argument scaled form
 //     (nearest neighbour: the renderer turns smoothing off)
 //   - ctx.globalCompositeOperation: source-over, multiply, difference
+//   - ctx.setTransform with a translation only (reset by resizing)
 //   - new Image() with a data:image/bmp;base64 src (1-bit BMP font)
 //   - document.createElement("canvas")
 // Everything the renderer draws is opaque, so composites work on RGB only
@@ -50,6 +51,7 @@ export class ShimCanvas implements Pixels {
     // transparent black.
     #allocate(): void {
         this.data = new Uint8ClampedArray(this.#width * this.#height * 4);
+        this.#context.setTransform(1, 0, 0, 1, 0, 0);
     }
 
     getContext(kind: string): ShimContext2D | null {
@@ -68,8 +70,16 @@ export class ShimContext2D {
     fillStyle = "#000000";
     globalCompositeOperation: Composite = "source-over";
     imageSmoothingEnabled = true;
+    #translateX = 0;
+    #translateY = 0;
 
     constructor(readonly canvas: ShimCanvas) {}
+
+    setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+        if (a !== 1 || b !== 0 || c !== 0 || d !== 1) throw new Error("canvas shim: only translations are supported");
+        this.#translateX = e;
+        this.#translateY = f;
+    }
 
     #blend(offset: number, r: number, g: number, b: number): void {
         const data = this.canvas.data;
@@ -98,6 +108,8 @@ export class ShimContext2D {
     fillRect(x: number, y: number, w: number, h: number): void {
         const [r, g, b] = parseColor(this.fillStyle);
         const { width, height } = this.canvas;
+        x += this.#translateX;
+        y += this.#translateY;
         const x0 = Math.max(0, Math.round(x));
         const y0 = Math.max(0, Math.round(y));
         const x1 = Math.min(width, Math.round(x + w));
@@ -125,6 +137,8 @@ export class ShimContext2D {
         } else {
             throw new Error(`canvas shim: drawImage with ${args.length + 1} arguments is not supported`);
         }
+        dx += this.#translateX;
+        dy += this.#translateY;
         const { width, height } = this.canvas;
         for (let py = 0; py < dh; py++) {
             const ty = Math.round(dy) + py;
