@@ -21,7 +21,9 @@
               ),
     );
 
-    const quickFilters = ["игра", "бейсик", "тетрис", "xonix", "ассемблер", "микрон", "тест"];
+    let searchElement = $state<HTMLInputElement>();
+
+    const quickFilters =["игра", "бейсик", "тетрис", "xonix", "ассемблер", "микрон", "тест"];
 
     let zoomImages = $state<string[]>([]);
     let zoomIndex = $state(0);
@@ -55,7 +57,21 @@
     <h1 id="top">Каталог программ для Радио-86РК</h1>
     <div class="search-bar">
         <!-- svelte-ignore a11y_autofocus -->
-        <input type="text" placeholder="Поиск..." bind:value={filter} autofocus />
+        <span class="search-box">
+            <input type="text" placeholder="Поиск..." bind:value={filter} bind:this={searchElement} autofocus />
+            {#if filter}
+                <button
+                    type="button"
+                    class="clear-button"
+                    aria-label="Очистить поиск"
+                    title="Очистить"
+                    onclick={() => {
+                        filter = "";
+                        searchElement?.focus();
+                    }}>×</button
+                >
+            {/if}
+        </span>
         <span class="quick-filters">
             {#each quickFilters as qf}
                 <button type="button" class="filter-btn" class:active={filter === qf} onclick={() => (filter = filter === qf ? "" : qf)}
@@ -86,9 +102,9 @@
                     </tbody>
                 </table>
                 <div class="actions">
-                    <a class="run-btn" href="{resolve('/')}?run={entry.name}">Запустить</a>
-                    <a class="load-btn" href="{resolve('/')}?load={entry.name}">Загрузить</a>
-                    <a class="download-btn" href="{base}/files/{entry.name}" download={entry.name}>Скачать</a>
+                    <a class="run-btn" href="{resolve('/')}?run={entry.name}" target="_blank" rel="noopener">Запустить</a>
+                    <a class="load-btn" href="{resolve('/')}?load={entry.name}" target="_blank" rel="noopener">Загрузить</a>
+                    <a class="download-btn" href="{base}/files/{entry.name}" download={entry.name} target="_blank" rel="noopener">Скачать</a>
                     <a class="top-btn" href="#top">В начало</a>
                 </div>
             </div>
@@ -139,9 +155,9 @@
 
 <style>
     main {
-        max-width: 1000px;
+        max-width: 96vw;
         margin: 0 auto;
-        padding: 1em;
+        padding: 1em 0;
         font-family: sans-serif;
         color: #333;
     }
@@ -160,6 +176,30 @@
         border: 1px solid #ccc;
         border-radius: 4px;
         width: 20em;
+        padding-right: 28px;
+    }
+    .search-box {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+    }
+    .clear-button {
+        position: absolute;
+        right: 4px;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: transparent;
+        color: #999;
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .clear-button:hover {
+        background: #eee;
+        color: #333;
     }
     .quick-filters {
         display: flex;
@@ -194,7 +234,7 @@
         background: #ddd;
     }
     .card-info {
-        flex: 0 0 40%;
+        flex: 0 0 55%;
         min-width: 0;
     }
     .card-info h2 {
@@ -255,10 +295,12 @@
         margin-left: auto;
     }
     .card-screens {
-        display: grid;
-        grid-template-columns: repeat(2, auto);
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-wrap: wrap;
         gap: 4px;
-        justify-content: start;
+        align-content: start;
         align-items: start;
     }
     .screen {
