@@ -8,7 +8,7 @@
 
     const hex4 = (n: number) => n.toString(16).toUpperCase().padStart(4, "0");
 
-    let filter = $state("игра");
+    let filter = $state("");
 
     const filtered = $derived(
         filter.length < 2
