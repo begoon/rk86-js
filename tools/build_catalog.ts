@@ -100,6 +100,7 @@ function extract_metadata(name: string, image: Uint8Array) {
     let entry = start;
     if (name === "PVO.GAM") entry = 0x3400;
     if (name === "RAMDOS.PKI") entry = 0x3600;
+    if (name === "DSSM-CPM.RKR") entry = 0x0100;
 
     return { start, end, size, entry, checkSum: realCheckSum, leadingE6 };
 }

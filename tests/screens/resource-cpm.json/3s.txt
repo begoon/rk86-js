@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 7 transparent 0 base 76D0 cursor 9,9 color color1 ready 1
+
+
+
+        РАДИО-86РК
+        RESOURCE BY WARD CHRISTENSEN
+        (AS OF 01/08/80)
+
+        MEMORY OPEN TO 72FF
+
+        *
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
