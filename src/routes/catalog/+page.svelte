@@ -73,34 +73,36 @@
 
 <main>
     <h1 id="top">Каталог программ для Радио-86РК</h1>
-    <div class="search-bar">
-        <!-- svelte-ignore a11y_autofocus -->
-        <span class="search-box">
-            <input type="text" placeholder="Поиск..." bind:value={filter} bind:this={searchElement} autofocus />
-            {#if filter}
-                <button
-                    type="button"
-                    class="clear-button"
-                    aria-label="Очистить поиск"
-                    title="Очистить"
-                    onclick={() => {
-                        filter = "";
-                        searchElement?.focus();
-                    }}>×</button
-                >
-            {/if}
-        </span>
-        <span class="quick-filters">
-            {#each quickFilters as qf}
-                <button type="button" class="filter-btn" class:active={filter === qf} onclick={() => (filter = filter === qf ? "" : qf)}
-                    >{qf}</button
-                >
-            {/each}
-        </span>
+    <div class="sticky-header">
+        <div class="search-bar">
+            <!-- svelte-ignore a11y_autofocus -->
+            <span class="search-box">
+                <input type="text" placeholder="Поиск..." bind:value={filter} bind:this={searchElement} autofocus />
+                {#if filter}
+                    <button
+                        type="button"
+                        class="clear-button"
+                        aria-label="Очистить поиск"
+                        title="Очистить"
+                        onclick={() => {
+                            filter = "";
+                            searchElement?.focus();
+                        }}>×</button
+                    >
+                {/if}
+            </span>
+            <span class="quick-filters">
+                {#each quickFilters as qf}
+                    <button type="button" class="filter-btn" class:active={filter === qf} onclick={() => (filter = filter === qf ? "" : qf)}
+                        >{qf}</button
+                    >
+                {/each}
+            </span>
+        </div>
+        <p class="dimmed">
+            Найдено: {filtered.length} из {catalog.length}
+        </p>
     </div>
-    <p class="dimmed">
-        Найдено: {filtered.length} из {catalog.length}
-    </p>
 
     {#each filtered as entry}
         <div class="card">
@@ -184,6 +186,18 @@
     }
     h1 {
         margin-bottom: 0.5em;
+    }
+    /* The search field, quick filters and the count stay on screen while scrolling. */
+    .sticky-header {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: white;
+        padding: 0.5em 0;
+        border-bottom: 1px solid #eee;
+    }
+    .sticky-header .dimmed {
+        margin: 0.5em 0 0;
     }
     .search-bar {
         display: flex;
