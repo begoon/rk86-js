@@ -62,8 +62,12 @@ canvas: `fillRect`, `drawImage` with nearest-neighbour scaling, the
 and `document.createElement("canvas")`. Everything is opaque and glyph
 pixels are either 0 or 255, so the composites are exact and should match
 Chrome pixel for pixel. `tools/screens/png.ts` writes palette PNGs with no
-timestamps, so equal pixels always give equal bytes and the check
-compares files byte for byte.
+timestamps, so with the same zlib, equal pixels give equal bytes and the
+check can compare files byte for byte. The compressed bytes also depend on
+the zlib build inside Bun, so when the bytes differ the check decodes the
+golden and compares pixels; only a pixel difference counts as a change.
+`--update` likewise keeps a golden PNG whose pixels are unchanged, so a
+zlib change in a Bun upgrade doesn't rewrite every PNG.
 
 The two layers tell changes apart:
 

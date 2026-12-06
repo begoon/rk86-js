@@ -273,6 +273,32 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
     return true;
 }
 
+// Pixel safeguard: PNG bytes also depend on the zlib build inside bun,
+// which may compress the same pixels differently after an upgrade. Equal
+// bytes are the fast path; otherwise the golden is decoded and its pixels
+// compared, so only a real pixel change counts.
+function samePixels(goldenPng: Uint8Array, shot: Shot): boolean {
+    if (sameBytes(goldenPng, shot.png)) return true;
+    let golden: RGBAImage;
+    try {
+        golden = decodePng(goldenPng);
+    } catch {
+        return false;
+    }
+    const actual = shot.image;
+    if (golden.width !== actual.width || golden.height !== actual.height) return false;
+    for (let i = 0; i < actual.data.length; i += 4) {
+        if (
+            golden.data[i] !== actual.data[i] ||
+            golden.data[i + 1] !== actual.data[i + 1] ||
+            golden.data[i + 2] !== actual.data[i + 2]
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // Expected pixels dimmed, differing pixels red.
 function diffImage(expected: RGBAImage, actual: RGBAImage): RGBAImage | null {
     if (expected.width !== actual.width || expected.height !== actual.height) return null;
@@ -311,19 +337,20 @@ function processProgram(name: string, scenarios: ScenarioFile, update: boolean):
     }
     const dir = join(GOLDEN, name);
     const result: ProgramResult = { name, status: "ok", shots: [] };
-    if (update) {
-        rmSync(dir, { recursive: true, force: true });
-        mkdirSync(dir, { recursive: true });
-    }
+    if (update) mkdirSync(dir, { recursive: true });
+    const written = new Set<string>();
     for (const shot of shots) {
         const base = shotName(shot.seconds);
         const textPath = join(dir, `${base}.txt`);
         const pngPath = join(dir, `${base}.png`);
         if (update) {
-            const text = existsSync(textPath) ? readFileSync(textPath, "utf-8") : null;
+            const isNew = !existsSync(textPath) || !existsSync(pngPath);
             writeFileSync(textPath, shot.text);
-            writeFileSync(pngPath, shot.png);
-            result.shots.push({ seconds: shot.seconds, status: text === null ? "new" : "updated", text: true, pixels: true });
+            // Keep the golden PNG when only its compression differs, so a
+            // zlib change does not rewrite every file.
+            if (isNew || !samePixels(new Uint8Array(readFileSync(pngPath)), shot)) writeFileSync(pngPath, shot.png);
+            written.add(`${base}.txt`).add(`${base}.png`);
+            result.shots.push({ seconds: shot.seconds, status: isNew ? "new" : "updated", text: true, pixels: true });
             continue;
         }
         if (!existsSync(textPath) || !existsSync(pngPath)) {
@@ -333,12 +360,16 @@ function processProgram(name: string, scenarios: ScenarioFile, update: boolean):
         }
         const textSame = readFileSync(textPath, "utf-8") === shot.text;
         const expectedPng = new Uint8Array(readFileSync(pngPath));
-        const pixelsSame = sameBytes(expectedPng, shot.png);
+        const pixelsSame = samePixels(expectedPng, shot);
         const status: Status = textSame && pixelsSame ? "ok" : "changed";
         result.shots.push({ seconds: shot.seconds, status, text: textSame, pixels: pixelsSame });
         if (status !== "ok") writeActual(name, base, shot, decodePng(expectedPng));
     }
-    if (update) result.status = "updated";
+    if (update) {
+        // Captures no longer taken (shot times changed in the scenario).
+        for (const file of readdirSync(dir)) if (!written.has(file)) rmSync(join(dir, file));
+        result.status = "updated";
+    }
     else if (result.shots.some((s) => s.status === "changed")) result.status = "changed";
     else if (result.shots.some((s) => s.status === "new")) result.status = "new";
     return result;
