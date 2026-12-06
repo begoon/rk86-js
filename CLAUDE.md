@@ -168,6 +168,11 @@ on every build/dev.
 
 - Source of truth for programs: `static/files/` — every file must have
   `static/catalog/<name>/info.md`.
+- Catalog order: alphabetical by file name, except groups of related
+  programs listed in `tools/catalog_groups.txt` (one group per line),
+  which sit together at the place of their first file.
+  `tools/build_catalog.ts` applies it to `catalog.json`; an unknown
+  name or a file in two groups fails the build.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.

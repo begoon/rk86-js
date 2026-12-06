@@ -1,0 +1,74 @@
+# Catalog groups: related programs that the catalog lists side by side.
+#
+# One group per line, file names from static/files separated by spaces.
+# A group takes the place of its first file in the alphabetical order, and
+# its files follow in the order given here. Files not listed keep their
+# alphabetical place. A file may be in one group only.
+# Read by tools/build_catalog.ts. Blank lines and lines starting with # are
+# ignored.
+
+# BASIC interpreters, then BASIC tools
+BASIC80.RKR BASIC_RK.RKR BS_SVVI.RKR BASICSERVICE.RKR BASICSER.RKR BASMIC.RKR BASICPSF.RK BS_PSF.RKR BS_M_OLD.RKR BASIC_BF.RK BASIC_OK.PKI BASICPC.RKR BAS_MICR.PKI MICR_PRT.PKI BASICPOISK.RK BEST.RK
+
+# Микрон assembler, editor and disassembler
+ASM-ED.RK ASM_ED.RKR EDMASM.PKI FULLEDIT.PKI ED-DSSM.RKR ED-DSSM2.RKR DISMIC.PKI DISASM.RK
+
+# Memory editors
+DUMPCOR.RK DUMPCOR1.RK DUMPCOR2.RK DUMPED.PKI HEXEDIT2.RKR
+
+# Monitors and their demos
+mon32.bin mon32-color.bin mon16.bin mon32x4.bin mon_okoshki.bin okoshki-demo.rkr viewport.rkr
+
+# CPU tests
+cputest.bin I8080TST.GAM rk86test.bin rk8080pre.bin rk86ex1.bin cpudetect.rk
+
+# Music
+PMS.PKI MUZ_SYST.RKR MUZUKRED.RKR MYZIKA.RK
+
+# Chess
+CHESS.GAM CHESS2.RKR CHESS_X.GAM chess2026.rkr SHAHMATY.RK
+
+# Tetris and Стакан
+TETRIS.RK TETRIS1.RKR TETRIS2.RK TETR1.GAM GLASS1.GAM GLASS2.GAM E_STAKAN.RKR PENTIS.RK
+
+# Snakes: Питон, Удав, Червяк, Змея
+PITON.GAM PITON2.RK PITON_X.RKR SPITON.GAM piton.rkr UDAV.GAM UDAW.GAM CHERV.RKR ZMEYA.RK
+
+# Xonix
+XONIX.GAM XONIX2.RKR XON.GAM XONIX1.GAM XONIX-S.RKR XONIXZM.GAM
+
+# Pacman
+PACMAN.GAM PACMAN.RK PACMAN1.GAM
+
+# Lode Runner / Клад
+KLAD.RKR LORUNNER.GAM
+
+# Volcano (RESCUE.GAM is the same game)
+VOLCANO.RKR RESCUE.GAM
+
+# Spy's Demise
+SPYSDEM.RK SDEMISE.GAM
+
+# Бармен / Tapper
+BARMEN.RK TAPPER.GAM
+
+# Othello / Reversi
+OTELLO.RK OTELLO.RKR REVERSI2.RKR
+
+# Five in a row
+RENDZU.RKR KRESTNO.GAM
+
+# Life
+LIFE.RKR TOCHKI.GAM
+
+# Squash
+SKVOTCH.GAM squash.rkr
+
+# Марс
+MARS.RKR mars3-lpe.rkr
+
+# Посадка / Landing
+POSADKA.RK LANDING.RK
+
+# ПинПин
+penpen2.rkr spenpen-rus.rkr spenpen-eng.rkr

@@ -132,6 +132,29 @@ for (const name of fileNames) {
     entries.push({ name, title, description, screenshots, ...meta });
 }
 
+// Related programs sit together: a group from tools/catalog_groups.txt takes
+// the place of its first file in the alphabetical order.
+const groupLines = readFileSync(join(import.meta.dir, "catalog_groups.txt"), "utf-8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"));
+const groupOf = new Map<string, { leader: string; index: number }>();
+for (const line of groupLines) {
+    const names = line.split(/\s+/);
+    names.forEach((name, index) => {
+        if (!fileNames.includes(name)) errors.push(`catalog_groups.txt: unknown file ${name}`);
+        else if (groupOf.has(name)) errors.push(`catalog_groups.txt: ${name} is in two groups`);
+        else groupOf.set(name, { leader: names[0], index });
+    });
+}
+const sortKey = (name: string) => groupOf.get(name) ?? { leader: name, index: 0 };
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+entries.sort((a, b) => {
+    const ka = sortKey(a.name);
+    const kb = sortKey(b.name);
+    return compare(ka.leader, kb.leader) || ka.index - kb.index;
+});
+
 if (errors.length > 0) {
     console.error("catalog build errors:");
     errors.forEach((e) => console.error(`  - ${e}`));
