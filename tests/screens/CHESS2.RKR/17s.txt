@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 22,27 color color1 ready 1
+
+
+
+
+
+
+           ADAPTER  FOR  RADIO-86RK
+           * HANDIKRAFT *
+
+
+
+                Ш А Х М А Т Ы
+
+
+                УРОВЕНЬ 0 ;1 ?0
+
+        БУДЕТЕ ИГРАТЬ ЧЕРНЫМИ (0) ИЛИ БЕЛЫМИ (1) ?0
+
+
+
+         1. МОЙ ХОД:-
+        E2-E4
+          ВАШ ХОД  :- E7-E5
+
+
+         2. МОЙ ХОД:-
+        G1-F3
+          ВАШ ХОД  :-
+
+

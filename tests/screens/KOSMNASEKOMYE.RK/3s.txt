@@ -1,4 +1,11 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 44,20 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 15,6 color color1 ready 1
+
+
+
+
+
+             ПРЕДСТАВЬТЕ СЕБЕ, ЧТО ВЫ ПРИЗЕМЛИЛИСЬ НА НЕИЗВЕСТНОЙ
+        ПЛАНЕТЕ
 
 
 
@@ -7,19 +14,12 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 44,20 col
 
 
 
-                   К О С М И Ч Е С К И Е   Н А С Е К О М Ы Е
-                  *******************************************
-
-                                                     ХАРЬКОВСКИЙ Д.А.
-                                                     ЛЕНИНГРАД
 
 
 
 
 
 
-
-                                   ВАШЕ ИМЯ?
 
 
 

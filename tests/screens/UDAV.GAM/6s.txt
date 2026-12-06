@@ -1,4 +1,15 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 45,10 color color1 ready 1
+
+
+
+
+
+
+
+
+                             СКОРОСТЬ (0-9)?
+
+                             СЛОЖНОСТЬ (1-9)?
 
 
 
@@ -10,17 +21,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
 
 
 
-
-                        ▌   ▌   ▌▌▌▌▌    ▌▌▌▌   ▌▌▌▌
-                        ▌   ▌   ▌   ▌   ▌   ▌   ▌   ▌
-                        ▌▌▌▌▌   ▌   ▌   ▌   ▌   ▌▌▌▌▌
-                            ▌   ▌   ▌   ▌▌▌▌▌   ▌    ▌
-                        ▌   ▌  ▌▌▌▌▌▌▌  ▌   ▌   ▌    ▌
-                        ▌▌▌▌▌  ▌     ▌  ▌   ▌   ▌▌▌▌▌
-
-
-             COPIRIGHT:                МОСКВА   ЛЭМЗ    1986
-             ПОПОВ С.Н.
 
 
 

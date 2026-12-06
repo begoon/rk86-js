@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,20 color color1 ready 1
+
+
+
+        РАДИО-86РК
+        -->G0
+
+
+
+           ADAPTER  FOR  RADIO-86RK
+           * HANDIKRAFT *
+
+        СЛОЖНОСТЬ  (1-1000): 5
+                               КОЛИЧ-ВО КАМНЕЙ  (1-6): 3
+
+              3     3     3     3     3     3
+         0                                       0
+              3     3     3     3     3     3
+
+        ВЫ БУДЕТЕ ХОДИТЬ ПЕРВЫМ (Y /  N)?
+
+
+
+
+
+
+
+
+
+
+

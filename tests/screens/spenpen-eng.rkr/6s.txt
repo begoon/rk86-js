@@ -2,30 +2,30 @@ screen 78x30 char_height 8 underline 7 transparent 1 base 76D0 cursor 0,63 color
 
 
 
-                                                             ████████
-        ███ █ █ ███ ███ ███                                 ██████████
-        █   █ █ █ █ █   █ █                                ████████████
-        ███ █ █ ███ ██  ██                                █████████████
-          █ █ █ █   █   █ █                              ██████████████
-        ███ ███ █   ███ █ █                         ███████████████████
-                                                    ███████████████████
-                                                         ██████████████
-                                                         ██████████████
-        ███ █ █  █ ███ █ █  █                            ██████████████
-        █ █ █ ██ █ █ █ █ ██ █                            ██  ██████  ██
-        ███ █ █ ██ ███ █ █ ██                            ██  ██████  ██
-        █   █ █  █ █   █ █  █                            ██████  ██████
-                                                         ██████  ██████
-                                                          ████    ████
-                                                           ████  ████
-                                                            █ ████ █
-                                                            ██    ██
-                                                            ████████
-                                                              ████
-                                                            ████████
-                                                           ██████████
-                                                          ████████████
-                                                         █████████████
-        8 BIT BIKERS 2026                               ███████████████
+
+
+     PENPEN, A SECRET DETECTIVE, HAS IMPORTAND INFORMATION
+            ABOUT THE SPACE GANG ON THE INSTRUCTIONS OF A CLIENT,
+            AND WHEN HE TRIED TO ESCAPE, HE WAS CAUGHT IN A
+             SECURITY DEVICE, INSTALLED BY THE GANG, AND THE PATH
+           TO THE SPCESHIP TURNED INTRO PAINFUL ESCAPE.
+
+      MOVING LEFT AND RIGHT GET TO THE EXIT FROM THE ROOM.
+
+            IF YOU THE FIRE, YOU WILL DIE.
+              DITOUCH THERE IS A SECRET DOOR AT LEVEL 4 TO OPEN,
+               PRESS SPACE AT THE DESIRED.
+
+               ONLY 5 LEVELS 10 LIVES GIVEN TO COMPLETE.
+
+                          PRESS SPACE
+
+
+
+
+
+
+
+
 
 

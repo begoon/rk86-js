@@ -20,12 +20,12 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 34,27 col
            *ALG* (C)OPYRIGTH 1988         BARMEN GIVE -   HOME
                                           STOP        -   SPACE
               P-  PLAY                    EXIT        -   F4
-              K-  SET KEY CODE            SPEED(1..8) -   3
+              K-  SET KEY CODE            SPEED(1..8) -   4
               S-  SPEED                   LEVEL(1..4) -   3
               L-  LEVEL                   SOUND       -   ON
               Z-  SOUND
               X-  EXIT                    RESULT      -   0000
 
-              TYPE ENTER COMAND:          BEST RESULT -   0000
+              TYPE ENTER COMAND:  S       BEST RESULT -   0000
 
 

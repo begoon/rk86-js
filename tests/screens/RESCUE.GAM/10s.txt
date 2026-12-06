@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 37,7 color color1 ready 1
+
+
+
+                                                    *
+                                                   *  *
+                                                *
+                                        *
+                                    *
+
+
+                                            *    *            *
+                               *              *
+                                             XXXX
+                      *                    XX    X                    *
+                                          X       X
+                                         X         X
+                                    Y   X           X
+                                   XXXXX             XX          -+-
+                                  X                    X          O-+
+                                 X                      X      ========
+                           I   XX                        XX    !      !
+                          XXXXX                            X   !      !
+                        XX                                  X  ! -+-  !
+                  Y   XX                                     XX!  O-+ !
+                 XXXXX                                         ! -+-  !
+           I   XX                                              !  O-+ !
+          XXXXX                                                !      !
+        XX                                                     !      !
+
+

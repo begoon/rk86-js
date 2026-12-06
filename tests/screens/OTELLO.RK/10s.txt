@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 33,27 color color1 ready 1
+
+
+
+             H   .  .  .  .  .  .  .  .
+
+
+
+
+             BOARD POSITION AFTER  0 MOVES
+             YOU HAVE  2 PIECES, I HAVE  3
+
+             J = 1  2  3  4  5  6  7  8
+             I
+             "
+             A   O  .  .  .  .  .  .  .
+             B   .  .  .  .  .  .  .  .
+             C   .  .  .  .  .  .  .  .
+             D   .  .  .  X  O  .  .  .
+             E   .  .  .  O  X  .  .  .
+             F   .  .  .  .  .  .  .  .
+             G   .  .  .  .  .  .  .  .
+             H   .  .  .  .  .  .  .  .
+
+
+
+
+
+        WHAT IS YOUR MOVE ? (IJ)
+
+

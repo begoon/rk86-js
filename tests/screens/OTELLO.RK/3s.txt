@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 48,8 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 44,11 color color1 ready 1
 
 
 
@@ -7,10 +7,10 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 48,8 colo
 
 
         WELCOME TO THE GAME OF OTHELLO. DO YOU WISH TO
-        GO FIRST? YOU ARE "X" IF YOU ARE FIRST.
+        GO FIRST? YOU ARE "X" IF YOU ARE FIRST. Y
 
 
-
+        DO YOU WISH TO BE GIVEN A HANDICAP?
 
 
 

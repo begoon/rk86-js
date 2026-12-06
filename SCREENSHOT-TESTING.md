@@ -111,10 +111,26 @@ The two layers tell changes apart:
 - `skip`: leave the program out, with the reason.
 
 Without an entry a program gets the defaults. With the defaults alone,
-159 of the 219 catalog programs show the same screen at all three times, because most
-games wait on their title screen for a key. Adding input to get past the
-title (into the game field, the help pages, a menu) adds coverage, one
-program at a time.
+Most games wait on their title screen for a key, so with the defaults
+alone they would show the same screen at all three times. The games have
+scenarios that get past the title: as a rule the captures show the title,
+the settings or instructions screen, and the game in progress. 78 of the
+214 catalog programs still show one screen in all captures, mostly
+languages, utilities and demos, plus a few games that could not be
+advanced (BULNIK.GAM halts after drawing; SLAMS.GAM ignores the keys) and
+the multi-game packages, which are captured on their game selector.
+
+Writing input for a game:
+
+- Input starts about 1.2-1.5 s after power-on. Wait about 2.5 s
+  (`*2500`) before the first key when the title should still be on screen
+  in the 3 s capture.
+- Many games read the keyboard only now and then, so one 50 ms press is
+  lost. Repeat the key (`Space,Space,…`) until it is taken; CIRCUS.RKR
+  needs about 60 presses, POLE.rk about 40.
+- Menu letters are the Latin keys under the Cyrillic ones: П is KeyP,
+  З is KeyZ.
+- Keep the last capture at about 25 s or less, so the suite stays fast.
 
 ## Test cards
 

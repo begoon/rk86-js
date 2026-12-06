@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
+
+       SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS█SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+       SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SS                                                        SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS    OO                                                 SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                     O                 SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+       SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+
+          ВРЕМЯ 0090      СЧЕТ 0000      ВСЕГО 00000  ПОПЫТКИ 09

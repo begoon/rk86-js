@@ -1,31 +1,31 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color color1 ready 1
 
 
 
-        ****************************************************************
+        РАСХОД:РАКЕТЫ-0000 БОМБЫ-0000 МАРСИАНЕ-0000 ЛЮДИ-0000 ВРЕМЯ-0007
 
-        S О S  ПЛАНЕТУ ОКРУЖИЛА 22-Я ЭСКАДРА МАРСИАН -30 БОЕВЫХ КОРАБЛЕЙ
 
-                              ...СПАСИТЕ ЦИВИЛИЗАЦИЮ..
-
-                                #   #   #   ##    #
-                                ## ##  # #  # #  #
-                                # # #  ###  ##   #
-                                # # #  # #  #     #
+                                                         **О**
 
 
 
 
-                            ADAPTED BY BITMAN & BYTEMAN
-
-                             LIGHT PEN EDITION (C)2021
 
 
 
+
+
+
+
+
+
+
+
+
+                 ##O##
 
               O   O   O   O   O   O   O   O   O   O   O   O   O   O
              /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\
              .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M.
-        ****************************************************************
 
 
