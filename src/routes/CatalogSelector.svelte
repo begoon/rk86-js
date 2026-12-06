@@ -384,6 +384,12 @@
         font-size: 0.9em;
         color: #ccc;
     }
+    /* <pre> in a title or description (commands) stays inside the sentence. */
+    h2 :global(pre),
+    .description :global(pre) {
+        display: inline;
+        margin: 0;
+    }
     .description :global(a) {
         color: inherit;
         text-decoration: underline;
