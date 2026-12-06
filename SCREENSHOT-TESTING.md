@@ -104,7 +104,7 @@ The two layers tell changes apart:
 - `skip`: leave the program out, with the reason.
 
 Without an entry a program gets the defaults. With the defaults alone,
-166 of 228 programs show the same screen at all three times, because most
+159 of the 219 catalog programs show the same screen at all three times, because most
 games wait on their title screen for a key. Adding input to get past the
 title (into the game field, the help pages, a menu) adds coverage, one
 program at a time.
@@ -153,8 +153,8 @@ changed. If it is not intended, it is a regression.
 
 ## Performance
 
-On the development Mac the whole catalog (228 programs × 12 emulated
-seconds, 684 captures) takes about 3.5 s with 8 worker processes and about
+On the development Mac a full run (219 catalog programs and the test
+card, 675 captures) takes about 3 s with 8 worker processes and about
 13 s in one process (`--jobs 1`); emulation alone runs at roughly 350×
 real time. The goldens take about 1.7 MB (0.8 MB PNG, 0.9 MB text).
 

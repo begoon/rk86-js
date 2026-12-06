@@ -19,7 +19,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 62,11 col
         I -------------   O/                          \O               I
         I С - СКОРОСТЬ 1 /█                            █\              I
         I З - ЗАПУСК     //                            \\              I
-        I                                                ОЧКИ: 2300    I
+        I                                                ОЧКИ: 0       I
         I                                                              I
         I                                                              I
         I                     <--- ВАША КОМАНДА?                       I
