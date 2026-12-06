@@ -1,5 +1,5 @@
-// Screenshot regression tests for the program catalog. See
-// SCREENSHOT-TESTING.md.
+// Screenshot regression tests for the program catalog and the test cards
+// in tools/screens/cards/. See SCREENSHOT-TESTING.md.
 //
 //   bun tools/screens.ts                 check every program against goldens
 //   bun tools/screens.ts --update        rewrite goldens
@@ -14,6 +14,7 @@
 // (tests/screens/<name>/<t>s.png). Emulation is synchronous and driven by
 // CPU ticks only, so every run gives the same bytes.
 
+import { asm } from "asm8080";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -38,6 +39,7 @@ import { decodePng, encodePng, type RGBAImage } from "./screens/png.js";
 
 const ROOT = join(import.meta.dir, "..");
 const FILES = join(ROOT, "static/files");
+const CARDS = join(import.meta.dir, "screens/cards");
 const GOLDEN = join(ROOT, "tests/screens");
 const OUT = join(ROOT, "tests/screens.out");
 const SCENARIOS = join(import.meta.dir, "screens/scenarios.json");
@@ -89,10 +91,35 @@ function scenarioFor(file: ScenarioFile, name: string): Scenario {
     return scenario;
 }
 
+// Catalog programs plus the test cards (tools/screens/cards/*.asm,
+// assembled at run time).
 function programNames(): string[] {
-    return readdirSync(FILES)
-        .filter((name) => !name.startsWith("mon32"))
-        .sort();
+    const files = readdirSync(FILES).filter((name) => !name.startsWith("mon32"));
+    const cards = readdirSync(CARDS).filter((name) => name.endsWith(".asm"));
+    return [...files, ...cards].sort();
+}
+
+// Places the program in memory. Returns the entry point to start through
+// the monitor, or undefined for a restored snapshot.
+function loadProgram(machine: Machine, name: string): number | undefined {
+    if (name.endsWith(".asm")) {
+        const sections = asm(readFileSync(join(CARDS, name), "utf-8"));
+        if (sections.length === 0) throw new Error(`${name}: the assembler returned no sections`);
+        for (const section of sections) {
+            const data = section.data as number[];
+            for (let i = 0; i < data.length; i++) machine.memory.write_raw(section.start + i, data[i]);
+        }
+        return sections[0].start;
+    }
+    const content = [...readFileSync(join(FILES, name))];
+    const { ok, json } = FileParser.parse(content);
+    if (ok) {
+        rk86_snapshot_restore(json, machine);
+        return undefined;
+    }
+    const file = FileParser.parse_rk86_binary(name, content);
+    machine.memory.load_file(file);
+    return file.entry;
 }
 
 // --- Machine ---
@@ -206,17 +233,13 @@ function runProgram(name: string, scenario: Scenario): Shot[] {
     const { runner } = machine;
     const ticksPerMs = runner.FREQ / 1000;
     const launch = LAUNCH_AT_S * runner.FREQ;
-    const content = [...readFileSync(join(FILES, name))];
-    const { ok, json } = FileParser.parse(content);
+    const entry = loadProgram(machine, name);
     let events: KeyEvent[];
-    if (ok) {
+    if (entry === undefined) {
         // Snapshot: restored as is, input starts at the launch time.
-        rk86_snapshot_restore(json, machine);
         events = keyEvents(splitInput(scenario.input), launch, ticksPerMs).events;
     } else {
-        const file = FileParser.parse_rk86_binary(name, content);
-        machine.memory.load_file(file);
-        const go = monitor_go_sequence(file.entry).map((action) => action.keys as string);
+        const go = monitor_go_sequence(entry).map((action) => action.keys as string);
         const started = keyEvents(go, launch, ticksPerMs);
         events = [...started.events, ...keyEvents(splitInput(scenario.input), started.end, ticksPerMs).events];
     }
@@ -436,7 +459,7 @@ async function main() {
     const scenarios = loadScenarios();
     const all = programNames();
     for (const name of [...selected, ...Object.keys(scenarios.programs)]) {
-        if (!all.includes(name)) throw new Error(`unknown program ${name} (not in static/files/)`);
+        if (!all.includes(name)) throw new Error(`unknown program ${name} (not in static/files/ or tools/screens/cards/)`);
     }
     const names = selected.length > 0 ? selected : all;
 

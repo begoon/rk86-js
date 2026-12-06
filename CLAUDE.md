@@ -103,7 +103,8 @@ tests/data/         — golden snapshots (canonical JSON.stringify(…,
 test/               — i8080 exerciser harness (not bun:test)
 tools/              — build scripts (catalog generator, version);
                       screens.ts + screens/ = headless screenshot
-                      runner, canvas shim, PNG codec, scenarios.json
+                      runner, canvas shim, PNG codec, scenarios.json,
+                      cards/*.asm test cards (VG75 codes, attributes)
 packages/rk86/      — published npm package (terminal CLI)
 svelte.config.js    — runs tools/build_catalog.ts + bundles the
                       web-component on every build/dev

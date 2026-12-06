@@ -1,7 +1,8 @@
 # Screenshot testing
 
-Every program in `static/files/` is run headless and captured at a few
-points in emulated time. Each capture is stored twice, as decoded screen
+Every program in `static/files/`, plus the test cards in
+`tools/screens/cards/`, is run headless and captured at a few points in
+emulated time. Each capture is stored twice, as decoded screen
 text and as a PNG painted by the real canvas renderer. Changes to the
 emulator core (CPU, memory, VG75/DMA handling, keyboard, runner) or to the
 renderer then show up as differences against these goldens.
@@ -108,6 +109,35 @@ games wait on their title screen for a key. Adding input to get past the
 title (into the game field, the help pages, a menu) adds coverage, one
 program at a time.
 
+## Test cards
+
+Catalog programs start with clean RAM and seldom leave anything visible
+where the VG75 stops displaying, so they don't show changes to that
+handling. For example, the F2/F3 end-of-frame fix changed no catalog
+capture. Test cards are small programs written for the tests, in
+`tools/screens/cards/*.asm`. They are assembled with `asm8080` at run time
+and started through the monitor like any other program. Their goldens are
+in `tests/screens/<name>.asm/`, and their scenarios are in
+`scenarios.json` under the same name. They don't appear on the `/catalog`
+page.
+
+`vg75-card.asm` programs the VG75 and DMA itself and shows the next phase
+on every key press (its scenario presses Space every 1.1 s and takes one
+capture per phase):
+
+| Capture | Phase |
+| --- | --- |
+| 1.8 s, 2.9 s | row end codes F0 F1 F4-F7 with text after them, transparent and visible mode, also F0 in column 0 and in the last column |
+| 4 s – 13.9 s | one frame end code each, F2 F3 F8-FF, transparent mode, with text after it and on rows below |
+| 15 s | F2 in visible mode |
+| 16.1 s – 19.4 s | field attributes 80-BF: transparent, visible, 8 scan lines (underline line 7), 12 scan lines (underline line 5) |
+| 20.5 s | 64×25 geometry with text in the corners |
+
+With the old rule (F2/F3 end only the row), the 4 s, 5.1 s and 15 s
+captures change; the rest stay the same. To add a case, add a phase
+record and a text table to the card, or add a new card, then add or
+extend its scenario.
+
 ## When the check fails
 
 The run lists each changed capture as `text`, `pixels` or both, writes
@@ -135,6 +165,7 @@ real time. The goldens take about 1.7 MB (0.8 MB PNG, 0.9 MB text).
 - `tools/screens/canvas_shim.ts`, `tools/screens/png.ts`: headless canvas
   and PNG.
 - `tools/screens/scenarios.json`: per-program input and settings.
+- `tools/screens/cards/*.asm`: test cards (see above).
 - `src/lib/core/rk86_runner.ts`: `run_until(ticks, on_batch_complete)`,
   the synchronous loop. It shares `step()` and `batch_hooks()` with
   `execute()`, so headless and paced runs are tick-for-tick identical.
