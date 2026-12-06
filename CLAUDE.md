@@ -159,6 +159,9 @@ on every build/dev.
 
 - Source of truth for programs: `static/files/` — every file must have
   `static/catalog/<name>/info.md`.
+- Every byte patch of a file in `static/files/` is recorded in
+  [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
+  trailer checksum and how it was verified.
 - All text in UI is in Russian.
 - Toolbar icons live in `src/lib/icons/*.svg` and are inlined as
   `data:` URLs through `icons["<name>"]` from `$lib/icons` (no per-icon
