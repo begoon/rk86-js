@@ -46,4 +46,4 @@ The two play screenshots in the catalog differ only by game state (in
 XONIX2.RKR's a part of the field has already been cut off).
 
 The other Xonix files (XON.GAM, XONIX1.GAM, XONIX-S.RKR, XONIXZM.GAM)
-were not compared.
+were compared in [DUPLICATES-CHECK.md](DUPLICATES-CHECK.md).
