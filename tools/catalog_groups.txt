@@ -75,3 +75,5 @@ penpen2.rkr spenpen-rus.rkr spenpen-eng.rkr
 
 # CP/M layer and the CP/M disassembler that needs it
 CPM.RKR DSSM-CPM.RKR resource-cpm.json
+# Morse code: the receiver and the trainer
+MORSE16.RKR morse-trainer.json
