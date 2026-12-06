@@ -1,52 +1,173 @@
 <script lang="ts">
+    import { onMount, tick } from "svelte";
+    import { replaceState } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { staticUrl } from "#lib/static_url";
     import type { CatalogEntry } from "#lib/catalog_data";
+    import { catalogCategories } from "#lib/catalog_categories";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
     const catalog = $derived(data.catalog);
 
     const hex4 = (n: number) => n.toString(16).toUpperCase().padStart(4, "0");
+    const stripTags = (html: string) => html.replace(/<[^>]*>/g, " ");
+
+    // Search ignores case, ё/е and the alphabet: both the query and the text
+    // are also compared transliterated, so "tetris" finds «Тетрис» and
+    // "xonix" finds «Ксоникс».
+    const TRANSLIT: Record<string, string> = {
+        а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z", и: "i", й: "i",
+        к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u",
+        ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e",
+        ю: "yu", я: "ya",
+    };
+    const normalize = (text: string) => text.toLowerCase().replaceAll("ё", "е");
+    const translit = (text: string) =>
+        [...text]
+            .map((c) => TRANSLIT[c] ?? c)
+            .join("")
+            .replace(/x/g, "ks")
+            .replace(/[cq]/g, "k")
+            .replace(/w/g, "v");
+
+    const searchIndex = $derived(
+        new Map(
+            catalog.map((e) => {
+                const text = normalize(`${e.name} ${stripTags(e.title)} ${stripTags(e.description)}`);
+                return [e.name, { text, latin: translit(text) }];
+            }),
+        ),
+    );
+
+    function matches(entry: CatalogEntry, words: string[]) {
+        const index = searchIndex.get(entry.name)!;
+        return words.every((w) => index.text.includes(w) || index.latin.includes(translit(w)));
+    }
+
+    // Sorting by title ignores the "Игра" prefix and quotes, so games are
+    // listed by their names.
+    const titleKey = (e: CatalogEntry) =>
+        normalize(stripTags(e.title))
+            .replace(/^игр[аы]\s+/, "")
+            .replace(/[«»"'“”]/g, "")
+            .trim();
 
     let filter = $state("");
+    let category = $state("");
+    let sort = $state<"catalog" | "title">("catalog");
+    let view = $state<"full" | "compact">("compact");
 
-    const filtered = $derived(
-        filter.length < 2
-            ? catalog
-            : catalog.filter(
-                  (e) =>
-                      e.name.toLowerCase().includes(filter.toLowerCase()) ||
-                      e.title.toLowerCase().includes(filter.toLowerCase()) ||
-                      e.description.toLowerCase().includes(filter.toLowerCase()),
-              ),
-    );
+    const words = $derived(normalize(filter).split(/\s+/).filter(Boolean));
+    const searched = $derived(words.length === 0 ? catalog : catalog.filter((e) => matches(e, words)));
+    const filtered = $derived.by(() => {
+        const list = category ? searched.filter((e) => e.category === category) : searched;
+        if (sort === "catalog") return list;
+        return [...list].sort((a, b) => titleKey(a).localeCompare(titleKey(b), "ru"));
+    });
+    const countByCategory = $derived.by(() => {
+        const counts = new Map<string, number>();
+        for (const e of searched) counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
+        return counts;
+    });
+
+    function resetFilters() {
+        filter = "";
+        category = "";
+        searchElement?.focus();
+    }
+
+    // The search, category and sort live in the URL (?q=, ?cat=, ?sort=),
+    // so a filtered list can be reloaded, bookmarked and shared. Read after
+    // mount: the page is prerendered, so the URL is not known at build time.
+    let mounted = $state(false);
+    const VIEW_KEY = "rk86:catalog:view";
+
+    onMount(async () => {
+        const params = new URLSearchParams(location.search);
+        filter = params.get("q") ?? "";
+        const cat = params.get("cat") ?? "";
+        category = catalogCategories.includes(cat) ? cat : "";
+        sort = params.get("sort") === "title" ? "title" : "catalog";
+        try {
+            if (localStorage.getItem(VIEW_KEY) === "full") view = "full";
+        } catch {}
+        mounted = true;
+
+        await tick();
+        // A link to one program (#NAME) scrolls to its card once the list is
+        // filtered as the URL says.
+        const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+        if (target) target.scrollIntoView();
+        else if (matchMedia("(pointer: fine)").matches) searchElement?.focus({ preventScroll: true });
+    });
+
+    $effect(() => {
+        if (!mounted) return;
+        const url = new URL(location.href);
+        const set = (key: string, value: string) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+        set("q", filter.trim());
+        set("cat", category);
+        set("sort", sort === "title" ? "title" : "");
+        if (url.href !== location.href) replaceState(url, {});
+    });
+
+    $effect(() => {
+        if (!mounted) return;
+        try {
+            localStorage.setItem(VIEW_KEY, view);
+        } catch {}
+    });
 
     let searchElement = $state<HTMLInputElement>();
 
-    const quickFilters =["игра", "бейсик", "тетрис", "xonix", "ассемблер", "микрон", "тест"];
-
-    let zoomImages = $state<string[]>([]);
+    // Screenshot viewer.
+    let zoomEntry = $state<CatalogEntry | null>(null);
     let zoomIndex = $state(0);
+    let zoomDialog = $state<HTMLDialogElement>();
 
+    const shotUrl = (entry: CatalogEntry, shot: string) => `${resolve("/catalog")}/${entry.name}/${shot}`;
+
+    // The "close" event of a <dialog> comes asynchronously, so its handlers
+    // check the dialog is still closed before clearing (a quick reopen would
+    // otherwise be emptied).
+    // The viewer is a modal <dialog> like the tile details, so opened from
+    // the details it lands on top of them; the browser returns focus to the
+    // clicked screenshot on close.
     function openZoom(entry: CatalogEntry, index: number) {
-        zoomImages = entry.screenshots.map((s) => `${resolve('/catalog')}/${entry.name}/${s}`);
+        zoomEntry = entry;
         zoomIndex = index;
     }
 
     function closeZoom() {
-        zoomImages = [];
+        zoomDialog?.close();
+    }
+
+    // Set on load and on window resize: is the shown screenshot enlarged?
+    let zoomUpscaled = $state(false);
+    let zoomImage = $state<HTMLImageElement>();
+
+    function measureZoom() {
+        const image = zoomImage;
+        if (!image || !image.naturalWidth) return;
+        const scale = Math.min(image.clientWidth / image.naturalWidth, image.clientHeight / image.naturalHeight);
+        zoomUpscaled = scale >= 1;
     }
 
     function zoomNav(dir: number) {
-        if (zoomImages.length === 0) return;
-        zoomIndex = (zoomIndex + dir + zoomImages.length) % zoomImages.length;
+        if (!zoomEntry) return;
+        const n = zoomEntry.screenshots.length;
+        zoomIndex = (zoomIndex + dir + n) % n;
     }
 
+    $effect(() => {
+        if (zoomEntry && zoomDialog && !zoomDialog.open) zoomDialog.showModal();
+    });
+
     // "/" jumps to the search field (unless already typing in a field),
-    // Esc clears it. Both are off while the screenshot overlay is open.
+    // Esc clears it. Both are off while the screenshot viewer is open.
     function onWindowKeydown(e: KeyboardEvent) {
-        if (zoomImages.length > 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (zoomEntry || infoEntry || e.ctrlKey || e.metaKey || e.altKey) return;
         const target = e.target as HTMLElement | null;
         const typing = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
         if (e.key === "/" && !typing) {
@@ -59,32 +180,98 @@
         }
     }
 
-    let overlayEl = $state<HTMLDivElement>();
-    $effect(() => { if (zoomImages.length > 0) overlayEl?.focus(); });
+    // Tile details: the "i" button opens the description and file data in a
+    // modal <dialog> (Esc, focus and the backdrop are handled natively).
+    let infoEntry = $state<CatalogEntry | null>(null);
+    let infoDialog = $state<HTMLDialogElement>();
+
+    $effect(() => {
+        if (infoEntry && infoDialog && !infoDialog.open) infoDialog.showModal();
+    });
+
+    // One "back to top" button, shown once the header has scrolled away.
+    let scrolled = $state(false);
+    function onWindowScroll() {
+        scrolled = window.scrollY > 600;
+    }
+
+    // All programs open in one emulator tab, reused by later clicks, instead
+    // of a new tab per click.
+    const EMULATOR_TAB = "rk86-emulator";
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydown={onWindowKeydown} onscroll={onWindowScroll} onresize={measureZoom} />
 
 <svelte:head>
+    <title>Каталог программ — Радио-86РК</title>
     <style>
-        html { scrollbar-gutter: stable; }
-        body { background-color: white; color: #333; }
+        html {
+            scrollbar-gutter: stable;
+        }
+        body {
+            background-color: white;
+            color: #333;
+        }
     </style>
 </svelte:head>
 
+
+{#snippet actions(entry: CatalogEntry, withDownload = true)}
+    <a
+        class="action run"
+        href="{resolve('/')}?run={entry.name}"
+        target={EMULATOR_TAB}
+        title="Загрузить в эмулятор и сразу запустить">Запустить</a
+    >
+    <a
+        class="action load"
+        href="{resolve('/')}?load={entry.name}"
+        target={EMULATOR_TAB}
+        title="Только загрузить в память; запуск в Мониторе: G{hex4(entry.entry)}">Загрузить</a
+    >
+    {#if withDownload}
+    <a class="action download" href={staticUrl(`files/${entry.name}`)} download={entry.name} title="Сохранить файл {entry.name}"
+        >Скачать</a
+    >
+    {/if}
+{/snippet}
+
+{#snippet metaTable(entry: CatalogEntry)}
+    <table>
+        <tbody>
+            <tr><td>Адреса и длина:</td><td>{hex4(entry.start)}—{hex4(entry.end)}, {hex4(entry.size)}</td></tr>
+            <tr><td>Стартовый адрес:</td><td>{hex4(entry.entry)} (в Мониторе: G{hex4(entry.entry)})</td></tr>
+            <tr><td>Контрольная сумма:</td><td>{hex4(entry.checkSum)}</td></tr>
+            <tr><td>Маркер E6:</td><td>{entry.leadingE6 ? "есть" : "нет"}</td></tr>
+        </tbody>
+    </table>
+{/snippet}
+
 <main>
     <h1 id="top">Каталог программ для Радио-86РК</h1>
+    <p class="help">
+        <b>Запустить</b> — загрузить программу в эмулятор и сразу запустить.
+        <b>Загрузить</b> — только загрузить в память; запустить её потом можно командой Монитора <code>G</code> с
+        адресом из карточки.
+        <b>Скачать</b> — сохранить файл ленты. Эмулятор открывается в соседней вкладке, одной на все программы.
+    </p>
+
     <div class="sticky-header">
-        <div class="search-bar">
-            <!-- svelte-ignore a11y_autofocus -->
+        <div class="search-row">
             <span class="search-box">
-                <input type="text" placeholder="Поиск..." bind:value={filter} bind:this={searchElement} autofocus />
+                <input
+                    type="search"
+                    placeholder="Название, автор, файл…  ( / )"
+                    aria-label="Поиск по каталогу"
+                    bind:value={filter}
+                    bind:this={searchElement}
+                />
                 {#if filter}
                     <button
                         type="button"
                         class="clear-button"
                         aria-label="Очистить поиск"
-                        title="Очистить"
+                        title="Очистить (Esc)"
                         onclick={() => {
                             filter = "";
                             searchElement?.focus();
@@ -92,143 +279,301 @@
                     >
                 {/if}
             </span>
-            <span class="quick-filters">
-                {#each quickFilters as qf}
-                    <button type="button" class="filter-btn" class:active={filter === qf} onclick={() => (filter = filter === qf ? "" : qf)}
-                        >{qf}</button
+            <span class="view-controls">
+                <label class="category-select">
+                    <span class="visually-hidden">Раздел</span>
+                    <select bind:value={category} title="Раздел">
+                        <option value="">Все ({searched.length})</option>
+                        {#each catalogCategories as cat (cat)}
+                            <option value={cat}>{cat} ({countByCategory.get(cat) ?? 0})</option>
+                        {/each}
+                    </select>
+                </label>
+                <label>
+                    <span class="visually-hidden">Порядок</span>
+                    <select bind:value={sort} title="Порядок">
+                        <option value="catalog">Похожие рядом</option>
+                        <option value="title">По названию</option>
+                    </select>
+                </label>
+                <span class="segmented" role="group" aria-label="Вид">
+                    <button
+                        type="button"
+                        class:active={view === "compact"}
+                        aria-pressed={view === "compact"}
+                        onclick={() => (view = "compact")}>Плитки</button
                     >
-                {/each}
+                    <button type="button" class:active={view === "full"} aria-pressed={view === "full"} onclick={() => (view = "full")}
+                        >Подробно</button
+                    >
+                </span>
             </span>
         </div>
-        <p class="dimmed">
+        <p class="found">
             Найдено: {filtered.length} из {catalog.length}
+            {#if filter || category}
+                · <button type="button" class="link-button" onclick={resetFilters}>сбросить</button>
+            {/if}
         </p>
     </div>
 
-    {#each filtered as entry}
-        <div class="card">
-            <div class="card-info">
-                <h2>{@html entry.title}</h2>
-                {#if entry.description}
-                    <p class="description">{@html entry.description}</p>
-                {/if}
-                <hr />
-                <table class="meta">
-                    <tbody>
-                        <tr><td>Файл:</td><td>{entry.name}</td></tr>
-                        <tr><td>Адреса и длина:</td><td>{hex4(entry.start)}—{hex4(entry.end)}, {hex4(entry.size)}</td></tr>
-                        <tr><td>Стартовый адрес:</td><td>{hex4(entry.entry)}</td></tr>
-                        <tr><td>Контрольная сумма:</td><td>{hex4(entry.checkSum)}</td></tr>
-                        <tr><td>Маркер E6:</td><td>{entry.leadingE6 ? "есть" : "нет"}</td></tr>
-                    </tbody>
-                </table>
-                <div class="actions">
-                    <a class="run-btn" href="{resolve('/')}?run={entry.name}" target="_blank" rel="noopener">Запустить</a>
-                    <a class="load-btn" href="{resolve('/')}?load={entry.name}" target="_blank" rel="noopener">Загрузить</a>
-                    <a class="download-btn" href={staticUrl(`files/${entry.name}`)} download={entry.name} target="_blank" rel="noopener">Скачать</a>
-                    <a class="top-btn" href="#top">В начало</a>
-                </div>
-            </div>
-            <div class="card-screens">
-                {#if entry.screenshots.length > 0}
-                    {#each entry.screenshots as screenshot, si}
-                        <!-- svelte-ignore a11y_click_events_have_key_events -->
-                        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-                        <img
-                            class="screen"
-                            src="{resolve('/catalog')}/{entry.name}/{screenshot}"
-                            alt="{entry.name} скриншот"
-                            loading="lazy"
-                            onclick={() => openZoom(entry, si)}
-                        />
-                    {/each}
-                {:else}
-                    <span class="dimmed">Нет скриншотов</span>
-                {/if}
-            </div>
+    {#if filtered.length === 0}
+        <div class="empty-state">
+            <p>
+                Ничего не найдено{#if filter}&nbsp;по запросу «{filter}»{/if}{#if category}&nbsp;в разделе «{category}»{/if}.
+            </p>
+            {#if category && searched.length > 0}
+                <p>
+                    Во всех разделах найдено: {searched.length}.
+                    <button type="button" class="link-button" onclick={() => (category = "")}>Показать</button>
+                </p>
+            {/if}
+            <p>Попробуйте часть слова или другое написание: поиск понимает и кириллицу, и латиницу.</p>
+            <button type="button" class="reset-button" onclick={resetFilters}>Показать все программы</button>
         </div>
-    {/each}
+    {/if}
+
+
+
+    {#if view === "full"}
+        {#each filtered as entry (entry.name)}
+            <article class="card" id={entry.name}>
+                <div class="card-info">
+                    <h2>
+                        {@html entry.title}
+                        <a class="permalink" href="#{entry.name}" title="Ссылка на эту программу" aria-label="Ссылка на эту программу">#</a>
+                    </h2>
+                    {#if entry.description}
+                        <div class="description">{@html entry.description}</div>
+                    {/if}
+                    <div class="actions">{@render actions(entry)}</div>
+                    <details class="meta">
+                        <summary>{entry.name} · {entry.category} · {entry.size} байт</summary>
+                        {@render metaTable(entry)}
+                    </details>
+                </div>
+                <div class="card-screens">
+                    {#each entry.screenshots as screenshot, si (screenshot)}
+                        <button type="button" class="shot" title="Увеличить" onclick={() => openZoom(entry, si)}>
+                            <img src={shotUrl(entry, screenshot)} alt="{stripTags(entry.title)}, экран {si + 1}" loading="lazy" />
+                        </button>
+                    {:else}
+                        <span class="no-shots">Нет скриншотов</span>
+                    {/each}
+                </div>
+            </article>
+        {/each}
+    {:else}
+        <div class="tiles">
+            {#each filtered as entry (entry.name)}
+                <article class="tile" id={entry.name}>
+                    {#if entry.screenshots.length > 0}
+                        <button
+                            type="button"
+                            class="shot"
+                            title={entry.screenshots.length > 1 ? `Увеличить (скриншотов: ${entry.screenshots.length})` : "Увеличить"}
+                            onclick={() => openZoom(entry, 0)}
+                        >
+                            <img src={shotUrl(entry, entry.screenshots[0])} alt="{stripTags(entry.title)}, экран" loading="lazy" />
+                            {#if entry.screenshots.length > 1}
+                                <span class="shot-count">1 / {entry.screenshots.length}</span>
+                            {/if}
+                        </button>
+                    {:else}
+                        <div class="shot placeholder">Нет скриншота</div>
+                    {/if}
+                    <h2>{@html entry.title}</h2>
+                    <div class="actions">
+                        {@render actions(entry, false)}
+                        <button
+                            type="button"
+                            class="info-button"
+                            title="Подробнее"
+                            aria-label="Подробнее: {stripTags(entry.title)}"
+                            onclick={() => (infoEntry = entry)}>i</button
+                        >
+                    </div>
+                </article>
+            {/each}
+        </div>
+    {/if}
 </main>
 
-{#if zoomImages.length > 0}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div
-        class="overlay"
-        bind:this={overlayEl}
-        onclick={closeZoom}
-        onkeydown={(e) => {
-            if (e.key === "Escape") {
-                e.stopPropagation();
-                closeZoom();
-            }
-            else if (e.key === "ArrowLeft") zoomNav(-1);
-            else if (e.key === "ArrowRight") zoomNav(1);
-        }}
-        tabindex="-1"
-        role="dialog"
-    >
-        <!-- svelte-ignore a11y_click_events_have_key_events -->
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-        <img src={zoomImages[zoomIndex]} alt="Увеличенный скриншот" onclick={(e) => { e.stopPropagation(); zoomNav(1); }} />
-        {#if zoomImages.length > 1}
-            <div class="zoom-counter">{zoomIndex + 1} / {zoomImages.length}</div>
-        {/if}
-    </div>
+{#if scrolled}
+    <a class="to-top" href="#top" title="В начало" aria-label="В начало">↑</a>
 {/if}
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog
+    class="info-dialog"
+    bind:this={infoDialog}
+    aria-label={infoEntry ? stripTags(infoEntry.title) : undefined}
+    onclose={() => {
+        if (!infoDialog?.open) infoEntry = null;
+    }}
+    onclick={(e) => {
+        if (e.target === infoDialog) infoDialog?.close();
+    }}
+>
+    {#if infoEntry}
+        <div class="info-body">
+            <button type="button" class="info-close" aria-label="Закрыть" title="Закрыть (Esc)" onclick={() => infoDialog?.close()}
+                >×</button
+            >
+            <h2>{@html infoEntry.title}</h2>
+            {#if infoEntry.description}
+                <div class="description">{@html infoEntry.description}</div>
+            {/if}
+            {#if infoEntry.screenshots.length > 0}
+                {@const entry = infoEntry}
+                <div class="info-screens">
+                    {#each entry.screenshots as screenshot, si (screenshot)}
+                        <button type="button" class="shot" title="Увеличить" onclick={() => openZoom(entry, si)}>
+                            <img src={shotUrl(entry, screenshot)} alt="{stripTags(entry.title)}, экран {si + 1}" loading="lazy" />
+                        </button>
+                    {/each}
+                </div>
+            {/if}
+            <div class="actions">{@render actions(infoEntry)}</div>
+            <div class="meta">
+                <div>{infoEntry.name} · {infoEntry.category} · {infoEntry.size} байт</div>
+                {@render metaTable(infoEntry)}
+            </div>
+        </div>
+    {/if}
+</dialog>
+
+<!-- Click on the backdrop closes, on the picture shows the next one. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog
+    class="overlay"
+    bind:this={zoomDialog}
+    aria-label={zoomEntry ? `Скриншоты: ${stripTags(zoomEntry.title)}` : undefined}
+    onclose={() => {
+        if (!zoomDialog?.open) zoomEntry = null;
+    }}
+    onclick={closeZoom}
+    onkeydown={(e) => {
+        if (e.key === "ArrowLeft") zoomNav(-1);
+        else if (e.key === "ArrowRight") zoomNav(1);
+    }}
+>
+    {#if zoomEntry}
+        <button type="button" class="zoom-close" aria-label="Закрыть" title="Закрыть (Esc)" onclick={closeZoom}>×</button>
+        {#if zoomEntry.screenshots.length > 1}
+            <button
+                type="button"
+                class="zoom-nav prev"
+                aria-label="Предыдущий"
+                title="Предыдущий (←)"
+                onclick={(e) => {
+                    e.stopPropagation();
+                    zoomNav(-1);
+                }}>‹</button
+            >
+            <button
+                type="button"
+                class="zoom-nav next"
+                aria-label="Следующий"
+                title="Следующий (→)"
+                onclick={(e) => {
+                    e.stopPropagation();
+                    zoomNav(1);
+                }}>›</button
+            >
+        {/if}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <img
+            bind:this={zoomImage}
+            class:upscaled={zoomUpscaled}
+            onload={measureZoom}
+            src={shotUrl(zoomEntry, zoomEntry.screenshots[zoomIndex])}
+            alt="{stripTags(zoomEntry.title)}, экран {zoomIndex + 1}"
+            onclick={(e) => {
+                e.stopPropagation();
+                zoomNav(1);
+            }}
+        />
+        <div class="zoom-caption">
+            {@html zoomEntry.title}
+            {#if zoomEntry.screenshots.length > 1}
+                · {zoomIndex + 1} / {zoomEntry.screenshots.length}
+            {/if}
+        </div>
+    {/if}
+</dialog>
 
 <style>
     main {
-        max-width: 96vw;
+        max-width: 1200px;
         margin: 0 auto;
-        padding: 1em 0;
+        padding: 1em 16px;
         font-family: sans-serif;
         color: #333;
     }
     h1 {
-        margin-bottom: 0.5em;
+        margin: 0 0 0.3em;
+        font-size: 1.6em;
     }
-    /* The search field, quick filters and the count stay on screen while scrolling. */
+    .help {
+        margin: 0 0 0.5em;
+        font-size: 0.85em;
+        color: #666;
+    }
+    .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    /* Search, categories and the count stay on screen while scrolling. */
     .sticky-header {
+        /* One height for the search field, the dropdowns and the view switch. */
+        --control-height: 36px;
         position: sticky;
         top: 0;
         z-index: 10;
         background: white;
         padding: 0.5em 0;
-        border-bottom: 1px solid #eee;
+        border-bottom: 1px solid #e5e5e5;
     }
-    .sticky-header .dimmed {
-        margin: 0.5em 0 0;
-    }
-    .search-bar {
+    .search-row {
         display: flex;
         align-items: center;
-        gap: 1em;
+        gap: 0.75em;
         flex-wrap: wrap;
-    }
-    .search-bar input {
-        padding: 6px 12px;
-        font-size: 1em;
-        border: 1px solid #ccc;
-        border-radius: 4px;
-        width: 20em;
-        padding-right: 28px;
     }
     .search-box {
         position: relative;
         display: inline-flex;
         align-items: center;
+        flex: 1 1 18em;
+    }
+    .search-box input {
+        width: 100%;
+        height: var(--control-height);
+        box-sizing: border-box;
+        padding: 0 30px 0 12px;
+        font-size: 1em;
+        border: 1px solid #bbb;
+        border-radius: 6px;
+    }
+    .search-box input::-webkit-search-cancel-button {
+        display: none;
     }
     .clear-button {
         position: absolute;
         right: 4px;
-        width: 22px;
-        height: 22px;
+        width: 24px;
+        height: 24px;
         padding: 0;
         border: none;
         border-radius: 50%;
         background: transparent;
-        color: #999;
+        color: #777;
         font-size: 18px;
         line-height: 1;
         cursor: pointer;
@@ -237,143 +582,468 @@
         background: #eee;
         color: #333;
     }
-    .quick-filters {
+    .view-controls {
         display: flex;
-        gap: 4px;
-        flex-wrap: wrap;
+        gap: 0.5em;
+        align-items: center;
+        margin-left: auto;
     }
-    .filter-btn {
-        background: #eee;
-        border: 1px solid #ccc;
-        border-radius: 4px;
-        padding: 4px 8px;
-        cursor: pointer;
+    select {
+        height: var(--control-height);
+        box-sizing: border-box;
+        padding: 0 6px;
+        border: 1px solid #bbb;
+        border-radius: 6px;
+        background: white;
         font-size: 0.85em;
     }
-    .filter-btn.active {
+    .segmented {
+        display: inline-flex;
+        height: var(--control-height);
+        box-sizing: border-box;
+        border: 1px solid #bbb;
+        border-radius: 6px;
+        overflow: hidden;
+    }
+    .segmented button {
+        border: none;
+        background: white;
+        height: 100%;
+        padding: 0 10px;
+        font-size: 0.85em;
+        cursor: pointer;
+    }
+    .segmented button + button {
+        border-left: 1px solid #bbb;
+    }
+    .segmented button.active {
         background: #333;
         color: white;
     }
-    .dimmed {
-        color: #999;
+    .found {
+        margin: 0.5em 0 0;
+        color: #666;
         font-size: 0.85em;
     }
+    .link-button {
+        border: none;
+        background: none;
+        padding: 0;
+        color: #2a6496;
+        text-decoration: underline;
+        cursor: pointer;
+        font: inherit;
+    }
+    .empty-state {
+        padding: 2em 0;
+        color: #555;
+    }
+    .empty-state p {
+        margin: 0 0 0.7em;
+    }
+    .reset-button {
+        padding: 6px 14px;
+        border: 1px solid #bbb;
+        border-radius: 6px;
+        background: #f5f5f5;
+        cursor: pointer;
+        font-size: 0.95em;
+    }
+
+    /* Full view: one card per program. */
     .card {
         display: flex;
         gap: 1em;
-        background: #eee;
+        background: #f3f3f3;
         border-radius: 12px;
         padding: 1em;
-        margin-bottom: 1em;
+        margin-top: 1em;
+        scroll-margin-top: 160px;
     }
-    .card:hover {
-        background: #ddd;
+    .card:target,
+    .tile:target {
+        outline: 3px solid #4a9;
     }
     .card-info {
-        flex: 0 0 55%;
+        flex: 1 1 55%;
         min-width: 0;
     }
-    .card-info h2 {
+    .card h2 {
         margin: 0 0 0.3em 0;
-        font-size: 1.1em;
+        font-size: 1.15em;
+    }
+    .permalink {
+        color: #aaa;
+        text-decoration: none;
+        font-weight: normal;
+        margin-left: 0.2em;
+        visibility: hidden;
+    }
+    .card:hover .permalink,
+    .permalink:focus {
+        visibility: visible;
+    }
+    .permalink:hover {
+        color: #333;
     }
     .description {
         margin: 0.3em 0;
         font-size: 0.9em;
-        color: #555;
+        color: #444;
+        line-height: 1.4;
     }
     /* <pre> in a title or description (commands) stays inside the sentence. */
     h2 :global(pre),
-    .description :global(pre) {
+    .description :global(pre),
+    .zoom-caption :global(pre) {
         display: inline;
         margin: 0;
+    }
+    /* Commands and parameters: slightly smaller, on a soft background that
+       works on the grey card and the white dialog alike. */
+    h2 :global(pre),
+    .description :global(pre) {
+        font-size: 0.88em;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(0, 0, 0, 0.06);
     }
     .description :global(a) {
         color: inherit;
         text-decoration: underline;
         text-underline-offset: 2px;
     }
-    hr {
-        border: none;
-        border-top: 1px solid #ccc;
-        margin: 0.5em 0;
-    }
-    .meta {
-        font-size: 0.85em;
-    }
-    .meta td:first-child {
-        color: #888;
-        padding-right: 0.5em;
-    }
     .actions {
-        margin-top: 0.5em;
+        margin-top: 0.6em;
         display: flex;
         gap: 8px;
+        flex-wrap: wrap;
     }
-    .run-btn,
-    .load-btn,
-    .download-btn {
+    .action {
         display: inline-block;
-        padding: 4px 12px;
-        border-radius: 4px;
+        padding: 5px 14px;
+        border-radius: 6px;
         text-decoration: none;
-        font-size: 0.85em;
-    }
-    .run-btn {
-        background: #4a9;
+        font-size: 0.9em;
         color: white;
     }
-    .load-btn {
-        background: #68b;
-        color: white;
+    .action:hover {
+        filter: brightness(0.9);
     }
-    .download-btn {
-        background: #888;
-        color: white;
+    .action.run {
+        background: #2e7d6b;
     }
-    .top-btn {
-        background: transparent;
-        color: #333;
-        margin-left: auto;
+    .action.load {
+        background: #3f6596;
+    }
+    .action.download {
+        background: #666;
+    }
+    .meta {
+        margin-top: 0.6em;
+        font-size: 0.8em;
+        color: #666;
+    }
+    .meta summary {
+        cursor: pointer;
+        width: fit-content;
+    }
+    .meta table {
+        margin-top: 0.3em;
+    }
+    .meta td:first-child {
+        padding-right: 0.5em;
     }
     .card-screens {
-        flex: 1 1 0;
+        flex: 1 1 45%;
         min-width: 0;
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: 6px;
         align-content: start;
-        align-items: start;
     }
-    .screen {
+    .shot {
+        position: relative;
+        padding: 0;
+        border: none;
+        background: black;
+        border-radius: 4px;
+        cursor: zoom-in;
+        line-height: 0;
+    }
+    .shot img {
         height: 150px;
         width: auto;
         border-radius: 4px;
-        cursor: pointer;
     }
-    .screen:hover {
+    .shot:hover,
+    .shot:focus-visible {
         outline: 2px solid #333;
+        outline-offset: 1px;
     }
-    .overlay {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.8);
+    .no-shots {
+        color: #777;
+        font-size: 0.85em;
+    }
+
+    /* Compact view: tiles with the first screenshot. */
+    .tiles {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 12px;
+        margin-top: 1em;
+    }
+    .tile {
+        display: flex;
+        flex-direction: column;
+        background: #f3f3f3;
+        border-radius: 10px;
+        padding: 8px;
+        scroll-margin-top: 160px;
+    }
+    .tile .shot img,
+    .tile .placeholder {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 936 / 600;
+        object-fit: contain;
+    }
+    .tile .placeholder {
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 2000;
+        background: #ddd;
+        color: #777;
+        font-size: 0.8em;
+        line-height: 1.2;
+        border-radius: 4px;
+        cursor: default;
+    }
+    .tile h2 {
+        font-size: 0.95em;
+        margin: 0.5em 0 0;
+        flex: 1;
+    }
+    .info-button {
+        margin-left: auto;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 1px solid #999;
+        border-radius: 50%;
+        background: white;
+        color: #333;
+        font: italic bold 14px Georgia, serif;
         cursor: pointer;
     }
+    .info-button:hover {
+        background: #333;
+        color: white;
+    }
+    .info-dialog {
+        margin: auto; /* Tailwind's reset sets margin: 0, which pins it to the corner */
+        width: min(640px, calc(100vw - 32px));
+        max-height: calc(100vh - 64px);
+        padding: 0;
+        border: none;
+        border-radius: 12px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        font-family: sans-serif;
+        color: #333;
+    }
+    .info-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.5);
+    }
+    .info-body {
+        position: relative;
+        padding: 1.2em 1.4em;
+    }
+    .info-body h2 {
+        margin: 0 2em 0.4em 0;
+        font-size: 1.15em;
+    }
+    .info-close {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 32px;
+        height: 32px;
+        border: none;
+        border-radius: 50%;
+        background: transparent;
+        color: #666;
+        font-size: 22px;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .info-close:hover {
+        background: #eee;
+        color: #333;
+    }
+    .info-screens {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 0.7em;
+    }
+    .info-screens .shot img {
+        height: 90px;
+    }
+    .shot-count {
+        position: absolute;
+        right: 6px;
+        bottom: 6px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: rgba(0, 0, 0, 0.65);
+        color: white;
+        font-size: 11px;
+        line-height: 1.3;
+    }
+    .info-body .meta table {
+        margin-top: 0.3em;
+    }
+    .tile .actions {
+        gap: 4px;
+    }
+    .tile .action {
+        padding: 4px 8px;
+        font-size: 0.8em;
+    }
+
+    .to-top {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 20;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: #333;
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        font-size: 20px;
+        opacity: 0.8;
+    }
+    .to-top:hover {
+        opacity: 1;
+    }
+
+    /* Screenshot viewer. */
+    /* A full-screen modal <dialog>: undo the dialog's default box. */
+    .overlay {
+        width: 100vw;
+        height: 100vh;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 0;
+        border: none;
+        background: rgba(0, 0, 0, 0.85);
+        cursor: zoom-out;
+        outline: none;
+    }
+    .overlay[open] {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .overlay::backdrop {
+        background: transparent;
+    }
+    /* Every screenshot fills the same box, whatever its file size (some are
+       saved at 468 px wide, most at 936 px). Enlarged ones keep sharp pixels;
+       pixelated is left off when an image is shrunk, where it would drop
+       pixel rows. */
     .overlay img {
-        max-width: 90vw;
-        max-height: 90vh;
+        width: 90vw;
+        height: 82vh;
+        object-fit: contain;
         cursor: pointer;
     }
-    .zoom-counter {
+    .overlay img.upscaled {
+        image-rendering: pixelated;
+    }
+    .zoom-close,
+    .zoom-nav {
+        position: absolute;
+        border: none;
+        background: rgba(255, 255, 255, 0.15);
+        color: white;
+        border-radius: 50%;
+        width: 48px;
+        height: 48px;
+        font-size: 30px;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .zoom-close:hover,
+    .zoom-nav:hover {
+        background: rgba(255, 255, 255, 0.3);
+    }
+    .zoom-close {
+        top: 16px;
+        right: 16px;
+    }
+    .zoom-nav.prev {
+        left: 16px;
+    }
+    .zoom-nav.next {
+        right: 16px;
+    }
+    .zoom-caption {
         position: absolute;
         bottom: 1em;
+        left: 1em;
+        right: 1em;
+        text-align: center;
         color: white;
-        opacity: 0.6;
+        opacity: 0.85;
         font-size: 0.9em;
+    }
+
+    /* Phones: the card stacks, screenshots scroll sideways, the section
+       dropdown takes its own full-width row. */
+    @media (max-width: 700px) {
+        h1 {
+            font-size: 1.3em;
+        }
+        .view-controls {
+            margin-left: 0;
+        }
+        .category-select {
+            display: block;
+            flex: 1 1 100%;
+        }
+        .category-select select {
+            width: 100%;
+        }
+        .view-controls {
+            flex-wrap: wrap;
+        }
+        .card {
+            flex-direction: column;
+            padding: 0.8em;
+        }
+        .card-screens {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+        }
+        .shot img {
+            height: 120px;
+        }
+        .permalink {
+            visibility: visible;
+        }
+        .tiles {
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        }
+        .zoom-nav {
+            top: auto;
+            bottom: 3em;
+        }
     }
 </style>

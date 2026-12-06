@@ -153,6 +153,9 @@ loader/
 - `src/lib/tape_catalog.ts` — file list from `static/files/`
 - `src/lib/catalog_data.ts` — catalog metadata from
   `static/catalog/*/info.md`
+- `src/lib/catalog_categories.ts` — category names in the order of
+  `tools/catalog_categories.txt` (the only catalog module page code
+  imports)
 - `src/lib/rk86_version.ts` — build timestamp
 - `src/lib/web/speaker_worklet_code.ts` — the speaker AudioWorklet
   bundled into a string (`tools/build_speaker_worklet.ts`)
@@ -174,6 +177,17 @@ on every build/dev.
   which sit together at the place of their first file.
   `tools/build_catalog.ts` applies it to `catalog.json`; an unknown
   name or a file in two groups fails the build.
+- Catalog categories (the `/catalog` section dropdown, field `category` of
+  each entry): `tools/catalog_categories.txt`, one `<name>: <files>` line
+  per category. Files titled «Игра…»/«Игры…» are games without being
+  listed; any other file missing from the list, an unknown name or a
+  file in two categories fails the build.
+- `/catalog` keeps the search, category and sort in the URL (`?q=`,
+  `?cat=`, `?sort=title`), read after mount (the page is prerendered);
+  each card and tile has `id=<file name>` for `#NAME` links. Tiles are
+  the default view; the choice is kept per browser (localStorage
+  `rk86:catalog:view`). Run/load links open one named emulator tab
+  (`target="rk86-emulator"`).
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.

@@ -1,0 +1,23 @@
+# Catalog categories: the section dropdown on the /catalog page.
+#
+# One category per line: "<name>: <file> <file> ...", file names from
+# static/files. The order of lines is the order in the dropdown.
+# A file whose title starts with "Игра" or "Игры" is in "Игры" without being
+# listed; the "Игры" line lists only the games named otherwise.
+# Every file must end up in exactly one category, otherwise
+# tools/build_catalog.ts fails. Blank lines and lines starting with # are
+# ignored.
+
+Игры: SHAHMATY.RK SOS1.GAM SOS2.GAM STELBY.RK ZVZDNTIR.RK weird.rkr
+
+Языки: BASIC80.RKR BASIC_RK.RKR BS_SVVI.RKR BASICSERVICE.RKR BASICSER.RKR BASMIC.RKR BASICPSF.RK BS_PSF.RKR BS_M_OLD.RKR BASIC_BF.RK BASIC_OK.PKI BASICPC.RKR BAS_MICR.PKI MICR_PRT.PKI BASICPOISK.RK RENUM.RKR BEST.RK C.PKI FORTH.PKI PASCAL.PKI
+
+Ассемблеры и отладчики: ASM-ED.RK ASM_ED.RKR EDMASM.PKI ASM_MS.RKR FULLEDIT.PKI ED-DSSM.RKR ED-DSSM2.RKR DISASM.RK ASSM_MIC.RKR REDASM.PKI DSSM-CPM.RKR resource-cpm.json DEBUG.PKI DUMPCOR.RK DUMPCOR1.RK DUMPCOR2.RK DUMPED.PKI HEXEDIT2.RKR EDITSORT.PKI WEL.RKR
+
+Система и утилиты: mon32.bin mon32-color.bin mon16.bin mon32x4.bin mon_okoshki.bin CPM.RKR RAMDOS.PKI RDISK1.PKI RDISK2.PKI RDISK3.PKI RDISK6.PKI RDISK7.PKI PROGR0.RKR PROGR2.RKR PROGR3.RKR LINKRK.RKR CONSTMAG.RKR adjust75.rkr psi_1v3.rkr SP_COMP.RKR rk_font.bin chars.bin MORSE16.RKR morse-trainer.json
+
+Музыка: PMS.PKI MUZ_SYST.RKR MUZUKRED.RKR MYZIKA.RK moonsonata.json
+
+Демо: KAKVAS.GAM okoshki-demo.rkr viewport.rkr colortest.rk hwid.rk monkey.rk radio-86.rk rk86-lightpen.json rk86demo.bin tree2025.rk
+
+Тесты: cputest.bin I8080TST.GAM rk86test.bin rk8080pre.bin rk86ex1.bin cpudetect.rk screentest.bin
