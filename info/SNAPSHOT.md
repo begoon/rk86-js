@@ -139,9 +139,14 @@ Video display configuration and cursor state.
   "video_memory_size": "0x0924",
   "light_pen_x": 73,
   "light_pen_y": 30,
-  "light_pen_active": 0
+  "light_pen_active": 0,
+  "dma_offset": 0
 }
 ```
+
+`dma_offset` — смещение от `video_memory_base`, с которого ПДП начинает
+кадр на экране (не 0 после кадра, оборванного кодом `F3`/`F7`/`FB`/`FF`).
+Поле необязательно: без него — 0.
 
 ## Memory
 

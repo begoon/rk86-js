@@ -125,7 +125,7 @@ import { RK86_CLASSIC, type MachineProfile } from "../src/lib/core/rk86_profile.
 import EXPECTED_SNAPSHOT from "./test_snapshot.json" with { type: "json" };
 
 test("export", () => {
-    expect.assertions(4183);
+    expect.assertions(4184);
 
     Date.prototype.toISOString = () => "created";
 

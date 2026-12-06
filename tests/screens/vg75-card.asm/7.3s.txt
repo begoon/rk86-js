@@ -1,8 +1,6 @@
 screen 78x30 char_height 10 underline 9 transparent 1 base 6000 cursor 8,4 color color1 ready 1
- FRAME END CODE F9, TRANSPARENT MODE: ROWS BELOW ROW 2 ARE EMPTY
-
- BEFORE>
-
+HIDDEN TAIL                                                           HIDDEN R
+OW 3
 
 
 
@@ -13,8 +11,8 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 6000 cursor 8,4 color
 
 
 
-
-
+                                                                      HIDDEN R
+OW 15
 
 
 
@@ -27,5 +25,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 6000 cursor 8,4 color
 
 
 
-
-
+                                                                      HIDDEN L
+AST ROW                                                               FRAME EN
+D CODE F7, TRANSPARENT MODE: ROWS BELOW ROW 2 ARE EMPTY               WITH BIT
+ 0 SET THE NEXT FRAMES START AFTER THE CODE                           BEFORE>

@@ -19,6 +19,36 @@ const CHAR_WIDTH = 6;
 const CHAR_HEIGHT = 8;
 const CURSOR_HEIGHT = 1;
 
+// The part of the frame an old TV shows, in dots and scan lines. TVs
+// overscan: with the standard monitor's 78x30 frame of 10-line rows
+// roughly columns 6-73 and rows 2-28 were visible (the monitor itself
+// writes only to columns 8-71, rows 3-27). The window is that many dots
+// and lines wide; a smaller frame is shown whole. The crop is taken
+// 60/40 from the left/right and 2/3 : 1/3 from the top/bottom, as the
+// picture sat a bit right and down of the frame start.
+const TV_VISIBLE_DOTS = 68 * CHAR_WIDTH;
+const TV_VISIBLE_LINES = 27 * 10;
+
+export interface TvWindow {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}
+
+export function tvWindow(width: number, height: number, charHeight: number): TvWindow {
+    const dots = width * CHAR_WIDTH;
+    const lines = height * charHeight;
+    const visibleDots = Math.min(dots, TV_VISIBLE_DOTS);
+    const visibleLines = Math.min(lines, TV_VISIBLE_LINES);
+    return {
+        left: Math.round(((dots - visibleDots) * 3) / 5),
+        top: Math.round(((lines - visibleLines) * 2) / 3),
+        width: visibleDots,
+        height: visibleLines,
+    };
+}
+
 // i8275 byte classification (used in both visible and transparent FA modes):
 //   $00-$7F  normal char
 //   $80-$BF  field attribute (latches color/blink; FA cell blanked or
@@ -51,6 +81,10 @@ export class CanvasRenderer implements Renderer {
     private cachedUnderlineScanline = -1;
     private cachedVideoBase = -1;
     private cachedColorMode: ColorMode | "" = "";
+    private cachedTvCrop = false;
+    // Canvas origin in frame pixels (scaled): non-zero with the TV crop.
+    private originX = 0;
+    private originY = 0;
 
     private lastCursorX = 0;
     private lastCursorY = 0;
@@ -99,19 +133,29 @@ export class CanvasRenderer implements Renderer {
         if (
             screen.width !== this.cachedWidth ||
             screen.height !== this.cachedHeight ||
-            screen.char_height !== this.cachedCharHeight
+            screen.char_height !== this.cachedCharHeight ||
+            screen.tv_crop !== this.cachedTvCrop
         ) {
-            const canvasWidth = screen.width * CHAR_WIDTH * screen.scale_x;
-            const canvasHeight = screen.height * screen.char_height * screen.scale_y;
-            this.machine.ui.resize_canvas(canvasWidth, canvasHeight);
+            const frameWidth = screen.width * CHAR_WIDTH;
+            const frameHeight = screen.height * screen.char_height;
+            const view = screen.tv_crop
+                ? tvWindow(screen.width, screen.height, screen.char_height)
+                : { left: 0, top: 0, width: frameWidth, height: frameHeight };
+            this.machine.ui.resize_canvas(view.width * screen.scale_x, view.height * screen.scale_y);
 
+            // Resizing resets the context: draw in frame coordinates and
+            // let the canvas clip what's outside the window.
+            this.originX = view.left * screen.scale_x;
+            this.originY = view.top * screen.scale_y;
+            this.ctx.setTransform(1, 0, 0, 1, -this.originX, -this.originY);
             this.ctx.imageSmoothingEnabled = false;
             this.ctx.fillStyle = "#000000";
-            this.ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+            this.ctx.fillRect(0, 0, frameWidth * screen.scale_x, frameHeight * screen.scale_y);
 
             this.cachedWidth = screen.width;
             this.cachedHeight = screen.height;
             this.cachedCharHeight = screen.char_height;
+            this.cachedTvCrop = screen.tv_crop;
             this.resetCache(screen.width * screen.height);
         }
 
@@ -264,8 +308,8 @@ export class CanvasRenderer implements Renderer {
         const contentTop = box.top + (box.height - canvas.height * fit) / 2;
 
         const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max);
-        const mouseX = clamp((event.clientX - contentLeft) / fit, canvas.width - 1);
-        const mouseY = clamp((event.clientY - contentTop) / fit, canvas.height - 1);
+        const mouseX = clamp((event.clientX - contentLeft) / fit, canvas.width - 1) + this.originX;
+        const mouseY = clamp((event.clientY - contentTop) / fit, canvas.height - 1) + this.originY;
 
         const { scale_x, scale_y, char_height } = this.machine.screen;
         const cellWidth = CHAR_WIDTH * scale_x;
@@ -275,8 +319,8 @@ export class CanvasRenderer implements Renderer {
         this.machine.screen.light_pen_x = x;
         this.machine.screen.light_pen_y = y;
         this.onLightPenMove?.({
-            left: contentLeft - box.left + x * cellWidth * fit,
-            top: contentTop - box.top + y * cellHeight * fit,
+            left: contentLeft - box.left + (x * cellWidth - this.originX) * fit,
+            top: contentTop - box.top + (y * cellHeight - this.originY) * fit,
             width: cellWidth * fit,
             height: cellHeight * fit,
         });

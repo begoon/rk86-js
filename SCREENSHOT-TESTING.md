@@ -105,6 +105,9 @@ The two layers tell changes apart:
   `mon32-color.bin` for the colour programs that expect visible
   field-attribute mode.
 - `color`: `mono`, `color1`, `color2` or `color3`.
+- `tv_crop`: `true` captures only the part of the frame an old TV shows
+  (the КАДР ТВ option, `tvWindow` in `src/lib/web/renderer.ts`). Only the
+  PNG is cropped; the text dump is the whole frame.
 - `skip`: leave the program out, with the reason.
 
 Without an entry a program gets the defaults. With the defaults alone,
@@ -131,16 +134,30 @@ capture per phase):
 
 | Capture | Phase |
 | --- | --- |
-| 1.8 s, 2.9 s | row end codes F0 F1 F4-F7 with text after them, transparent and visible mode, also F0 in column 0 and in the last column |
-| 4 s – 13.9 s | one frame end code each, F2 F3 F8-FF, transparent mode, with text after it and on rows below |
-| 15 s | F2 in visible mode |
-| 16.1 s – 19.4 s | field attributes 80-BF: transparent, visible, 8 scan lines (underline line 7), 12 scan lines (underline line 5) |
-| 20.5 s | 64×25 geometry with text in the corners |
+| 1.8 s, 2.9 s | row end codes F0 F1 F4 F5 F8 F9 FC FD (bit 1 clear) with text after them, transparent and visible mode, also F0 in column 0 and in the last column; after the stop-DMA codes the next row starts right after the code |
+| 4 s – 11.7 s | one frame end code each, F2 F3 F6 F7 FA FB FE FF (bit 1 set), transparent mode, with text after it and on rows below; with bit 0 set the next frames start after the code |
+| 12.8 s | F2 in visible mode |
+| 13.9 s – 17.2 s | field attributes 80-BF: transparent, visible, 8 scan lines (underline line 7), 12 scan lines (underline line 5) |
+| 18.3 s | 64×25 geometry with text in the corners |
 
-With the old rule (F2/F3 end only the row), the 4 s, 5.1 s and 15 s
-captures change; the rest stay the same. To add a case, add a phase
-record and a text table to the card, or add a new card, then add or
-extend its scenario.
+`vg75-dma-card.asm` shows where the DMA starts a frame. Each phase fills
+a 78×30 buffer with the row letter in column 0 and column digits after
+it, puts one code in it and reprograms the VG75 and DMA:
+
+| Capture | Phase |
+| --- | --- |
+| 1.8 s | F3 at row 10 column 40: the screen starts at row 10 column 41 and wraps through the buffer start |
+| 2.9 s | F2 at the same place: rows 0-10 up to column 39, no shift |
+| 4 s | F7 at the same place, the same as F3 |
+| 5.1 s | FF at row 0 column 48 with 34 rows, as ATTACK.RK does: the screen starts at row 0 column 49 |
+
+`tv-crop-card.asm` fills the monitor's buffer with dots and draws a box
+on the edges of the TV window (columns 6-73, rows 2-28). Its scenario
+turns on `tv_crop`, so the 2 s capture is 68×27 cells with the box as
+its border.
+
+To add a case, add a phase record and a text table to a card, or add a
+new card, then add or extend its scenario.
 
 ## When the check fails
 

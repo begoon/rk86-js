@@ -426,6 +426,9 @@ export async function main(host: HostCallbacks) {
             machine.screen.set_render_mode(storedRender);
         }
         ui.renderMode = machine.screen.render_mode;
+
+        machine.screen.tv_crop = typeof localStorage !== "undefined" && localStorage.getItem("rk86:tv-crop") === "1";
+        ui.tvCrop = machine.screen.tv_crop;
     }
     console.log("экран инициализирован");
 

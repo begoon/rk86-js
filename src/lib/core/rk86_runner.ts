@@ -216,12 +216,13 @@ export class Runner {
     }
 
     // Hooks on a BATCH_TICKS-aligned boundary: cursor and FA blink phase,
-    // then the caller's on_batch_complete (terminal --input, screenshot
+    // the VG75 frame position (DMA offset), then the caller's on_batch_complete (terminal --input, screenshot
     // tests).
     private batch_hooks(on_batch_complete?: () => void): void {
         const screen = this.machine.screen;
         screen.tick_cursor(this.total_ticks, this.FREQ * (screen.cursor_rate / 1000));
         screen.tick_blink(this.total_ticks, this.FREQ * (Screen.BLINK_PHASE_MS / 1000));
+        screen.tick_frame(this.total_ticks, this.TICKS_PER_WALL_MS);
         on_batch_complete?.();
         this.next_batch_boundary += this.BATCH_TICKS;
     }

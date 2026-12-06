@@ -2,14 +2,7 @@ import { DEFAULT_COLOR_MODE, type ColorMode } from "./rk86_colors.js";
 import { fromHex, hex16 } from "./hex.js";
 import type { Machine } from "./rk86_machine.js";
 import type { Renderer } from "./rk86_renderer_interface.js";
-
-// Special control codes F0-FF of the VG75 (i8275). The datasheet defines
-// F0 end of row, F1 end of row + stop DMA, F2 end of screen and F3 end of
-// screen + stop DMA. F4-FF are not defined there: F4-F7 are treated as end
-// of row and F8-FF as end of screen.
-export function vg75_ends_screen(code: number): boolean {
-    return code === 0xf2 || code === 0xf3 || code >= 0xf8;
-}
+import { decode_frame } from "./rk86_screen_cells.js";
 
 export interface ScreenSnapshot {
     scale_x: number;
@@ -24,6 +17,8 @@ export interface ScreenSnapshot {
     light_pen_x: number;
     light_pen_y: number;
     light_pen_active: number;
+    // DMA offset of the frame on screen; absent in older snapshots.
+    dma_offset?: number;
 }
 
 export type RenderMode = "vg75" | "monitor";
@@ -66,6 +61,10 @@ export class Screen {
     // programs may move it higher or lower.
     underline_scanline = 7;
     color_mode: ColorMode = DEFAULT_COLOR_MODE;
+    // Show only the part of the frame an old TV shows (overscan crop,
+    // see tvWindow in web/renderer.ts). A display option, not saved in
+    // snapshots.
+    tv_crop = false;
     ready = false;
     // HRTC chars и VRTC rows из инициализации ВГ75 (SCN4 нижний ниббл,
     // SCN2 верхние 2 бита). Дефолты совпадают со значениями, которые
@@ -78,6 +77,18 @@ export class Screen {
     //   "monitor" — requestAnimationFrame на каждом vblank хоста.
     // Терминал и Node-окружения работают только в "vg75" (rAF отсутствует).
     render_mode: RenderMode = "vg75";
+    // Offset from video_memory_base at which the VT57 DMA starts the
+    // frame on screen. A frame ended by a stop-DMA end-of-screen code (F3,
+    // F7, FB, FF) leaves the DMA address there, so the next frame starts
+    // where it stopped: ATTACK.RK puts FF in row 0 and its screen starts
+    // right after it. Any other frame starts at the base. Real hardware
+    // keeps the DMA free-running in that case too, but then programs that
+    // fetch more bytes per frame than the DMA count (field attributes in
+    // transparent mode, more rows than the count covers: MARS, SPYSDEM,
+    // FORMULA) would roll; restarting at the base keeps them still. Advanced
+    // once per emulated frame by tick_frame(); reset when the DMA is
+    // reprogrammed.
+    dma_offset = 0;
 
     private renderer!: Renderer;
     private render_timer?: ReturnType<typeof setTimeout>;
@@ -118,6 +129,7 @@ export class Screen {
             light_pen_x: this.light_pen_x,
             light_pen_y: this.light_pen_y,
             light_pen_active: this.light_pen_active,
+            dma_offset: this.dma_offset,
         };
     }
 
@@ -135,11 +147,18 @@ export class Screen {
         this.light_pen_x = h(snapshot.light_pen_x);
         this.light_pen_y = h(snapshot.light_pen_y);
         this.light_pen_active = h(snapshot.light_pen_active);
+        this.imported_dma_offset = h(snapshot.dma_offset ?? 0);
     }
+
+    private imported_dma_offset = 0;
 
     apply_import() {
         this.set_geometry(this.width, this.height);
+        // set_video_memory() restarts the DMA at the base, as a CPU write
+        // would; the snapshot's frame position is put back after it.
         this.set_video_memory(this.video_memory_base);
+        this.dma_offset = this.imported_dma_offset;
+        this.frame_ticks = -1;
     }
 
     start(renderer: Renderer) {
@@ -199,6 +218,31 @@ export class Screen {
         this.blink_off = !this.machine.runner.turbo && Math.floor(total_ticks / ticks_per_phase) % 2 === 1;
     }
 
+    // Advances the DMA by the frames the VG75 has shown since the last
+    // call. Called by the runner on every batch (every ~10 ms of emulated
+    // time), so the frame position depends on CPU ticks only, like the
+    // cursor and blink phases. Each frame is decoded against the memory
+    // as it is at the batch boundary.
+    private frame_ticks = -1;
+    tick_frame(total_ticks: number, ticks_per_ms: number): void {
+        if (!this.ready || this.frame_ticks < 0 || total_ticks < this.frame_ticks) {
+            this.frame_ticks = total_ticks;
+            return;
+        }
+        const period = this.frame_period_ms() * ticks_per_ms;
+        let frames = 0;
+        while (total_ticks - this.frame_ticks >= period) {
+            const frame = decode_frame(this.machine, this.dma_offset, false);
+            this.dma_offset = frame.dma_stopped ? frame.end_offset : 0;
+            this.frame_ticks += period;
+            // A long gap (paused machine, huge batch) is not replayed.
+            if (++frames === 8) {
+                this.frame_ticks = total_ticks;
+                break;
+            }
+        }
+    }
+
     private render_loop = () => {
         this.render_timer = undefined;
         this.render_frame = undefined;
@@ -248,6 +292,9 @@ export class Screen {
 
     set_video_memory(base: number): void {
         this.video_memory_base = base;
+        // Programming the DMA channel loads the address: the next frame
+        // starts at the base.
+        this.dma_offset = 0;
 
         this.machine.ui.update_video_memory_address(this.video_memory_base);
 

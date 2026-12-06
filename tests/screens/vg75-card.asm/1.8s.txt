@@ -1,31 +1,31 @@
 screen 78x30 char_height 10 underline 9 transparent 1 base 6000 cursor 8,4 color color1 ready 1
- ROW END CODES, TRANSPARENT MODE: TEXT AFTER A CODE IS HIDDEN
- UNTIL THE END OF ITS ROW, THE NEXT ROW SHOWS
+ ROW END CODES, TRANSPARENT MODE: TEXT AFTER A CODE IS HIDDEN TO
+ THE END OF ITS ROW; F1 F5 F9 FD STOP THE DMA: THE NEXT ROW SHIFTS
 
  F0 ROW END>
  ROW AFTER F0
-
  F1 ROW END>
- ROW AFTER F1
+HIDDEN TAIL                                                       ROW AFTER F1
+                                                                  F4 ROW END>
+HIDDEN TAIL                                                       ROW AFTER F4
+                                                                  F5 ROW END>
+HIDDEN TAIL                                                       ROW AFTER F5
+                                                                  F8 ROW END>
+HIDDEN TAIL                                                       ROW AFTER F8
+                                                                  F9 ROW END>
+HIDDEN TAIL                                                       ROW AFTER F9
+                                                                  FC ROW END>
+HIDDEN TAIL                                                       ROW AFTER FC
+                                                                  FD ROW END>
+HIDDEN TAIL                                                       ROW AFTER FD
 
- F4 ROW END>
- ROW AFTER F4
-
- F5 ROW END>
- ROW AFTER F5
-
- F6 ROW END>
- ROW AFTER F6
-
- F7 ROW END>
- ROW AFTER F7
-
- F0 IN COLUMN 0 OF THE NEXT ROW HIDES ALL OF IT:
-
- ROW AFTER IT
-
-                                                                        EDGE>
- ROW AFTER F0 IN THE LAST COLUMN
+                                                                  F0 IN COLUMN
+ 0 OF THE NEXT ROW HIDES ALL OF IT:
+ ROW                                                              ROW AFTER IT
 
 
- LAST ROW (29) IS VISIBLE
+                                                           EDGE>
+ IN THE LAST COLUMN
+
+
+                                                                  LAST ROW (29

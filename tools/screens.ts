@@ -55,6 +55,7 @@ interface Scenario {
     input?: string;
     monitor?: string;
     color?: ColorMode;
+    tv_crop?: boolean;
     skip?: string;
 }
 
@@ -225,6 +226,7 @@ function runProgram(name: string, scenario: Scenario): Shot[] {
     const canvas = new ShimCanvas(0, 0);
     const machine = buildMachine(canvas);
     machine.screen.color_mode = scenario.color ?? DEFAULT_COLOR_MODE;
+    machine.screen.tv_crop = scenario.tv_crop ?? false;
 
     const monitorName = scenario.monitor ?? "mon32.bin";
     const monitor = [...readFileSync(join(FILES, monitorName))];
