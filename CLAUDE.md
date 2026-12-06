@@ -375,7 +375,8 @@ on every build/dev.
   `screen.transparent_attr`. `renderer.ts` and `TerminalRenderer.update()`
   branch between visible (1 src byte/cell, FA blanks the cell) and
   transparent (FA byte + next byte → 16-char FIFO, FA cell shows
-  the FIFO byte) paths. F1/F2 stops DMA. Latched FA state (color +
+  the FIFO byte) paths. F0-FF end the row; F2/F3 and F8-FF end the frame
+  (`vg75_ends_screen` in `rk86_screen.ts`). Latched FA state (color +
   blink + R + U) persists across rows, resets only at frame start (VRTC).
   Color uses 86rk's inverted palette — bit set DISABLES the wired
   colour; default attr (no bits) is white, all bits is black.

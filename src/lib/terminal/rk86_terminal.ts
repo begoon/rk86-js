@@ -25,7 +25,7 @@ import type { Machine, MachineBuilder } from "../core/rk86_machine.js";
 import { Memory } from "../core/rk86_memory.js";
 import type { Renderer } from "../core/rk86_renderer_interface.js";
 import { Runner } from "../core/rk86_runner.js";
-import { Screen } from "../core/rk86_screen.js";
+import { Screen, vg75_ends_screen } from "../core/rk86_screen.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { Tape } from "../web/tape.js";
 import { asm_to_rk } from "./asm_rk.js";
@@ -268,7 +268,7 @@ class TerminalRenderer implements Renderer {
                     if (raw >= 0xf0) {
                         cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
                         rowStopped = true;
-                        if (raw >= 0xf8) frameStopped = true;
+                        if (vg75_ends_screen(raw)) frameStopped = true;
                     } else if (raw >= 0xc0) {
                         cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
                     } else if (raw >= 0x80) {
@@ -303,7 +303,7 @@ class TerminalRenderer implements Renderer {
                     } else if (raw >= 0xf0) {
                         ch = 0;
                         rowStopped = true;
-                        if (raw >= 0xf8) frameStopped = true;
+                        if (vg75_ends_screen(raw)) frameStopped = true;
                     } else if (raw >= 0xc0) {
                         ch = 0;
                     } else if (raw >= 0x80) {
@@ -943,7 +943,7 @@ function dumpScreen(machine: Machine): string {
             if (rowStopped || raw >= 0xc0) {
                 line += ".";
                 if (raw >= 0xf0) rowStopped = true;
-                if (raw >= 0xf8) frameStopped = true;
+                if (vg75_ends_screen(raw)) frameStopped = true;
                 continue;
             }
             if (raw >= 0x80) {

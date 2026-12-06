@@ -1,6 +1,7 @@
 import { attrToRgb, hasCellOffset, rgbToCssHex, type ColorMode } from "../core/rk86_colors.js";
 import type { Machine } from "../core/rk86_machine.js";
 import type { Renderer } from "../core/rk86_renderer_interface.js";
+import { vg75_ends_screen } from "../core/rk86_screen.js";
 
 export type { Renderer };
 
@@ -165,7 +166,7 @@ export class CanvasRenderer implements Renderer {
                     if (raw >= 0xf0) {
                         cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
                         rowStopped = true;
-                        if (raw >= 0xf8) frameStopped = true;
+                        if (vg75_ends_screen(raw)) frameStopped = true;
                     } else if (raw >= 0xc0) {
                         cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
                     } else if (raw >= 0x80) {
@@ -204,7 +205,7 @@ export class CanvasRenderer implements Renderer {
                     } else if (raw >= 0xf0) {
                         ch = 0;
                         rowStopped = true;
-                        if (raw >= 0xf8) frameStopped = true;
+                        if (vg75_ends_screen(raw)) frameStopped = true;
                     } else if (raw >= 0xc0) {
                         ch = 0;
                     } else if (raw >= 0x80) {

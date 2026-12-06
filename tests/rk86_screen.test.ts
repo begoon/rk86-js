@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 
-import { Screen } from "../src/lib/core/rk86_screen.js";
+import { Screen, vg75_ends_screen } from "../src/lib/core/rk86_screen.js";
 import type { Machine } from "../src/lib/core/rk86_machine.js";
 
 let screen: Screen;
@@ -54,4 +54,9 @@ test("screen import", () => {
     expect(imported.light_pen_x).toBe(screen.light_pen_x);
     expect(imported.light_pen_y).toBe(screen.light_pen_y);
     expect(imported.light_pen_active).toBe(screen.light_pen_active);
+});
+
+test("vg75_ends_screen: F2/F3 and F8-FF end the frame, F0/F1 and F4-F7 only the row", () => {
+    expect([0xf0, 0xf1, 0xf4, 0xf5, 0xf6, 0xf7].map(vg75_ends_screen)).toEqual(Array(6).fill(false));
+    expect([0xf2, 0xf3, 0xf8, 0xfb, 0xff].map(vg75_ends_screen)).toEqual(Array(5).fill(true));
 });

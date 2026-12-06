@@ -3,6 +3,14 @@ import { fromHex, hex16 } from "./hex.js";
 import type { Machine } from "./rk86_machine.js";
 import type { Renderer } from "./rk86_renderer_interface.js";
 
+// Special control codes F0-FF of the VG75 (i8275). The datasheet defines
+// F0 end of row, F1 end of row + stop DMA, F2 end of screen and F3 end of
+// screen + stop DMA. F4-FF are not defined there: F4-F7 are treated as end
+// of row and F8-FF as end of screen.
+export function vg75_ends_screen(code: number): boolean {
+    return code === 0xf2 || code === 0xf3 || code >= 0xf8;
+}
+
 export interface ScreenSnapshot {
     scale_x: number;
     scale_y: number;
