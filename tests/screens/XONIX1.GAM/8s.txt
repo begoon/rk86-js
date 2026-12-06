@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 31,27 color color1 ready 1
+
+
+
+                      X █   █  ███  █   █  ███  █   █ X
+                      X  █ █  █   █ ██  █   █    █ █  X
+                      X   █   █   █ █ █ █   █     █   X
+                      X  █ █  █   █ █  ██   █    █ █  X
+                      X █   █  ███  █   █  ███  █   █ X
+                      X                               X
+                      XXXXXXXX * M I C R O N * XXXXXXXX
+
+
+                       ЖЕЛАЕТЕ УПРОЩЕННЫЙ ВАРИАНТ(Д/Н)?N
+                                СКОРОСТЬ (1...9): 5
+
+                     СКОЛЬКО ИГРОКОВ БУДЕТ ИГРАТЬ(1...5)? 1
+
+                               ИМЯ 1 ИГРОКА:
+
+
+
+
+
+
+
+
+
+
+
+

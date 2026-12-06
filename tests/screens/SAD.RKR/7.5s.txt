@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 45,25 color color1 ready 1
+
+
+
+        ЕРСИЯ ДЛЯ РК-86 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕР
+        СИЯ ДЛЯ РК-86 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИ
+        Я ДЛЯ РК-86 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИЯ
+        ДЛЯ РК-86 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛ
+        Я РК-86 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛЯ
+        РК-86 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛЯ РК
+        -86 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛЯ РК-8
+        6 И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛЯ РК-86
+        И МИКРОШИ  (C) COPYRIGHT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛЯ РК-86 И
+        МИКРОШИ  (C) █████IGHT "HMR" █████OW 1988  ВЕ█████ДЛЯ РК-86 И МИ
+        КРОШИ  (C) ███YRI███ "HMR" ███SCO███988  ВЕ███Я Д███РК-86 И МИКР
+        ОШИ  (C) ███YRIGHT ███R" ███SCOW 19███ ВЕРС███ДЛЯ███-86 И МИКРОШ
+        И  (C) CO███IGHT "H███  M███OW 1988███ЕРСИЯ███Я Р███6 И МИКРОШИ
+         (C) COPY███HT "HMR"  MOS███ 1988  ███СИЯ Д███РК-███И МИКРОШИ  (
+        C) COPYRI███ "HMR" ███SCO█████████████Я ДЛЯ███-86███МИКРОШИ  (C)
+         COPYRIGH███HMR"  M███OW ███8  ВЕРС███ДЛЯ█████████████ОШИ  (C) C
+        OPYRIGHT "H███  M███OW 19███ ВЕРСИЯ███Я Р███6 И МИК███И  (C) COP
+        YRIGHT "HMR" █████OW 1988███ЕРСИЯ Д███РК-███И МИКРО███ (C) COPYR
+        IGHT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛЯ РК-86 И МИКРОШИ  (C) COPYRIG
+        HT "HMR"  MOSCOW 1988  ВЕРСИЯ ДЛЯ РК-86 И МИКРОШИ  (C) COPYRIGHT
+         "HMR"  MOSCOW 1988  ВЕРС             И МИКРОШИ  (C) COPYRIGHT "
+        HMR"  MOSCOW 1988  ВЕРСИЯ   СКОРОСТЬ  МИКРОШИ  (C) COPYRIGHT "HM
+        R"  MOSCOW 1988  ВЕРСИЯ Д   (0..5) ?  КРОШИ  (C) COPYRIGHT "HMR"
+          MOSCOW 1988  ВЕРСИЯ ДЛЯ             ОШИ  (C) COPYRIGHT "HMR"
+        MOSCOW 1988
+
+

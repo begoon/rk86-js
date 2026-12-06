@@ -1,20 +1,13 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 46,15 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 66,26 color color1 ready 1
 
 
 
-
-
-
-
-                            ИГРА  "SPACE" V1.12
-                                РК-ВЕКТОР
-
-                  ПУСК РАКЕТЫ - "↑"
-
-                  AВТОР   ЖЕЛНОВ П.А.
-                            АДРЕС: 446430  КУЙБЫШЕВСКАЯ ОБЛ.,
-                            Г. ОТРАДНЫЙ , УЛ. ОТРАДНАЯ 17-16
-                                  ПИШИТЕ ! ! !
+                                  SCORE   0000
+                     ▀▀▀▀▙
+                      ▀▀▀▀▙ █▙
+                       ████████▙▄
+                      ▄▄▄▄▛ █▛▀
+                     ▄▄▄▄▛
 
 
 
@@ -27,5 +20,12 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 46,15 col
 
 
 
+         ▐                                                            ▌
+         ▐                            ▄▗█▖▄                           ▌
+         ▐ ▙                         ▟█████▙                        ▟ ▌
+         ▐ █▙▄▄▄▄▄▄▄▄▄▄▄▄▄▄███████████████████████████▄▄▄▄▄▄▄▄▄▄▄▄▄▟█ ▌
+         ▐▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▌
+         ▐    SHIPS  052         ROCKETS  053        ATTEMPTS  003    ▌
+         ▐▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▌
 
 

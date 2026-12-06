@@ -69,6 +69,988 @@
             "shots": [
                 2
             ]
+        },
+        "ALIAZ1.RK": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                5,
+                12
+            ]
+        },
+        "BARMEN.RK": {
+            "input": "*2000,KeyP",
+            "shots": [
+                3,
+                7,
+                12
+            ]
+        },
+        "BOMBER.GAM": {
+            "input": "*2000,Enter,*1500,Space",
+            "shots": [
+                3,
+                5.5,
+                8
+            ]
+        },
+        "CHERV.RKR": {
+            "input": "*1500,Space,*500,KeyR,*1000,ArrowRight",
+            "shots": [
+                3,
+                5.5,
+                6.5
+            ]
+        },
+        "CHESS.GAM": {
+            "input": "*2500,Space,*1500,Digit0,Enter,*500,Digit0,Enter",
+            "shots": [
+                3,
+                6,
+                16
+            ]
+        },
+        "CHESS2.RKR": {
+            "input": "*1500,Digit0,Enter,*1000,Digit0,Enter,*4000,KeyE,Digit7,Minus,KeyE,Digit5,Enter",
+            "shots": [
+                3,
+                8,
+                17
+            ]
+        },
+        "CHUDOV.RK": {
+            "input": "*1500,Digit5,*500,Digit5,*500,Digit4,*1500,Enter",
+            "shots": [
+                3,
+                5.5,
+                9
+            ]
+        },
+        "CIRCUS.RKR": {
+            "input": "*3000,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ",
+            "shots": [
+                4.3,
+                9,
+                11
+            ]
+        },
+        "DESCENT.RK": {
+            "input": "*2500,Digit3,*500,Enter",
+            "shots": [
+                3,
+                6,
+                10
+            ]
+        },
+        "DIVERSE.GAM": {
+            "input": "*1500,Space,*6000,KeyN,*1000,Space",
+            "shots": [
+                3,
+                8.5,
+                12
+            ]
+        },
+        "FLOWER.rk": {
+            "input": "*8500,Digit1",
+            "shots": [
+                3,
+                9.5,
+                14
+            ]
+        },
+        "FORMULA.RK": {
+            "input": "*11000,Space,*1500,Space",
+            "shots": [
+                12,
+                13.5,
+                17
+            ]
+        },
+        "FOXHUNT.RK": {
+            "input": "*2000,Space,*2500,KeyA,*300,Enter,*1500,Digit3,*1500,ArrowRight,*2000,ArrowDown",
+            "shots": [
+                3,
+                6,
+                17
+            ]
+        },
+        "GFIRE.GAM": {
+            "input": "*1500,KeyP",
+            "shots": [
+                3,
+                10,
+                14
+            ]
+        },
+        "GLASS1.GAM": {
+            "input": "*2500,Digit3",
+            "shots": [
+                3,
+                7,
+                14.3
+            ]
+        },
+        "GLASS2.GAM": {
+            "input": "*2000,KeyA,KeyB,Enter,*2000,Digit5,Enter",
+            "shots": [
+                3,
+                5,
+                12
+            ]
+        },
+        "JUMP.RK": {
+            "input": "*3500,Digit3",
+            "shots": [
+                2.5,
+                4.5,
+                9
+            ]
+        },
+        "KALAH.RKR": {
+            "input": "*2500,Digit5,Enter,*500,Digit3,Enter,*1500,KeyN",
+            "shots": [
+                3,
+                6.5,
+                10
+            ]
+        },
+        "KINDZADZA.RK": {
+            "input": "*8000,Space",
+            "shots": [
+                5,
+                9.3,
+                15
+            ]
+        },
+        "KLAD.RKR": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                6,
+                10
+            ]
+        },
+        "KOSMNASEKOMYE.RK": {
+            "input": "*1000,KeyA,KeyB,Enter",
+            "shots": [
+                3,
+                8,
+                23
+            ]
+        },
+        "KRESTNO.GAM": {
+            "input": "*2500,KeyX,*1000,Enter,*1500,KeyH,KeyH,Enter",
+            "shots": [
+                3,
+                5.5,
+                11
+            ]
+        },
+        "KROT.RK": {
+            "input": "*1500,Digit2,*3000,Space,*1000,KeyN,*1000,Digit1,*2000,Digit1",
+            "shots": [
+                3,
+                5.5,
+                13
+            ]
+        },
+        "LABYRINT.GAM": {
+            "input": "*2000,KeyP,*3500,Space,*1000,KeyI,*3000,ArrowDown,*1500,ArrowRight",
+            "shots": [
+                3,
+                6.3,
+                14
+            ]
+        },
+        "LANDING.RK": {
+            "input": "*3000,KeyL,*1000,Digit3,*1000,Digit2,*1500,Enter",
+            "shots": [
+                4,
+                7.5,
+                13,
+                16
+            ]
+        },
+        "LEST.GAM": {
+            "input": "*1500,Space",
+            "shots": [
+                3,
+                4.5,
+                5.5
+            ]
+        },
+        "LESTNICA.GAM": {
+            "input": "*2300,KeyL,*1500,KeyS,*1500,KeyP",
+            "shots": [
+                3,
+                6.5,
+                10.5
+            ]
+        },
+        "LORUNNER.GAM": {
+            "input": "*1500,Space,*6000,Digit1,*1000,Digit1",
+            "shots": [
+                3,
+                9,
+                15
+            ]
+        },
+        "MARS.RKR": {
+            "input": "*2000,Space,*2000,Space",
+            "shots": [
+                3,
+                8,
+                11
+            ]
+        },
+        "MAZE.GAM": {
+            "input": "*13500,Space",
+            "shots": [
+                4,
+                14.5,
+                23
+            ]
+        },
+        "MESHANINA.RK": {
+            "input": "*2500,Digit3,*1000,Space",
+            "shots": [
+                3,
+                5,
+                7
+            ]
+        },
+        "MURAVEINIK.RK": {
+            "input": "*2000,Space,*1500,KeyA,KeyB,Enter,*2000,Space",
+            "shots": [
+                3,
+                4.8,
+                10.5
+            ]
+        },
+        "NALET.RK": {
+            "input": "*2500,Space,*2000,Enter",
+            "shots": [
+                3,
+                5,
+                9
+            ]
+        },
+        "OTELLO.RK": {
+            "input": "*1500,KeyY,Enter,*500,KeyN,Enter,*500,KeyN,Enter,*500,Digit1,Enter,*5000,KeyD,*200,Digit6,*200,Enter",
+            "shots": [
+                3,
+                10,
+                15
+            ]
+        },
+        "OTELLO.RKR": {
+            "input": "*6000,Digit2,*1000,KeyY,*1000,KeyY",
+            "shots": [
+                7,
+                9.5,
+                13
+            ]
+        },
+        "OilsWell.rkr": {
+            "input": "*2000,Digit2,Digit2,Digit2,*2000,Digit1,Digit1,Digit1,*1500,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1",
+            "shots": [
+                3,
+                5,
+                12
+            ]
+        },
+        "PACMAN.GAM": {
+            "input": "*2500,Digit5,Enter",
+            "shots": [
+                3,
+                6.5,
+                9.5
+            ]
+        },
+        "PACMAN.RK": {
+            "input": "*2000,Digit5,*2500,ArrowLeft",
+            "shots": [
+                3,
+                4,
+                7,
+                12
+            ]
+        },
+        "PACMAN1.GAM": {
+            "input": "*2500,Digit5,*2000,KeyY",
+            "shots": [
+                3,
+                5,
+                9
+            ]
+        },
+        "PANIKA.RK": {
+            "input": "*7000,Space",
+            "shots": [
+                3,
+                6,
+                12
+            ]
+        },
+        "PENTIS.RK": {
+            "input": "*2500,Digit2",
+            "shots": [
+                3,
+                5,
+                10
+            ]
+        },
+        "PIF.RK": {
+            "input": "*2000,KeyS,*2500,KeyZ",
+            "shots": [
+                3,
+                5,
+                9
+            ]
+        },
+        "PINGPONG.GAM": {
+            "input": "*2000,Space,*1000,KeyY",
+            "shots": [
+                3,
+                5.5,
+                8.5
+            ]
+        },
+        "PITON.GAM": {
+            "input": "*1500,Digit5,*2000,Enter",
+            "shots": [
+                3,
+                4.5,
+                7.5
+            ]
+        },
+        "PITON2.RK": {
+            "input": "*6500,Digit1,*1000,Enter,*1000,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft",
+            "shots": [
+                7.5,
+                8.8,
+                12.5
+            ]
+        },
+        "PITON_X.RKR": {
+            "input": "*1500,Digit5,*1500,Enter",
+            "shots": [
+                3,
+                4.5,
+                6.5
+            ]
+        },
+        "POLE.rk": {
+            "input": "*2500,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,*500,Digit1,*1500,Digit1,*1000,Enter",
+            "shots": [
+                3,
+                8,
+                12
+            ]
+        },
+        "POSADKA.RK": {
+            "input": "*6000,Space",
+            "shots": [
+                7,
+                9,
+                13
+            ]
+        },
+        "PRESS.RK": {
+            "input": "*2000,Digit1,*1000,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight",
+            "shots": [
+                3,
+                4.3,
+                8
+            ]
+        },
+        "PUSHER.GAM": {
+            "input": "*2500,KeyG",
+            "shots": [
+                3,
+                6
+            ]
+        },
+        "PVO.GAM": {
+            "input": "*500,Space,Space,Space,Space,Space",
+            "shots": [
+                2.6,
+                3.3,
+                4
+            ]
+        },
+        "RALLI.RK": {
+            "input": "*2500,Enter",
+            "shots": [
+                3,
+                5.5,
+                11
+            ]
+        },
+        "REIN.RK": {
+            "input": "*2500,Space,*2000,Space",
+            "shots": [
+                3,
+                5,
+                7
+            ]
+        },
+        "RENDZU.RKR": {
+            "input": "*2500,Digit0,Enter,*2000,KeyI,KeyK,Enter",
+            "shots": [
+                3,
+                5.2,
+                9.5
+            ]
+        },
+        "RESCUE.GAM": {
+            "input": "*2000,KeyP",
+            "shots": [
+                3,
+                6,
+                10
+            ]
+        },
+        "REVERSI2.RKR": {
+            "input": "*2500,KeyN,Enter,*500,KeyN,Enter,*500,KeyN,Enter",
+            "shots": [
+                3,
+                6,
+                12
+            ]
+        },
+        "RIKOSHET.RK": {
+            "input": "*5000,Enter,*1000,Digit1,*1000,KeyY,*1000,ArrowLeft,*1000,KeyA",
+            "shots": [
+                6,
+                10,
+                13
+            ]
+        },
+        "ROCKER.RK": {
+            "input": "*1000,ArrowRight,*300,ArrowRight,*300,ArrowDown,*300,ArrowDown,*300,ArrowDown,*1000,ArrowDown,*300,ArrowDown,*300,ArrowDown,*300,ArrowLeft,*300,ArrowLeft,*300,ArrowLeft",
+            "shots": [
+                2.5,
+                5,
+                9
+            ]
+        },
+        "SABOTEUR.RK": {
+            "input": "*5500,Digit1,*500,Digit1,*1500,Enter",
+            "shots": [
+                4,
+                8.7,
+                14
+            ]
+        },
+        "SAD.RKR": {
+            "input": "*2500,Digit1,*3000,Space,*1500,Digit3,*1500,Space,*1000,ArrowRight,*300,ArrowLeft,*300,ArrowUp,*300,ArrowDown,*1500,Space,*1500,Enter",
+            "shots": [
+                3,
+                7.5,
+                12,
+                19.5
+            ]
+        },
+        "SAPPER.RK": {
+            "input": "*2000,Space,*1000,ArrowDown,ArrowDown,ArrowDown,ArrowDown,ArrowDown,ArrowRight,ArrowRight,ArrowRight,ArrowRight,Space,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,Space,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,Space",
+            "shots": [
+                3,
+                6,
+                9
+            ]
+        },
+        "SHAHMATY.RK": {
+            "input": "*1500,KeyN,*500,KeyR,KeyU,KeyN,Enter",
+            "shots": [
+                3,
+                8,
+                25
+            ]
+        },
+        "SHAHTY.RK": {
+            "input": "*2000,Digit1,*6500,ArrowRight,*800,ArrowDown",
+            "shots": [
+                3,
+                5,
+                12
+            ]
+        },
+        "SIRIUS.RK": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                6,
+                9
+            ]
+        },
+        "SKACHKI.RK": {
+            "input": "*2000,Digit1,*500,Enter,*1000,Digit3",
+            "shots": [
+                3,
+                4.8,
+                11
+            ]
+        },
+        "SKALOED.RK": {
+            "input": "*2000,KeyS,*500,KeyZ,*1000,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowUp,ArrowUp",
+            "shots": [
+                3,
+                7,
+                10
+            ]
+        },
+        "SKVOTCH.GAM": {
+            "input": "*1500,Digit5",
+            "shots": [
+                3,
+                4.5,
+                9
+            ]
+        },
+        "SMERTPUT.RK": {
+            "input": "*7000,KeyI,KeyV,KeyA,KeyN,Enter,*1500,KeyN,*1000,KeyG",
+            "shots": [
+                8,
+                11,
+                14
+            ]
+        },
+        "SOS1.GAM": {
+            "input": "*17000,Space",
+            "shots": [
+                6,
+                18,
+                22
+            ]
+        },
+        "SOS2.GAM": {
+            "input": "*11500,Digit5,*300,Enter",
+            "shots": [
+                3,
+                12,
+                18.5
+            ]
+        },
+        "SPACE.RK": {
+            "input": "*2000,Space,*5000,Space,*2000,ArrowUp",
+            "shots": [
+                3,
+                7.5,
+                11,
+                12
+            ]
+        },
+        "SPITON.GAM": {
+            "input": "*3000,Digit2,Enter,*1000,Digit5,Enter",
+            "shots": [
+                4,
+                5.3,
+                7.5
+            ]
+        },
+        "SP_GAMES.RKR": {
+            "input": "*2000,Space,*4000,Digit5,*1500,KeyS,*2000,ArrowUp,*300,Space,*1000,ArrowDown,*300,Space",
+            "shots": [
+                3,
+                8,
+                11
+            ]
+        },
+        "STELBY.RK": {
+            "input": "*1500,Digit2",
+            "shots": [
+                3,
+                4.5,
+                6.5
+            ]
+        },
+        "STONEFLD.RK": {
+            "input": "*4000,Digit3,*300,Digit5,*300,Digit2",
+            "shots": [
+                3,
+                8,
+                11
+            ]
+        },
+        "STOPKR.RK": {
+            "input": "*2500,Enter,*3000,Enter",
+            "shots": [
+                3,
+                7,
+                21
+            ]
+        },
+        "STRANGER.GAM": {
+            "input": "*2000,Digit3,Enter,*1000,Digit3,Enter",
+            "shots": [
+                3,
+                9,
+                13
+            ]
+        },
+        "SUBMARIN.RK": {
+            "input": "*1500,Space,*500,Space,*2500,Digit2",
+            "shots": [
+                3,
+                6,
+                9
+            ]
+        },
+        "TAPPER.GAM": {
+            "input": "*1500,KeyS,*1000,KeyP",
+            "shots": [
+                3,
+                6,
+                9
+            ]
+        },
+        "TENNIS.GAM": {
+            "input": "*6000,Space,*1500,KeyD,*500,KeyA,*500,KeyW,*500,KeyS,*500,KeyL,*500,KeyJ,*1500,Space",
+            "shots": [
+                3,
+                11.5,
+                14.5
+            ]
+        },
+        "TENNIS.RK": {
+            "input": "*2000,Digit3,Enter",
+            "shots": [
+                3,
+                5.5,
+                9
+            ]
+        },
+        "TENNIS_X.RKR": {
+            "input": "*2000,Digit1",
+            "shots": [
+                3,
+                6,
+                9
+            ]
+        },
+        "TETR1.GAM": {
+            "input": "*3000,Digit3,*500,Enter",
+            "shots": [
+                4,
+                7,
+                12
+            ]
+        },
+        "TETRIS.RK": {
+            "input": "*2000,KeyA,*300,Enter,*1500,Digit0,*300,Enter,*2000,ArrowLeft,*500,ArrowUp",
+            "shots": [
+                3,
+                5,
+                13
+            ]
+        },
+        "TETRIS1.RKR": {
+            "input": "*2500,Digit3,*1500,F8,*1500,ArrowLeft,ArrowLeft,ArrowLeft,F1,F8",
+            "shots": [
+                3,
+                7,
+                11
+            ]
+        },
+        "TETRIS2.RK": {
+            "input": "*2500,Digit2,Enter",
+            "shots": [
+                3,
+                5,
+                9
+            ]
+        },
+        "TOCHKI.GAM": {
+            "input": "*2500,Space,*1000,ArrowRight,*150,Digit0,*150,ArrowRight,*150,Digit0,*150,ArrowDown,*150,ArrowLeft,*150,ArrowLeft,*150,Digit0,*150,ArrowRight,*150,Digit0,*150,ArrowDown,*150,Digit0,*1000,F1",
+            "shots": [
+                3,
+                7.5,
+                11
+            ]
+        },
+        "TORPATT.RK": {
+            "input": "*2000,Digit0,*500,KeyI,KeyV,KeyA,KeyN,Enter,*800,ArrowLeft,*800,ArrowRight,*800,Space,*1500,Space,*2500,Space",
+            "shots": [
+                3,
+                6.5,
+                8,
+                12
+            ]
+        },
+        "TRASSA.RK": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                7
+            ]
+        },
+        "UDAV.GAM": {
+            "input": "*2000,Space,*1500,Digit5,*1000,Digit3,*500,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft",
+            "shots": [
+                3,
+                6,
+                8.5
+            ]
+        },
+        "UDAW.GAM": {
+            "input": "*2000,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,*500,Digit5,*1000,Digit3,*1500,ArrowLeft,*300,ArrowLeft",
+            "shots": [
+                3,
+                7,
+                11
+            ]
+        },
+        "UTKA.GAM": {
+            "input": "*2500,Digit3,*1500,Enter,*800,Space",
+            "shots": [
+                3,
+                5,
+                7
+            ]
+        },
+        "VOLCANO.RKR": {
+            "input": "*2500,KeyP",
+            "shots": [
+                3,
+                6,
+                13
+            ]
+        },
+        "WALL.RK": {
+            "input": "*3000,Space,*1000,KeyN,*1000,Digit3,*700,ArrowRight,*700,ArrowLeft,*1500,Digit1",
+            "shots": [
+                4,
+                9,
+                11
+            ]
+        },
+        "XON.GAM": {
+            "input": "*3000,KeyN,*1000,Digit5,*1000,Digit1,*1000,KeyA,Enter,*1500,KeyZ,*400,KeyZ,*400,KeyZ,*400,KeyZ,*400,KeyZ,*400,KeyZ",
+            "shots": [
+                4,
+                8,
+                16
+            ]
+        },
+        "XONIX-S.RKR": {
+            "input": "*2000,Space,*1500,ArrowDown,ArrowDown,ArrowDown,ArrowDown,ArrowDown,ArrowDown",
+            "shots": [
+                3,
+                5,
+                7
+            ]
+        },
+        "XONIX.GAM": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                6,
+                9
+            ]
+        },
+        "XONIX1.GAM": {
+            "input": "*2500,KeyN,*1500,Digit5,*1000,Digit1,*1000,KeyA,KeyB,Enter,*2500,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ",
+            "shots": [
+                3,
+                8,
+                17
+            ]
+        },
+        "XONIX2.RKR": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                6,
+                10
+            ]
+        },
+        "XONIXZM.GAM": {
+            "input": "*2000,Digit1,*1500,Space",
+            "shots": [
+                3,
+                4.5,
+                9
+            ]
+        },
+        "ZAGIB.GAM": {
+            "input": "*2000,Digit5,*1500,F5",
+            "shots": [
+                3,
+                4.5,
+                9
+            ]
+        },
+        "ZAMOK.RK": {
+            "input": "*1000,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp",
+            "shots": [
+                2,
+                3
+            ]
+        },
+        "ZMEIGOG.GAM": {
+            "input": "*2500,Digit4,*800,ArrowRight,*800,ArrowLeft",
+            "shots": [
+                3,
+                5.4,
+                6.2
+            ]
+        },
+        "ZMEYA.RK": {
+            "input": "*2500,Space,*2000,Space,*1500,Digit3,Enter",
+            "shots": [
+                3,
+                5.5,
+                12
+            ]
+        },
+        "boulder.rkr": {
+            "input": "*10000,ArrowRight",
+            "shots": [
+                9,
+                10.8,
+                17
+            ]
+        },
+        "chess2026.rkr": {
+            "input": "*1500,Space,*1500,ArrowDown,*300,ArrowDown,*500,Space,*500,Space,*500,Enter",
+            "shots": [
+                3,
+                5,
+                10
+            ]
+        },
+        "dizzy75.rkr": {
+            "input": "*1500,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight",
+            "shots": [
+                2,
+                3.5,
+                5
+            ]
+        },
+        "mars3-lpe.rkr": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                6,
+                12
+            ]
+        },
+        "moonpatrol.rkr": {
+            "input": "*12500,Enter,Enter,Enter,Enter,Enter,*3000,Enter,Enter,Enter,Enter,Enter",
+            "shots": [
+                6,
+                13.5,
+                21.5
+            ]
+        },
+        "penpen2.rkr": {
+            "input": "*1500,Space,*3500,Space",
+            "shots": [
+                3,
+                6,
+                10
+            ]
+        },
+        "piton.rkr": {
+            "input": "*1500,Enter,*5000,Digit5,*300,Enter,*300,ArrowRight,*1500,ArrowDown",
+            "shots": [
+                3,
+                8,
+                11
+            ]
+        },
+        "rise.rkr": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                6,
+                9
+            ]
+        },
+        "sokoban.bin": {
+            "input": "*2000,Space,*1500,ArrowUp,*300,ArrowLeft,*300,ArrowLeft,*300,ArrowLeft,*300,ArrowLeft,*300,ArrowLeft,*300,ArrowLeft,*300,ArrowLeft",
+            "shots": [
+                3,
+                4.8,
+                9
+            ]
+        },
+        "spenpen-eng.rkr": {
+            "input": "*2500,Space,*2000,Space",
+            "shots": [
+                3,
+                6,
+                10
+            ]
+        },
+        "spenpen-rus.rkr": {
+            "input": "*2000,Space,*2000,Space",
+            "shots": [
+                3,
+                5,
+                8
+            ]
+        },
+        "squash.rkr": {
+            "input": "*2500,Space",
+            "shots": [
+                3,
+                5.2,
+                6.2
+            ]
+        },
+        "trex.rk": {
+            "input": "*2000,Space,*1500,Enter",
+            "shots": [
+                3,
+                4.5,
+                6,
+                8
+            ]
+        },
+        "weird.rkr": {
+            "input": "*6000,Space",
+            "shots": [
+                3,
+                8,
+                13
+            ]
+        },
+        "E_STAKAN.RKR": {
+            "shots": [
+                3,
+                8,
+                14
+            ]
+        },
+        "KROK.GAM": {
+            "shots": [
+                3,
+                10.5,
+                12
+            ]
+        },
+        "LIFE.RKR": {
+            "shots": [
+                3,
+                9,
+                15
+            ]
+        },
+        "SKACHKI.GAM": {
+            "shots": [
+                3,
+                8,
+                12
+            ]
+        },
+        "ZVZDNTIR.RK": {
+            "shots": [
+                3,
+                11,
+                18
+            ]
         }
     }
 }

@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color color1 ready 1
+
+
+
+
+                                        VERSION 1.05   03-JAN-88
+
+               ██   ██   ██
+              █  █ █  █ █  █
+                 ██   ██   █
+                 █    █    █    ████  █  █████████   ██████
+                 █    █    █   █    ██   █      █   █      █
+                 █    █    █   █     █   █     █    █      █
+                 █    █    █   █     █   █    █     ████████
+                 █    █    █   █    ██   █   █      █
+                 █    █    █    ████  ███   ████████ ███████
+                            █                               █
+                             ███████████████████████████████
+
+                            PRESS SPACE KEY
+
+                                    PLAYER 1 -   Y   A   W   S
+                  CONTROL KEYS >
+                                    PLAYER 2 - LEFT RIGHT UP DOWN
+
+                                    0 - EXIT GAME   AP2 - PAUSING
+
+            (C)OPYRIGHT BY SC80   МОСКВА, ФМШ-542 ПРИ МИФИ
+
+
+

@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 29,20 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 color color1 ready 1
 
 
 
@@ -8,24 +8,24 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 29,20 col
 
 
 
-                        ██   █   ██   ██  ███  ██   ███
-                        █ █  █  █    █    █    █ █   █
-                        █ █  █   █   █    ███  █ █   █
-                        █ █  █    █  █    █    █ █   █
-                        ██   █  ██    ██  ███  █ █   █
 
 
 
 
 
 
-             СЛОЖНОСТЬ (0-9):
+
+
+                                 █
 
 
 
-
-
-
-          ДЛЯ ОЗУ 32К.         АВТОР: ПОГОДИН Д.В.        1989
-
-
+   X                 X           ▼           X                   X
+   XXXXX            X                         X                  X
+   XXXXXXXXXXXXXXXXX                           XXXXXXXXXXXXXXXXXXX
+   XXXXX                                                         X
+   XXXXX                  ▶             ◀                        X
+   XXXXX                                                         X
+   XXXXXXXXX     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX       XXXXXXXXXX
+   XXXXX
+   XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX

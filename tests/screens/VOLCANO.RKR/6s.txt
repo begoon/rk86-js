@@ -1,31 +1,31 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 26,27 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 50,10 color color1 ready 1
 
 
 
-        V     V  OOOOO  L        CCCCC        A N     N  OOOOO
-        V    V  O     O L       C     C      AA NN    N O     O
-        V   V   O     O L       C           A A N N   N O     O
-        V  V    O     O L       C          A  A N  N  N O     O
-        V V     O     O L       C         A   A N   N N O     O
-        VV      O     O L       C     C  AAAAAA N    NN O     O
-        V        OOOOO  LLLLLLL  CCCCC  A     A N     N  OOOOO
 
 
-        ВЕРСИЯ 1.0 Р-86РК                       ВЛЕВО -  <--
-                                                ВПРАВО-  -->
-        390008 РЯЗАНЬ БРАТИСЛАВСКАЯ 27          ВВЕРХ -  ^
-        РАДИОТЕХНИЧЕСКИЙ ИНСТИТУТ               ВНИЗ  - ВНИЗ
-        СКБ  "DESIGN"                           ОГОНЬ - ДР.
-        (C) 1987 BONY                           ЗВУК  - ВКЛ
-                                           -+-
-        MЕНЮ:                            I  O-+ ЛУЧШИЕ СПАСАТЕЛИ:
 
-        P - ИГРА                      1)
-        K - ПРОГРАММИРОВАНИЕ КЛАВИШ   2)
-        S - ЗВУК                      3)
-        E - ВЫХОД                     4)
-                                      5)
+                                        *
 
-        ВВЕДИТЕ ДИРЕКТИВУ:
+
+
+                                              *
+                                              * *          *
+                                             XXXX
+                                           XX    X
+                                          X       X
+                                         X         X
+                                    Y   X           X
+                                   XXXXX             XX          -+-
+                                  X                    X          O-+
+                                 X                      X      ========
+                           I   XX                        XX    !      !
+                          XXXXX                            X   !      !
+                        XX                                  X  ! -+-  !
+                  Y   XX                                     XX!  O-+ !
+                 XXXXX                                         ! -+-  !
+           I   XX                                              !  O-+ !
+          XXXXX                                                !      !
+        XX                                                     !      !
 
 

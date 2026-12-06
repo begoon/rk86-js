@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 30,16 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 50,18 color color1 ready 1
 
 
 
@@ -15,9 +15,9 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 30,16 col
                 Ш А Х М А Т Ы
 
 
-                УРОВЕНЬ 0 ;1 ?
+                УРОВЕНЬ 0 ;1 ?0
 
-
+        БУДЕТЕ ИГРАТЬ ЧЕРНЫМИ (0) ИЛИ БЕЛЫМИ (1) ?
 
 
 

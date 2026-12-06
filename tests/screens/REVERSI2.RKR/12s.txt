@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 38,27 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 43,27 color color1 ready 1
 
 
 
@@ -13,19 +13,19 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 38,27 col
 
 
 
+             ХОД  - 1 ,  У ВАС -  1 ,   У МЕНЯ -  4
 
+                                  1 2 3 4 5 6 7 8
+                               A  - - - - - - - -
+                               B  - - - - - - - -
+                               C  - - - - - - - -
+                               D  - - - X X X - -
+                               E  - - - O X - - -
+                               F  - - - - - - - -
+                               G  - - - - - - - -
+                               H  - - - - - - - -
+                                                     ВАШ ХОД ?
 
-
-
-
-
-
-
-
-
-
-
-        "РЕВЕРСИ" - ВЫ БУДЕТЕ ХОДИТЬ ПЕРВЫМ ?
-        ВАШИ - "Х", ЕСЛИ ВЫ ПЕРВЫЙ.
+          ПРИМЕР:     A1  ИЛИ   B5  И Т.Д.
 
 

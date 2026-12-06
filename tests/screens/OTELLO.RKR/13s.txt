@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 54,12 color color1 ready 1
+
+
+
+
+
+                                              *** OTEЛЛО ***
+            7 - - - - - - - -
+            6 - - - - - - - -                 УРОВЕНЬ  2
+            5 - - - - - - - -
+            4 - - - ✿ C - - -
+            3 - - - C C - - -                 СВОБ. 59
+            2 - - - - C - - -                     C  4
+            1 - - - - - - - -                     ✿  1
+            0 - - - - - - - -
+              A B C D E F G H
+
+
+
+        МОЙ ХОД: E2
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 19,19 color color1 ready 1
+
+
+
+                                   ───────
+        ШШШШ I                                                 I
+        Ш  Ш I                                                 I
+        Ш  Ш I                                                 I
+        Ш  Ш I                                                 I
+        ШШШШ I                                                 I
+             I                                                 I
+             I                                                 I
+             I                                                 I
+             I                                                 I
+        ОБЩИЙI                                                 I
+        СЧЕТ:I                                                 I
+             I                                                 I
+        0--0 I                                                 I
+             I                                                 I
+             I                                                 I
+             I    *                                            I
+             I                                                 I
+             I                                                 I ШШШШ
+             I                                                 I Ш  Ш
+             I                                                 I Ш  Ш
+             I                                                 I Ш  Ш
+             I                                                 I ШШШШ
+                                   ───────
+
+
+
