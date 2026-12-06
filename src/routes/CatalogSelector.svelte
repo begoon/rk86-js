@@ -384,6 +384,11 @@
         font-size: 0.9em;
         color: #ccc;
     }
+    .description :global(a) {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
     .meta {
         font-size: 0.85em;
         margin: 0.5em 0;
