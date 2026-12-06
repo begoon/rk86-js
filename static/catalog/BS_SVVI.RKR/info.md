@@ -1,1 +1,1 @@
-Бейсик *SVVI-76/79* BASIC
+Бейсик SVVI-76/79 BASIC
