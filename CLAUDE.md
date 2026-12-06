@@ -411,11 +411,26 @@ on every build/dev.
   `screen.transparent_attr`. `renderer.ts` and `TerminalRenderer.update()`
   branch between visible (1 src byte/cell, FA blanks the cell) and
   transparent (FA byte + next byte → 16-char FIFO, FA cell shows
-  the FIFO byte) paths. F0-FF end the row; F2/F3 and F8-FF end the frame
-  (`vg75_ends_screen` in `rk86_screen.ts`). Latched FA state (color +
-  blink + R + U) persists across rows, resets only at frame start (VRTC).
-  Color uses 86rk's inverted palette — bit set DISABLES the wired
-  colour; default attr (no bits) is white, all bits is black.
+  the FIFO byte; a run of FAs takes one cell and shows the first non-FA
+  byte after it) paths, both through `decode_screen()`. F0-FF are
+  decoded by the two low bits (`vg75_ends_screen`, `vg75_stops_dma` in
+  `rk86_screen_cells.ts`): bit 1 ends the frame, else the row; bit 0
+  stops the DMA, so the next row starts right after the code (not in
+  the last column, where the row is full anyway). The DMA ring is the
+  programmed count and wraps to the base (autoload), but a frame takes
+  one count of bytes at most: the cells after it are blank (SPYSDEM's
+  38 rows over a 30-row count). A frame ended by a
+  stop-DMA end of screen (F3/F7/FB/FF) makes the next frame start after
+  the code (`screen.dma_offset`, advanced per emulated frame by
+  `screen.tick_frame` from the runner's batch hooks, reset when the DMA
+  is reprogrammed, kept in snapshots); every other frame starts at the
+  base, so programs that overrun the count (MARS, SPYSDEM, FORMULA) don't
+  roll. ATTACK.RK depends on it. No extra byte after a stop code
+  (86rk.ru fetches one when the code isn't the last of a DMA burst): it
+  shifts tree2025's rows. Latched FA state (color + blink + R + U)
+  persists across rows, resets only at frame start (VRTC). Color uses
+  86rk's inverted palette — bit set DISABLES the wired colour; default
+  attr (no bits) is white, all bits is black.
 - i8275 SCN3 captured by `memory.ts`: low nibble → `screen.char_height`
   (scan lines per row, default 10 from monitor's `0x79`), high nibble
   → `screen.underline_scanline` (0-based LTEN line, default 7).

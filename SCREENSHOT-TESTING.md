@@ -131,16 +131,14 @@ capture per phase):
 
 | Capture | Phase |
 | --- | --- |
-| 1.8 s, 2.9 s | row end codes F0 F1 F4-F7 with text after them, transparent and visible mode, also F0 in column 0 and in the last column |
-| 4 s – 13.9 s | one frame end code each, F2 F3 F8-FF, transparent mode, with text after it and on rows below |
-| 15 s | F2 in visible mode |
-| 16.1 s – 19.4 s | field attributes 80-BF: transparent, visible, 8 scan lines (underline line 7), 12 scan lines (underline line 5) |
-| 20.5 s | 64×25 geometry with text in the corners |
+| 1.8 s, 2.9 s | row end codes F0 F1 F4 F5 F8 F9 FC FD (bit 1 clear) with text after them, transparent and visible mode, also F0 in column 0 and in the last column; after the stop-DMA codes the next row starts right after the code |
+| 4 s – 11.7 s | one frame end code each, F2 F3 F6 F7 FA FB FE FF (bit 1 set), transparent mode, with text after it and on rows below; with bit 0 set the next frames start after the code |
+| 12.8 s | F2 in visible mode |
+| 13.9 s – 17.2 s | field attributes 80-BF: transparent, visible, 8 scan lines (underline line 7), 12 scan lines (underline line 5) |
+| 18.3 s | 64×25 geometry with text in the corners |
 
-With the old rule (F2/F3 end only the row), the 4 s, 5.1 s and 15 s
-captures change; the rest stay the same. To add a case, add a phase
-record and a text table to the card, or add a new card, then add or
-extend its scenario.
+To add a case, add a phase record and a text table to a card, or add a
+new card, then add or extend its scenario.
 
 ## When the check fails
 

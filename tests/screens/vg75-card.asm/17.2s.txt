@@ -1,5 +1,5 @@
-screen 78x30 char_height 10 underline 9 transparent 0 base 6000 cursor 8,4 color color1 ready 1
- FIELD ATTRIBUTES 80-BF, VISIBLE MODE (SCN4 BIT 6 = 1)
+screen 78x30 char_height 12 underline 5 transparent 0 base 6000 cursor 8,4 color color1 ready 1
+ FIELD ATTRIBUTES, VISIBLE MODE, 12 SCAN LINES, UNDERLINE ON LINE 5
 
  80  TEXT           90  TEXT           A0  TEXT           B0  TEXT
  81  TEXT           91  TEXT           A1  TEXT           B1  TEXT

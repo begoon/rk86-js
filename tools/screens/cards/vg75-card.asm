@@ -8,11 +8,18 @@
 ; programs the VG75 (Reset + SCN1-SCN4, Start Display) and the DMA
 ; channel 2 for that buffer, then waits for a key (monitor getc).
 ;
-;   1-2    row end codes F0 F1 F4-F7, transparent and visible mode
-;   3-13   each frame end code F2 F3 F8-FF (transparent), F2 (visible)
-;   14-17  field attributes 80-BF: transparent, visible, 8 and 12 scan
+;   1-2    row end codes F0 F1 F4 F5 F8 F9 FC FD (bit 1 clear),
+;          transparent and visible mode
+;   3-11   each frame end code F2 F3 F6 F7 FA FB FE FF (bit 1 set,
+;          transparent), F2 (visible)
+;   12-15  field attributes 80-BF: transparent, visible, 8 and 12 scan
 ;          lines per row
-;   18     64x25 geometry
+;   16     64x25 geometry
+;
+; The VG75 decodes only the two low bits of F0-FF: bit 1 ends the screen
+; (else the row), bit 0 stops the DMA. A row whose DMA stopped makes the
+; next row start right after the code; a frame whose DMA stopped makes
+; the next frame start there (tools/screens/cards/vg75-dma-card.asm).
 ;
 ; Phase record: SCN1, SCN2, SCN3, SCN4, code, flags, table (word).
 ;   code   byte substituted for the placeholders in the table:
@@ -298,17 +305,13 @@ phases:
         dw frameend_transparent
         db 4Dh, 1Dh, 99h, 93h, 0F3h, 0
         dw frameend_transparent
-        db 4Dh, 1Dh, 99h, 93h, 0F8h, 0
+        db 4Dh, 1Dh, 99h, 93h, 0F6h, 0
         dw frameend_transparent
-        db 4Dh, 1Dh, 99h, 93h, 0F9h, 0
+        db 4Dh, 1Dh, 99h, 93h, 0F7h, 0
         dw frameend_transparent
         db 4Dh, 1Dh, 99h, 93h, 0FAh, 0
         dw frameend_transparent
         db 4Dh, 1Dh, 99h, 93h, 0FBh, 0
-        dw frameend_transparent
-        db 4Dh, 1Dh, 99h, 93h, 0FCh, 0
-        dw frameend_transparent
-        db 4Dh, 1Dh, 99h, 93h, 0FDh, 0
         dw frameend_transparent
         db 4Dh, 1Dh, 99h, 93h, 0FEh, 0
         dw frameend_transparent
@@ -329,31 +332,34 @@ phases:
         db 0
 
 rowcodes_transparent:
-        db 0, 1, "ROW END CODES, TRANSPARENT MODE: TEXT AFTER A CODE IS HIDDEN", 0
-        db 1, 1, "UNTIL THE END OF ITS ROW, THE NEXT ROW SHOWS", 0
+        db 0, 1, "ROW END CODES, TRANSPARENT MODE: TEXT AFTER A CODE IS HIDDEN TO", 0
         db 0FEh
-        dw rowcodes
+        dw rowcodes_header
 rowcodes_visible:
-        db 0, 1, "ROW END CODES, VISIBLE MODE: TEXT AFTER A CODE IS HIDDEN", 0
-        db 1, 1, "UNTIL THE END OF ITS ROW, THE NEXT ROW SHOWS", 0
-rowcodes:
+        db 0, 1, "ROW END CODES, VISIBLE MODE: TEXT AFTER A CODE IS HIDDEN TO", 0
+rowcodes_header:
+        db 1, 1, "THE END OF ITS ROW; F1 F5 F9 FD STOP THE DMA: THE NEXT ROW SHIFTS", 0
         db 3, 1, "F0 ROW END>", 0F0h, "HIDDEN TAIL", 0
         db 4, 1, "ROW AFTER F0", 0
-        db 6, 1, "F1 ROW END>", 0F1h, "HIDDEN TAIL", 0
-        db 7, 1, "ROW AFTER F1", 0
-        db 9, 1, "F4 ROW END>", 0F4h, "HIDDEN TAIL", 0
-        db 10, 1, "ROW AFTER F4", 0
-        db 12, 1, "F5 ROW END>", 0F5h, "HIDDEN TAIL", 0
-        db 13, 1, "ROW AFTER F5", 0
-        db 15, 1, "F6 ROW END>", 0F6h, "HIDDEN TAIL", 0
-        db 16, 1, "ROW AFTER F6", 0
-        db 18, 1, "F7 ROW END>", 0F7h, "HIDDEN TAIL", 0
-        db 19, 1, "ROW AFTER F7", 0
-        db 21, 1, "F0 IN COLUMN 0 OF THE NEXT ROW HIDES ALL OF IT:", 0
-        db 22, 0, 0F0h, "HIDDEN WHOLE ROW", 0
-        db 23, 1, "ROW AFTER IT", 0
-        db 25, 72, "EDGE>", 0F0h, 0
-        db 26, 1, "ROW AFTER F0 IN THE LAST COLUMN", 0
+        db 5, 1, "F1 ROW END>", 0F1h, "HIDDEN TAIL", 0
+        db 6, 1, "ROW AFTER F1", 0
+        db 7, 1, "F4 ROW END>", 0F4h, "HIDDEN TAIL", 0
+        db 8, 1, "ROW AFTER F4", 0
+        db 9, 1, "F5 ROW END>", 0F5h, "HIDDEN TAIL", 0
+        db 10, 1, "ROW AFTER F5", 0
+        db 11, 1, "F8 ROW END>", 0F8h, "HIDDEN TAIL", 0
+        db 12, 1, "ROW AFTER F8", 0
+        db 13, 1, "F9 ROW END>", 0F9h, "HIDDEN TAIL", 0
+        db 14, 1, "ROW AFTER F9", 0
+        db 15, 1, "FC ROW END>", 0FCh, "HIDDEN TAIL", 0
+        db 16, 1, "ROW AFTER FC", 0
+        db 17, 1, "FD ROW END>", 0FDh, "HIDDEN TAIL", 0
+        db 18, 1, "ROW AFTER FD", 0
+        db 20, 1, "F0 IN COLUMN 0 OF THE NEXT ROW HIDES ALL OF IT:", 0
+        db 21, 0, 0F0h, "HIDDEN WHOLE ROW", 0
+        db 22, 1, "ROW AFTER IT", 0
+        db 24, 72, "EDGE>", 0F0h, 0
+        db 25, 1, "ROW AFTER F0 IN THE LAST COLUMN", 0
         db 29, 1, "LAST ROW (29) IS VISIBLE", 0
         db 0FFh
 
@@ -364,6 +370,7 @@ frameend_transparent:
 frameend_visible:
         db 0, 1, "FRAME END CODE ", 2, ", VISIBLE MODE: ROWS BELOW ROW 2 ARE EMPTY", 0
 frameend:
+        db 1, 1, "WITH BIT 0 SET THE NEXT FRAMES START AFTER THE CODE", 0
         db 2, 1, "BEFORE>", 1, "HIDDEN TAIL", 0
         db 3, 1, "HIDDEN ROW 3", 0
         db 15, 1, "HIDDEN ROW 15", 0

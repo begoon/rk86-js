@@ -7,6 +7,17 @@
         ]
     },
     "programs": {
+        "ATTACK.RK": {
+            "input": "*12000,Enter,*7000,Enter,*2000,Enter",
+            "shots": [
+                3,
+                6,
+                12,
+                19,
+                22,
+                24
+            ]
+        },
         "SDEMISE.GAM": {
             "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
             "shots": [
@@ -24,7 +35,7 @@
             ]
         },
         "vg75-card.asm": {
-            "input": "*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space",
+            "input": "*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space",
             "shots": [
                 1.8,
                 2.9,
@@ -41,9 +52,7 @@
                 15.0,
                 16.1,
                 17.2,
-                18.3,
-                19.4,
-                20.5
+                18.3
             ]
         }
     }

@@ -26,7 +26,8 @@ import type { Machine, MachineBuilder } from "../core/rk86_machine.js";
 import { Memory } from "../core/rk86_memory.js";
 import type { Renderer } from "../core/rk86_renderer_interface.js";
 import { Runner } from "../core/rk86_runner.js";
-import { Screen, vg75_ends_screen } from "../core/rk86_screen.js";
+import { Screen } from "../core/rk86_screen.js";
+import { decode_screen, vg75_ends_screen } from "../core/rk86_screen_cells.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { Tape } from "../web/tape.js";
 import { asm_to_rk } from "./asm_rk.js";
@@ -91,83 +92,11 @@ class TerminalRenderer implements Renderer {
         const transparent = screen.transparent_attr;
         const offset = hasCellOffset(mode) && !transparent;
         const blinkOff = screen.blink_off;
-        const FA_PENDING = -1;
-        let addr = screen.video_memory_base;
-        let frameStopped = false;
-        let latchedAttrs = 0;
-        let blink = false;
+        const rows = decode_screen(this.machine);
 
         for (let y = 0; y < screen.height; y++) {
             let line = `${dim}│${reset}`;
-            const cells: { ch: number; attrs: number; blink: boolean; isFA: boolean }[] = new Array(w);
-
-            if (transparent) {
-                const fifo: number[] = [];
-                let fifoFlag = false;
-                let cellCount = 0;
-                let rowStopped = frameStopped;
-                let bytesFetched = 0;
-                while (cellCount < w && !rowStopped) {
-                    const raw = memory.read(addr + bytesFetched);
-                    bytesFetched++;
-                    if (fifoFlag) {
-                        fifo.push(raw);
-                        fifoFlag = false;
-                        continue;
-                    }
-                    if (raw >= 0xf0) {
-                        cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-                        rowStopped = true;
-                        if (vg75_ends_screen(raw)) frameStopped = true;
-                    } else if (raw >= 0xc0) {
-                        cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-                    } else if (raw >= 0x80) {
-                        latchedAttrs = raw;
-                        blink = (raw & 0x02) !== 0;
-                        cells[cellCount++] = { ch: FA_PENDING, attrs: latchedAttrs, blink, isFA: true };
-                        fifoFlag = true;
-                    } else {
-                        cells[cellCount++] = { ch: raw, attrs: latchedAttrs, blink, isFA: false };
-                    }
-                }
-                while (cellCount < w) cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-                let fifoIdx = 0;
-                for (let x = 0; x < w; ++x) {
-                    if (cells[x].ch === FA_PENDING) {
-                        cells[x].ch = (fifo[fifoIdx] ?? 0) & 0x7f;
-                        fifoIdx++;
-                    }
-                }
-                addr += bytesFetched;
-                if (addr - screen.video_memory_base < (y + 1) * w) {
-                    addr = screen.video_memory_base + (y + 1) * w;
-                }
-            } else {
-                let rowStopped = frameStopped;
-                for (let x = 0; x < w; x++) {
-                    const raw = memory.read(addr + x);
-                    let ch: number;
-                    let isFA = false;
-                    if (rowStopped) {
-                        ch = 0;
-                    } else if (raw >= 0xf0) {
-                        ch = 0;
-                        rowStopped = true;
-                        if (vg75_ends_screen(raw)) frameStopped = true;
-                    } else if (raw >= 0xc0) {
-                        ch = 0;
-                    } else if (raw >= 0x80) {
-                        latchedAttrs = raw;
-                        blink = (raw & 0x02) !== 0;
-                        ch = 0;
-                        isFA = true;
-                    } else {
-                        ch = raw;
-                    }
-                    cells[x] = { ch, attrs: latchedAttrs, blink, isFA };
-                }
-                addr += w;
-            }
+            const cells = rows[y];
 
             let prevAnsi = -1;
             let prevReverse = false;
@@ -792,8 +721,10 @@ function dumpScreen(machine: Machine): string {
             const raw = memory.read_raw(addr++);
             if (rowStopped || raw >= 0xc0) {
                 line += ".";
-                if (raw >= 0xf0) rowStopped = true;
-                if (vg75_ends_screen(raw)) frameStopped = true;
+                if (raw >= 0xf0) {
+                    rowStopped = true;
+                    if (vg75_ends_screen(raw)) frameStopped = true;
+                }
                 continue;
             }
             if (raw >= 0x80) {
