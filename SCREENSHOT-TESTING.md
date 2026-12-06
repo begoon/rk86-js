@@ -137,6 +137,17 @@ capture per phase):
 | 13.9 s – 17.2 s | field attributes 80-BF: transparent, visible, 8 scan lines (underline line 7), 12 scan lines (underline line 5) |
 | 18.3 s | 64×25 geometry with text in the corners |
 
+`vg75-dma-card.asm` shows where the DMA starts a frame. Each phase fills
+a 78×30 buffer with the row letter in column 0 and column digits after
+it, puts one code in it and reprograms the VG75 and DMA:
+
+| Capture | Phase |
+| --- | --- |
+| 1.8 s | F3 at row 10 column 40: the screen starts at row 10 column 41 and wraps through the buffer start |
+| 2.9 s | F2 at the same place: rows 0-10 up to column 39, no shift |
+| 4 s | F7 at the same place, the same as F3 |
+| 5.1 s | FF at row 0 column 48 with 34 rows, as ATTACK.RK does: the screen starts at row 0 column 49 |
+
 To add a case, add a phase record and a text table to a card, or add a
 new card, then add or extend its scenario.
 
