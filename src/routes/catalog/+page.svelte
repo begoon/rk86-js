@@ -42,9 +42,27 @@
         zoomIndex = (zoomIndex + dir + zoomImages.length) % zoomImages.length;
     }
 
+    // "/" jumps to the search field (unless already typing in a field),
+    // Esc clears it. Both are off while the screenshot overlay is open.
+    function onWindowKeydown(e: KeyboardEvent) {
+        if (zoomImages.length > 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+        const target = e.target as HTMLElement | null;
+        const typing = target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.isContentEditable;
+        if (e.key === "/" && !typing) {
+            e.preventDefault();
+            searchElement?.focus();
+            searchElement?.select();
+        } else if (e.key === "Escape" && filter) {
+            e.preventDefault();
+            filter = "";
+        }
+    }
+
     let overlayEl = $state<HTMLDivElement>();
     $effect(() => { if (zoomImages.length > 0) overlayEl?.focus(); });
 </script>
+
+<svelte:window onkeydown={onWindowKeydown} />
 
 <svelte:head>
     <style>
@@ -137,7 +155,10 @@
         bind:this={overlayEl}
         onclick={closeZoom}
         onkeydown={(e) => {
-            if (e.key === "Escape") closeZoom();
+            if (e.key === "Escape") {
+                e.stopPropagation();
+                closeZoom();
+            }
             else if (e.key === "ArrowLeft") zoomNav(-1);
             else if (e.key === "ArrowRight") zoomNav(1);
         }}
