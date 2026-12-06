@@ -43,6 +43,9 @@ for other platforms.
 - `bun run check` — svelte-check type checking
 - `just test` — unit tests + i8080 CPU tests
 - `just test-ci` — full CI suite
+- `just screens [names]` / `just screens-update [names]` — catalog
+  screenshot regression check / accept new goldens (see
+  [SCREENSHOT-TESTING.md](SCREENSHOT-TESTING.md)); also run by `bun test`
 - `just release` / `just release-root` — production deploy to `docs/`
   (no BASE_PATH)
 - `just serve [port]` — static HTTP server from `docs/`
@@ -91,11 +94,16 @@ tests/rk86_terminal_e2e.test.ts — e2e tests that spawn the terminal
                                   and assert on screen/memory/
                                   snapshot dumps vs goldens in
                                   tests/data/
+tests/screens/      — screenshot goldens: <program>/<t>s.txt (decoded
+                      screen) and <t>s.png (canvas), written by
+                      tools/screens.ts (SCREENSHOT-TESTING.md)
 tests/data/         — golden snapshots (canonical JSON.stringify(…,
                       null, 4); tests/data/*.json is in
                       .prettierignore)
 test/               — i8080 exerciser harness (not bun:test)
-tools/              — build scripts (catalog generator, version)
+tools/              — build scripts (catalog generator, version);
+                      screens.ts + screens/ = headless screenshot
+                      runner, canvas shim, PNG codec, scenarios.json
 packages/rk86/      — published npm package (terminal CLI)
 svelte.config.js    — runs tools/build_catalog.ts + bundles the
                       web-component on every build/dev
@@ -292,6 +300,13 @@ on every build/dev.
   `runner.sound.unlock()`. While blocked, `Sound.sync()` drops edges.
   A click on the chip while blocked only unlocks, it does not turn
   sound off.
+- Screenshot tests: `runner.run_until(ticks, on_batch_complete)` is the
+  synchronous, timer-free loop (shares `step()`/`batch_hooks()` with
+  `execute()`). `decode_screen()` in `core/rk86_screen_cells.ts` is the
+  i8275 cell decoder used by the canvas renderer and the text goldens;
+  `rk86char()` lives in `core/rk86_charmap.ts`. A change that alters
+  goldens needs `just screens-update` and the new goldens in the same
+  commit.
 - Cursor blink is CPU-tick-driven too (`screen.tick_cursor`, called
   from the runner) — wall-clock `setTimeout` would desync with
   turbo.
@@ -389,7 +404,8 @@ on every build/dev.
   - Colour (HGLT D0 + GPA0 D2 + GPA1 D3) via `attrToRgb`. One-cell offset
     in `mono`/`color1`/`color2` visible mode — cell N reads colour from
     cell N+1's FA when N+1 is FA.
-  - Blink (D1) via wall-clock 320 ms sample. No offset.
+  - Blink (D1) via `screen.blink_off`, a 320 ms phase driven by CPU ticks
+    (`screen.tick_blink` from the runner's batch hooks). No offset.
   - Reverse (D4) — canvas `globalCompositeOperation = "difference"` over
     a colour-filled cell. **No offset** (RVV has no offset counterpart)
     and suppressed on FA cells (VSP blanks them).

@@ -1,0 +1,6 @@
+{
+    "defaults": {
+        "shots": [3, 6, 12]
+    },
+    "programs": {}
+}

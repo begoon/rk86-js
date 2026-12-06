@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 9,4 color color1 ready 1
+
+
+
+
+        Р
+
+
+
+
+
+
+
+
+
+                            Г А Л А К Т И К А
+
+
+                            К И Н Д З А - Д З А
+
+
+
+
+                                                                  +
+                                                                 /+\
+                                                                 I-I
+                                                                 ===
+
+
+
+

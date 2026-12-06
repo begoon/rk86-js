@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 11,19 color color1 ready 1
+                                                                        │
+                                                                        │
+        ────────────────────────────────────────────────────────────────│─────
+───────│MAXIMUM(0,0,78,30)               VIEW PORT #00                  │
+       │G1 - CLASSIC (64X25)                                            │
+       │G2 - DUMP/LIST (25X19)                                          │
+       │G3 - ERROR ENTRY (76CD) DEMO USING F8EE. TYPE <.> FOR CALL ERROR│
+       │ USERPOINT                                                      │
+       │G4 - LIGHT PEN DEMO. CURSOR KEYS - MOVE VIEW. PRESS <TAB> FOR TO│
+       │GGLE WINDOW                                                     │
+       │G5 - TYPEWRITER FOR <ESC+...> TEST. PRESS <TAB> FOR TOGGLE/EXIT │
+       │G6 - DIFFERENT VIEWS                                            │
+       │G7 - LIGHT PEN DEMO. PRESS ANY KEY FOR EXIT                     │
+       │G8 - DUMPS IN DIFFERENT VIEWS                                   │
+       │G9 - VG75:80X50, VT57:4000                                      │
+       │GA - DIALOG BOX (YES/NO): CURSOR - MOVE VIEW. SPACE - TOGGLE, EN│
+       │TER - APPLY                                                     │
+       │G10 - DIALOG BOX (YES/NO)                                       │
+       │G11 - CURSOR KEYS CONTROL FOR SCROLL                            │
+       │-->                                                             │
+       │                                                                │
+       │                                                                │
+       │                                                                │
+       │                                                                │
+       │                                                                │
+       │                                                                │
+       │                                                                │
+       │                                                                │
+────────────────────────────────────────────────────────────────────────
+       │

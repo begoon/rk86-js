@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 58,26 color color1 ready 1
+
+
+        ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+        +       OOO  O   O  OOO  OOOOO  OOO      O   O   OOO       +
+        +      O   O  O O  O   O   O   O   O     O   O  O   O      +
+        +      O   O   O   O   O   O   OOOOO     OOOOO  OOOOO      +
+        +      O   O  O O  O   O   O   O   O     O   O  O   O      +
+        +       OOO  O   O  OOO    O   O   O     O   O  O   O      +
+        +                                                          +
+        +       OOO  O  O  OOO    OOOO  OOO  OOOO  OOO   OOO       +
+        +      O     O O  O   O  O   O O   O O     O O  O   O      +
+        +      O     OO   OOOOO  O   O O   O OOO   O O  OOOOO      +
+        +      O     O O  O   O  O   O O   O O    OOOOO O   O      +
+        +       OOO  O  O O   O OO   O  OOO  OOOO O   O O   O      +
+        +                                                          +
+        +                                 # $ - СКАЛОЕД            +
+        +    ВАША КОМАНДА:                # @ - СТРАШНЫЙ ЗВЕРЬ     +
+        +                                 # & - КЛИПС              +
+        +  Z - ЗАПУСК                     # █ - СКАЛА              +
+        +  S - УСТАНОВКА СКОРОСТИ         # + - ОЧЕНЬ КРЕПКАЯ СТЕНКА
+        +                                 # O - СКЛАД С ГРАНАТАМИ  +
+        +                                 # ✿ - А ЭТО ЛИЧНО ВЫ     +
+        +      СКОРОСТЬ-0                 # УПРАВЛЕНИЕ:КЛАВИШАМИ   +
+        +                                 # ВВЕРХ,ВНИЗ,ВПРАВО,ВЛЕВО+
+        +                                 # ПРОБЕЛ-ВЗРЫВ.ПОЙМАЙТЕ  +
+        +   РАЗРАБОТАЛ ЗАХАРОВ Д.A.       # СКАЛОЕДА И ОСТЕРЕГАЙ-  +
+        +                                 # ТЕСЬ ГОЛОВАНА.         +
+        +                                                          +
+        ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+

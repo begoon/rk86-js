@@ -1,0 +1,159 @@
+# Screenshot testing
+
+Every program in `static/files/` is run headless and captured at a few
+points in emulated time. Each capture is stored twice, as decoded screen
+text and as a PNG painted by the real canvas renderer. Changes to the
+emulator core (CPU, memory, VG75/DMA handling, keyboard, runner) or to the
+renderer then show up as differences against these goldens.
+
+```bash
+just screens                  # check all programs (about 3.5 s)
+just screens ALIAZ1.RK        # check some programs
+just screens-update           # accept the current output as the goldens
+just screens-update ALIAZ1.RK # accept for some programs only
+```
+
+`bun test` runs the same check (`tests/screens.test.ts`), so `just test`
+fails when a capture changes.
+
+## What a run does
+
+For each program `tools/screens.ts`:
+
+1. builds a machine like the terminal does (classic profile, monitor
+   `mon32.bin` unless the scenario says otherwise, colour mode `color1`,
+   the web default);
+2. loads the file. A JSON snapshot is restored; any other file is placed
+   in memory and started by typing `G<entry>` + Enter into the monitor at
+   1 s of emulated time, the way the web emulator's «Запустить программу»
+   does (`monitor_go_sequence`);
+3. feeds the scenario's key input after that Enter;
+4. runs the CPU with `runner.run_until(ticks)` and, at every shot time,
+   calls `CanvasRenderer.update()` and dumps the screen.
+
+Times are emulated seconds since power-on, counted in CPU ticks at
+1.78 MHz. Nothing reads the wall clock, so every run and every machine
+gives the same bytes. Tape output is ignored.
+
+## What is captured
+
+`tests/screens/<program>/<t>s.txt` is the decoded screen from
+`decode_screen()` (`src/lib/core/rk86_screen_cells.ts`), the i8275 cell
+decoder that the canvas renderer uses too:
+
+```
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
+<one line per row, glyphs mapped to Unicode with rk86char, trailing spaces trimmed>
+attributes
+<only when the frame has field attributes: one character per cell>
+```
+
+In the attribute layer `.` means no field attribute has been latched yet,
+`|` is a field attribute cell itself, and any other character is
+`0-9A-Za-z@#`[attrs & 0x3F]: D0 HGLT, D1 blink, D2 GPA0, D3 GPA1,
+D4 reverse, D5 underline.
+
+`tests/screens/<program>/<t>s.png` is the canvas at scale 1 (468×300 for
+the standard 78×30 screen with 10-line rows). `src/lib/web/renderer.ts`
+runs unchanged; `tools/screens/canvas_shim.ts` stands in for the browser
+canvas: `fillRect`, `drawImage` with nearest-neighbour scaling, the
+`multiply` and `difference` composites, a 1-bit BMP `Image` for the font
+and `document.createElement("canvas")`. Everything is opaque and glyph
+pixels are either 0 or 255, so the composites are exact and should match
+Chrome pixel for pixel. `tools/screens/png.ts` writes palette PNGs with no
+timestamps, so equal pixels always give equal bytes and the check
+compares files byte for byte.
+
+The two layers tell changes apart:
+
+| text | pixels | likely cause |
+| --- | --- | --- |
+| same | changed | painting: renderer, colours, font, cursor or blink drawing |
+| changed | changed | screen content: core, decoder, program behaviour, timing |
+| changed | same | header only, for example cursor position or `ready` |
+
+## Scenarios
+
+`tools/screens/scenarios.json`:
+
+```json
+{
+    "defaults": { "shots": [3, 6, 12] },
+    "programs": {
+        "EXAMPLE.GAM": {
+            "input": "*2000,Space,*1500,KeyS,Enter",
+            "shots": [4, 8, 15],
+            "monitor": "mon32-color.bin",
+            "color": "color3"
+        },
+        "BROKEN.RK": { "skip": "why it is skipped" }
+    }
+}
+```
+
+- `shots`: emulated seconds since power-on.
+- `input`: the terminal's `--input` syntax: key codes (`KeyA`, `Digit1`,
+  `Space`, `Enter`, `ArrowUp`, …) separated by commas, each held for
+  50 ms with a 50 ms gap; `*N` waits N ms. Input starts right after the
+  `G` command's Enter.
+- `monitor`: a monitor ROM from `static/files/`, for example
+  `mon32-color.bin` for the colour programs that expect visible
+  field-attribute mode.
+- `color`: `mono`, `color1`, `color2` or `color3`.
+- `skip`: leave the program out, with the reason.
+
+Without an entry a program gets the defaults. With the defaults alone,
+166 of 228 programs show the same screen at all three times, because most
+games wait on their title screen for a key. Adding input to get past the
+title (into the game field, the help pages, a menu) adds coverage, one
+program at a time.
+
+## When the check fails
+
+The run lists each changed capture as `text`, `pixels` or both, writes
+the actual output to `tests/screens.out/<program>/` (gitignored) and
+prints the path of `tests/screens.out/index.html`. That page shows the
+golden, the actual image and a diff (unchanged pixels dimmed, changed
+pixels red) side by side, with the changed text rows below.
+
+If the change is intended, for example a renderer fix, accept it with
+`just screens-update` (or for the affected programs only) and commit the
+new goldens with the change, saying in the commit message why they
+changed. If it is not intended, it is a regression.
+
+## Performance
+
+On the development Mac the whole catalog (228 programs × 12 emulated
+seconds, 684 captures) takes about 3.5 s with 8 worker processes and about
+13 s in one process (`--jobs 1`); emulation alone runs at roughly 350×
+real time. The goldens take about 1.7 MB (0.8 MB PNG, 0.9 MB text).
+
+## Code involved
+
+- `tools/screens.ts`: runner, comparison, report; `--update`,
+  `--jobs N`, program names.
+- `tools/screens/canvas_shim.ts`, `tools/screens/png.ts`: headless canvas
+  and PNG.
+- `tools/screens/scenarios.json`: per-program input and settings.
+- `src/lib/core/rk86_runner.ts`: `run_until(ticks, on_batch_complete)`,
+  the synchronous loop. It shares `step()` and `batch_hooks()` with
+  `execute()`, so headless and paced runs are tick-for-tick identical.
+- `src/lib/core/rk86_screen.ts`: `blink_off` / `tick_blink()`, the field
+  attribute blink phase (320 ms), driven by CPU ticks like the cursor
+  (it used to sample `Date.now()`). Held visible in turbo, like the
+  cursor.
+- `src/lib/core/rk86_screen_cells.ts`: `decode_screen()`, the i8275 cell
+  decoder moved out of the canvas renderer.
+- `src/lib/core/rk86_charmap.ts`: `rk86char()`, moved out of the
+  terminal.
+
+## Not covered yet
+
+- The terminal renderer (`TerminalRenderer` in `rk86_terminal.ts`) still
+  has its own copy of the cell decoding and is not captured.
+- Sound, tape and the light pen.
+- The shim has not been compared with Chrome automatically. A one-off
+  check: open the same program in the browser at scale 1 and compare the
+  canvas `getImageData` with the PNG.
+- Scenario input for the programs that stop on a title screen (see
+  above).

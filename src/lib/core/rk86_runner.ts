@@ -1,5 +1,6 @@
 import type { Machine } from "./rk86_machine.js";
 import { COLOR_MODES } from "./rk86_colors.js";
+import { Screen } from "./rk86_screen.js";
 import type { SoundAdapter } from "./rk86_sound_interface.js";
 
 export interface ExecuteOptions {
@@ -39,6 +40,8 @@ export class Runner {
     ticks_per_millisecond = 0;
     FREQ = 1780000;
     execute_timer: ReturnType<typeof setTimeout> | undefined;
+    // Next BATCH_TICKS-aligned tick at which batch_hooks() fire.
+    next_batch_boundary = 0;
     machine: Machine;
 
     // Гранулярность on_batch_complete / tick_cursor: тиков, после
@@ -53,6 +56,7 @@ export class Runner {
         this.machine = machine;
         this.BATCH_TICKS = this.FREQ / 100;
         this.TICKS_PER_WALL_MS = this.FREQ / 1000;
+        this.next_batch_boundary = this.BATCH_TICKS;
 
         this.machine.io.interrupt = (iff: number) => this.interrupt(iff);
         this.machine.cpu.jump(this.machine.memory.profile.boot_address);
@@ -104,7 +108,7 @@ export class Runner {
         const PAUSED_TICK_MS = 50;
         const PERF_WINDOW_MS = 500; // окно для замера IPS/TPS (wall-clock)
 
-        let next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
+        this.next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
         let last_call_time = performance.now();
         let perf_window_start_wall = last_call_time;
         let perf_window_start_instructions = this.total_instructions;
@@ -116,7 +120,7 @@ export class Runner {
                 perf_window_start_wall = last_call_time;
                 perf_window_start_instructions = this.total_instructions;
                 perf_window_start_ticks = this.total_ticks;
-                next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
+                this.next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
                 this.execute_timer = setTimeout(tick, PAUSED_TICK_MS);
                 return;
             }
@@ -137,25 +141,7 @@ export class Runner {
                     this.tracer("before");
                     if (this.paused) break;
                 }
-                this.last_instructions.push(this.machine.cpu.pc);
-                if (this.last_instructions.length > 5) this.last_instructions.shift();
-
-                const opcode_pc = this.machine.cpu.pc;
-                this.machine.memory.invalidate_access_variables();
-                const instruction_ticks = this.machine.cpu.instruction();
-                this.total_ticks += instruction_ticks;
-                this.total_instructions += 1;
-
-                if (this.hardware_id_enabled) {
-                    if (this.machine.memory.read_raw(opcode_pc) === 0x37) {
-                        if (++this.stc_streak >= 4) {
-                            this.stc_streak = 0;
-                            this.fire_hardware_id();
-                        }
-                    } else {
-                        this.stc_streak = 0;
-                    }
-                }
+                this.step();
 
                 if (this.tracer) {
                     this.tracer("after");
@@ -181,14 +167,7 @@ export class Runner {
 
                 // Хуки на BATCH_TICKS-выровненных границах — даёт
                 // детерминизм для e2e-тестов и стабильный мерцание курсора.
-                if (this.total_ticks >= next_batch_boundary) {
-                    this.machine.screen.tick_cursor(
-                        this.total_ticks,
-                        this.FREQ * (this.machine.screen.cursor_rate / 1000),
-                    );
-                    on_batch_complete?.();
-                    next_batch_boundary += this.BATCH_TICKS;
-                }
+                if (this.total_ticks >= this.next_batch_boundary) this.batch_hooks(on_batch_complete);
             }
 
             if (this.sound && !this.turbo) this.sound.sync?.(this.total_ticks);
@@ -210,6 +189,53 @@ export class Runner {
         };
 
         tick();
+    }
+
+    // One instruction plus the bookkeeping shared by execute() and
+    // run_until(): last-PC history, tick/instruction counters and the
+    // STC×4 hardware-ID hook.
+    private step(): void {
+        this.last_instructions.push(this.machine.cpu.pc);
+        if (this.last_instructions.length > 5) this.last_instructions.shift();
+
+        const opcode_pc = this.machine.cpu.pc;
+        this.machine.memory.invalidate_access_variables();
+        this.total_ticks += this.machine.cpu.instruction();
+        this.total_instructions += 1;
+
+        if (this.hardware_id_enabled) {
+            if (this.machine.memory.read_raw(opcode_pc) === 0x37) {
+                if (++this.stc_streak >= 4) {
+                    this.stc_streak = 0;
+                    this.fire_hardware_id();
+                }
+            } else {
+                this.stc_streak = 0;
+            }
+        }
+    }
+
+    // Hooks on a BATCH_TICKS-aligned boundary: cursor and FA blink phase,
+    // then the caller's on_batch_complete (terminal --input, screenshot
+    // tests).
+    private batch_hooks(on_batch_complete?: () => void): void {
+        const screen = this.machine.screen;
+        screen.tick_cursor(this.total_ticks, this.FREQ * (screen.cursor_rate / 1000));
+        screen.tick_blink(this.total_ticks, this.FREQ * (Screen.BLINK_PHASE_MS / 1000));
+        on_batch_complete?.();
+        this.next_batch_boundary += this.BATCH_TICKS;
+    }
+
+    // Synchronous run without timers, wall clock, tracer or traps, until
+    // total_ticks reaches target_ticks. Batch hooks fire on the same
+    // BATCH_TICKS boundaries as in execute(), so a headless run is
+    // tick-for-tick identical to the paced one. Used by the screenshot
+    // tests (tools/screens.ts); execute() must not be running.
+    run_until(target_ticks: number, on_batch_complete?: () => void): void {
+        while (this.total_ticks < target_ticks) {
+            this.step();
+            if (this.total_ticks >= this.next_batch_boundary) this.batch_hooks(on_batch_complete);
+        }
     }
 
     pause() {

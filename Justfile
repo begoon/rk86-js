@@ -22,6 +22,13 @@ test-ex1-node:
 
 test-ci: test-js test-ex1-bun
 
+# Screenshot regression tests for the catalog (SCREENSHOT-TESTING.md).
+screens *names='':
+    bun tools/screens.ts {{ names }}
+
+screens-update *names='':
+    bun tools/screens.ts --update {{ names }}
+
 #
 
 build:

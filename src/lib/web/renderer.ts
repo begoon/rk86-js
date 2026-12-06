@@ -1,7 +1,7 @@
 import { attrToRgb, hasCellOffset, rgbToCssHex, type ColorMode } from "../core/rk86_colors.js";
 import type { Machine } from "../core/rk86_machine.js";
 import type { Renderer } from "../core/rk86_renderer_interface.js";
-import { vg75_ends_screen } from "../core/rk86_screen.js";
+import { decode_screen } from "../core/rk86_screen_cells.js";
 
 export type { Renderer };
 
@@ -130,96 +130,12 @@ export class CanvasRenderer implements Renderer {
             this.cachedUnderlineScanline = screen.underline_scanline;
         }
 
-        // Latched FA state (color + blink). Persists across rows; only
-        // resets at frame start (VRTC). dizzy75 row 8 ends with F8D — the
-        // "all attrs set" black color must persist into row 9.
-        let latchedAttrs = 0;
-        let blink = false;
-        const blinkOff = Math.floor(Date.now() / 320) % 2 === 1;
-        let addr = screen.video_memory_base;
-        let frameStopped = false;
-        const transparent = screen.transparent_attr;
-        const offset = hasCellOffset(mode) && !transparent;
-        const FA_PENDING = -1;
-        type Cell = { ch: number; attrs: number; blink: boolean; isFA: boolean };
-        const cells: Cell[] = new Array(screen.width);
+        const blinkOff = screen.blink_off;
+        const offset = hasCellOffset(mode) && !screen.transparent_attr;
+        const rows = decode_screen(this.machine);
         for (let y = 0; y < screen.height; ++y) {
             const rowBase = y * screen.width;
-
-            if (transparent) {
-                // Fetch up to `width + K` source bytes per row (FA bytes
-                // pull a second byte into a FIFO that fills the FA cells
-                // at the end). F1+ stops DMA early.
-                const fifo: number[] = [];
-                let fifoFlag = false;
-                let cellCount = 0;
-                let rowStopped = frameStopped;
-                let bytesFetched = 0;
-                while (cellCount < screen.width && !rowStopped) {
-                    const raw = memory.read(addr + bytesFetched);
-                    bytesFetched++;
-                    if (fifoFlag) {
-                        fifo.push(raw);
-                        fifoFlag = false;
-                        continue;
-                    }
-                    if (raw >= 0xf0) {
-                        cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-                        rowStopped = true;
-                        if (vg75_ends_screen(raw)) frameStopped = true;
-                    } else if (raw >= 0xc0) {
-                        cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-                    } else if (raw >= 0x80) {
-                        latchedAttrs = raw;
-                        blink = (raw & 0x02) !== 0;
-                        cells[cellCount++] = { ch: FA_PENDING, attrs: latchedAttrs, blink, isFA: true };
-                        fifoFlag = true;
-                    } else {
-                        cells[cellCount++] = { ch: raw, attrs: latchedAttrs, blink, isFA: false };
-                    }
-                }
-                while (cellCount < screen.width)
-                    cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-                let fifoIdx = 0;
-                for (let x = 0; x < screen.width; ++x) {
-                    if (cells[x].ch === FA_PENDING) {
-                        cells[x].ch = (fifo[fifoIdx] ?? 0) & 0x7f;
-                        fifoIdx++;
-                    }
-                }
-                addr += bytesFetched;
-                const expected = (y + 1) * screen.width;
-                if (addr - screen.video_memory_base < expected) {
-                    addr = screen.video_memory_base + expected;
-                }
-            } else {
-                // Visible mode: exactly `width` source bytes per row;
-                // FA cells render as blanks.
-                let rowStopped = frameStopped;
-                for (let x = 0; x < screen.width; ++x) {
-                    const raw = memory.read(addr + x);
-                    let ch: number;
-                    let isFA = false;
-                    if (rowStopped) {
-                        ch = 0;
-                    } else if (raw >= 0xf0) {
-                        ch = 0;
-                        rowStopped = true;
-                        if (vg75_ends_screen(raw)) frameStopped = true;
-                    } else if (raw >= 0xc0) {
-                        ch = 0;
-                    } else if (raw >= 0x80) {
-                        latchedAttrs = raw;
-                        blink = (raw & 0x02) !== 0;
-                        ch = 0;
-                        isFA = true;
-                    } else {
-                        ch = raw;
-                    }
-                    cells[x] = { ch, attrs: latchedAttrs, blink, isFA };
-                }
-                addr += screen.width;
-            }
+            const cells = rows[y];
 
             // Render. For offset modes (mono/color1/color2 in visible
             // mode), cell N's display *colour* comes from cell N+1's

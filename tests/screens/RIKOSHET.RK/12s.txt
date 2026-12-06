@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 67,8 color color1 ready 1
+
+
+
+        ****************************************************************
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        *     (C)1986, МИЭМ       ВЕРСИЯ 1.4     #### МИКРОША ####     *
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        *      OOO   OO OO  OO OO   OOO   OO OO OO   OOO   OOOOOOO     *
+        *     OO OO  OO OO  OO OO  OO OO  OO OO OO  OO OO  OO OO OO    *
+        *     OO OO  OO OO  OO O   OO OO  OO OO OO  OO OO  OO OO OO    *
+        *     OO OO  OO OO  OOO    OO OO  OO OO OO  OO OO  OO OO OO    *
+        *     OOOO   OO OO  OO O   OO OO  OO OO OO  OOOO   OO OO OO    *
+        *     OO     OO OO  OO OO  OO OO  OO OO OO  OO     OO OO OO    *
+        *     OO      OOOO  OO OO   OOO    OOOOOOO   OOOO  OO OO OO    *
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        *                                                              *
+        ****************************************************************
+
+
+

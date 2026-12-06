@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 7 transparent 0 base 76D0 cursor 10,27 color color1 ready 1
+
+
+
+
+        >
+
+        >
+
+        >
+
+        >
+
+        >
+
+        >L
+        0010 NI=60
+        0020 PA
+        0030 M1 *I257257257257 V2 @W9H9
+        0040 M2 *I257257257257 V2 @WAHA
+        0050 M3 *I35735736&836&8 V2 @HBQBHDQD
+        0060 M4 *I24#825725614#6 V2 @WCQC
+        0070 M5 *I025257257257 V2 W$I$9$S$9 V3 @W9H9
+        0080 M6 *I268268268268 V2 H9$I$9$S$9 V3 @WA#HA#
+        0090 M7 *I257257358358 V2 H9Q$HAQ$ V3 @H9Q9HDQD
+        0100 M8 *I247247136136 V2 H9Q$8I$QBI$ V3 @WAQA
+        0110 M9 *I247247247247 V2 H7W$ V3 @WEHE
+
+        >R
+
+

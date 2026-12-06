@@ -35,6 +35,9 @@ export class Screen {
     static CHAR_CLOCK_HZ = 8_000_000 / 6;
     // Фолбэк, когда рендер вызывается до инициализации ВГ75 (ready=false).
     static #IDLE_RENDER_MS = 40;
+    // Half-period of the i8275 field-attribute blink (D1): glyphs of
+    // blinking fields are hidden while blink_off is true.
+    static BLINK_PHASE_MS = 320;
 
     machine: Machine;
     cursor_rate: number;
@@ -185,6 +188,15 @@ export class Screen {
             this.cursor_state = !this.cursor_state;
             this.last_flip_ticks += ticks_per_flip;
         }
+    }
+
+    // FA blink phase, CPU-tick-driven like the cursor: the renderers read
+    // blink_off instead of sampling the wall clock, so a frame taken at a
+    // given tick is the same on every run (screenshot tests). In turbo the
+    // blinking text is held visible, as the cursor is.
+    blink_off = false;
+    tick_blink(total_ticks: number, ticks_per_phase: number): void {
+        this.blink_off = !this.machine.runner.turbo && Math.floor(total_ticks / ticks_per_phase) % 2 === 1;
     }
 
     private render_loop = () => {

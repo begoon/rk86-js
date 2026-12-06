@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
+
+
+         ****************************************************************
+         *                                                              *
+         *                                                              *
+         *                              █                               *
+         *                                                              *
+         *                                                              *
+         *            XX  XX   OOOO   NN  NN  IIII  XX  XX              *
+         *            XX  XX  OO  OO  NNN NN   II   XX  XX              *
+         *             XXXX   OO  OO  NNNNNN   II    XXXX               *
+         *            XX  XX  OO  OO  NN NNN   II   XX  XX              *
+         *            XX  XX   OOOO   NN  NN  IIII  XX  XX              *
+         *                                                              *
+         *                                                              *
+         *                                                              *
+         *                                                              *
+         *                                                              *
+         *                                                              *
+         ****************************************************************
+         *                                                              *
+         *                  АВТОР  СЕДОВ Е.А.  МОСКВА  1987             *
+         *                                                              *
+         ***************************************************************
+
+
+
+
+
+
