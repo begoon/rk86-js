@@ -6,6 +6,7 @@
     import type { CatalogEntry } from "#lib/catalog_data";
     import { catalogCategories } from "#lib/catalog_categories";
     import type { PageData } from "./$types";
+    import DownloadButton from "../DownloadButton.svelte";
 
     let { data }: { data: PageData } = $props();
     const catalog = $derived(data.catalog);
@@ -81,6 +82,8 @@
     // so a filtered list can be reloaded, bookmarked and shared. Read after
     // mount: the page is prerendered, so the URL is not known at build time.
     let mounted = $state(false);
+    // Set once the #NAME link has been read (plain, not $state).
+    let linkRead = false;
     const VIEW_KEY = "rk86:catalog:view";
 
     onMount(async () => {
@@ -96,10 +99,18 @@
 
         await tick();
         // A link to one program (#NAME) scrolls to its card once the list is
-        // filtered as the URL says.
-        const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-        if (target) target.scrollIntoView();
-        else if (matchMedia("(pointer: fine)").matches) searchElement?.focus({ preventScroll: true });
+        // filtered as the URL says, and opens its details: the dialog in the
+        // tile view, the «Информация» table in the full view.
+        const hashName = location.hash ? decodeURIComponent(location.hash.slice(1)) : "";
+        const target = hashName ? document.getElementById(hashName) : null;
+        targetName = target ? hashName : "";
+        linkRead = true;
+        if (target) {
+            target.scrollIntoView();
+            const entry = catalog.find((e) => e.name === hashName);
+            if (entry && view === "compact") infoEntry = entry;
+            else if (entry) metaOpen = new Set([...metaOpen, entry.name]);
+        } else if (matchMedia("(pointer: fine)").matches) searchElement?.focus({ preventScroll: true });
     });
 
     $effect(() => {
@@ -109,7 +120,18 @@
         set("q", filter.trim());
         set("cat", category);
         set("sort", sort === "title" ? "title" : "");
+        if (linkRead && !targetName) url.hash = "";
         if (url.href !== location.href) replaceState(url, {});
+    });
+
+    // Searching or picking a section ends the #NAME link: the outline goes
+    // and the hash leaves the URL (in the effect above). linkRead only
+    // gates the runs caused by filter or category changes.
+    $effect(() => {
+        filter;
+        category;
+        if (!linkRead) return;
+        targetName = "";
     });
 
     $effect(() => {
@@ -120,6 +142,24 @@
     });
 
     let searchElement = $state<HTMLInputElement>();
+
+    // The program the #NAME link points to gets an outline. CSS :target
+    // misses it: the cards are rendered after mount (the saved view), when
+    // the browser has already matched the hash.
+    let targetName = $state("");
+
+    // Cards whose file data (addresses, checksum) is shown, by «Информация».
+    let metaOpen = $state(new Set<string>());
+
+    function toggleMeta(name: string) {
+        const next = new Set(metaOpen);
+        if (!next.delete(name)) next.add(name);
+        metaOpen = next;
+    }
+
+    function onHashChange() {
+        targetName = location.hash ? decodeURIComponent(location.hash.slice(1)) : "";
+    }
 
     // Screenshot viewer.
     let zoomEntry = $state<CatalogEntry | null>(null);
@@ -198,9 +238,32 @@
     // All programs open in one emulator tab, reused by later clicks, instead
     // of a new tab per click.
     const EMULATOR_TAB = "rk86-emulator";
+
+    // Stable link to one program: the catalog without filters plus #NAME,
+    // which scrolls to its card (and opens the details in the tile view).
+    const programLink = (entry: CatalogEntry) =>
+        new URL(`${resolve("/catalog")}#${encodeURIComponent(entry.name)}`, location.href).href;
+
+    // "Поделиться" copies the link and says so on the button for a moment.
+    let copiedName = $state("");
+    let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+    async function share(entry: CatalogEntry) {
+        const link = programLink(entry);
+        try {
+            await navigator.clipboard.writeText(link);
+        } catch {
+            // No clipboard access (insecure origin, denied): let the user copy it.
+            prompt("Ссылка на программу:", link);
+            return;
+        }
+        copiedName = entry.name;
+        clearTimeout(copiedTimer);
+        copiedTimer = setTimeout(() => (copiedName = ""), 2000);
+    }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} onscroll={onWindowScroll} onresize={measureZoom} />
+<svelte:window onhashchange={onHashChange} onkeydown={onWindowKeydown} onscroll={onWindowScroll} onresize={measureZoom} />
 
 <svelte:head>
     <title>Каталог программ — Радио-86РК</title>
@@ -230,10 +293,22 @@
         title="Только загрузить в память; запуск в Мониторе: G{hex4(entry.entry)}">Загрузить</a
     >
     {#if withDownload}
-    <a class="action download" href={staticUrl(`files/${entry.name}`)} download={entry.name} title="Сохранить файл {entry.name}"
-        >Скачать</a
-    >
+        <DownloadButton name={entry.name} buttonClass="action download" />
+        <button
+            type="button"
+            class="action share"
+            class:copied={copiedName === entry.name}
+            title="Скопировать ссылку на эту программу"
+            onclick={() => share(entry)}>{copiedName === entry.name ? "Ссылка скопирована ✓" : "Поделиться"}</button
+        >
     {/if}
+{/snippet}
+
+<!-- The file name is a direct link to the file as it is. -->
+{#snippet fileLink(entry: CatalogEntry)}
+    <a class="file-link" href={staticUrl(`files/${entry.name}`)} download={entry.name} title="Скачать {entry.name} как есть"
+        >{entry.name}</a
+    >
 {/snippet}
 
 {#snippet metaTable(entry: CatalogEntry)}
@@ -253,7 +328,8 @@
         <b>Запустить</b> — загрузить программу в эмулятор и сразу запустить.
         <b>Загрузить</b> — только загрузить в память; запустить её потом можно командой Монитора <code>G</code> с
         адресом из карточки.
-        <b>Скачать</b> — сохранить файл ленты. Эмулятор открывается в соседней вкладке, одной на все программы.
+        <b>Скачать</b> — сохранить файл ленты в выбранном формате (имя файла в карточке — ссылка на исходный файл).
+        <b>Поделиться</b> — скопировать ссылку на программу. Эмулятор открывается в соседней вкладке, одной на все программы.
     </p>
 
     <div class="sticky-header">
@@ -340,7 +416,7 @@
 
     {#if view === "full"}
         {#each filtered as entry (entry.name)}
-            <article class="card" id={entry.name}>
+            <article class="card" class:targeted={entry.name === targetName} id={entry.name}>
                 <div class="card-info">
                     <h2>
                         {@html entry.title}
@@ -350,10 +426,20 @@
                         <div class="description">{@html entry.description}</div>
                     {/if}
                     <div class="actions">{@render actions(entry)}</div>
-                    <details class="meta">
-                        <summary>{entry.name} · {entry.category} · {entry.size} байт</summary>
-                        {@render metaTable(entry)}
-                    </details>
+                    <div class="meta">
+                        <div>
+                            {@render fileLink(entry)} · {entry.category} · {entry.size} байт ·
+                            <button
+                                type="button"
+                                class="link-button meta-toggle"
+                                aria-expanded={metaOpen.has(entry.name)}
+                                onclick={() => toggleMeta(entry.name)}>Информация</button
+                            >
+                        </div>
+                        {#if metaOpen.has(entry.name)}
+                            {@render metaTable(entry)}
+                        {/if}
+                    </div>
                 </div>
                 <div class="card-screens">
                     {#each entry.screenshots as screenshot, si (screenshot)}
@@ -369,7 +455,7 @@
     {:else}
         <div class="tiles">
             {#each filtered as entry (entry.name)}
-                <article class="tile" id={entry.name}>
+                <article class="tile" class:targeted={entry.name === targetName} id={entry.name}>
                     {#if entry.screenshots.length > 0}
                         <button
                             type="button"
@@ -439,7 +525,7 @@
             {/if}
             <div class="actions">{@render actions(infoEntry)}</div>
             <div class="meta">
-                <div>{infoEntry.name} · {infoEntry.category} · {infoEntry.size} байт</div>
+                <div>{@render fileLink(infoEntry)} · {infoEntry.category} · {infoEntry.size} байт</div>
                 {@render metaTable(infoEntry)}
             </div>
         </div>
@@ -665,9 +751,19 @@
         margin-top: 1em;
         scroll-margin-top: 160px;
     }
-    .card:target,
-    .tile:target {
-        outline: 3px solid #4a9;
+    .card.targeted,
+    .tile.targeted {
+        outline: 3px solid #2e7d6b;
+        outline-offset: 2px;
+        animation: target-flash 1.2s ease-out 2;
+    }
+    @keyframes target-flash {
+        0% {
+            box-shadow: 0 0 0 10px rgba(46, 125, 107, 0.35);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(46, 125, 107, 0);
+        }
     }
     .card-info {
         flex: 1 1 55%;
@@ -741,17 +837,49 @@
     .action.load {
         background: #3f6596;
     }
-    .action.download {
+    .actions :global(.action) {
+        display: inline-block;
+        padding: 5px 14px;
+        border: none;
+        border-radius: 6px;
+        font: inherit;
+        font-size: 0.9em;
+        line-height: normal;
+        color: white;
+        cursor: pointer;
+    }
+    .actions :global(.action:hover) {
+        filter: brightness(0.9);
+    }
+    .actions :global(.action.download) {
         background: #666;
+    }
+    .action.share {
+        background: white;
+        color: #333;
+        border: 1px solid #bbb;
+        padding: 4px 13px;
+    }
+    .action.share.copied {
+        background: #e6f4ea;
+        border-color: #7cb98a;
+        color: #1e6b34;
+    }
+    .file-link {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    .file-link:hover {
+        color: #333;
     }
     .meta {
         margin-top: 0.6em;
         font-size: 0.8em;
         color: #666;
     }
-    .meta summary {
-        cursor: pointer;
-        width: fit-content;
+    .meta-toggle[aria-expanded="true"] {
+        text-decoration-style: dotted;
     }
     .meta table {
         margin-top: 0.3em;

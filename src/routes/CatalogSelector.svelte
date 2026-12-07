@@ -3,9 +3,8 @@
     import { staticUrl } from "#lib/static_url";
     import { tape_catalog } from "#lib/tape_catalog";
     import type { CatalogEntry } from "#lib/catalog_data";
-    import { parse_rk86_binary, file_ext } from "#lib/core/rk86_file_parser.js";
-    import { emit_rk86_binary, replace_ext, RK86_EXTENSIONS } from "#lib/core/rk86_file_emit.js";
     import { onMount } from "svelte";
+    import DownloadButton from "./DownloadButton.svelte";
 
     let {
         onrun,
@@ -125,39 +124,7 @@
     const selectedName = $derived(filtered[selectedIndex]);
     const selectedEntry = $derived(selectedName ? byName.get(selectedName) : undefined);
 
-    const selectedExt = $derived(selectedName ? file_ext(selectedName).toLowerCase() : "");
-
-    let downloadExt = $state("");
-    $effect(() => {
-        downloadExt = selectedExt;
-    });
-
     const hex4 = (n: number) => n.toString(16).toUpperCase().padStart(4, "0");
-
-    async function downloadAs(name: string, targetExt: string) {
-        const sourceExt = file_ext(name).toLowerCase();
-        const outName = replace_ext(name, targetExt);
-        if (targetExt === sourceExt) {
-            triggerDownload(`${staticUrl(`files/${name}`)}`, outName);
-            return;
-        }
-        const response = await fetch(`${staticUrl(`files/${name}`)}`);
-        const buf = await response.arrayBuffer();
-        const file = parse_rk86_binary(name, Array.from(new Uint8Array(buf)));
-        const bytes = emit_rk86_binary(targetExt, file.start, file.end, file.image);
-        const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/octet-stream" }));
-        triggerDownload(url, outName);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    function triggerDownload(href: string, name: string) {
-        const a = document.createElement("a");
-        a.href = href;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-    }
 
     function handleKeydown(e: KeyboardEvent) {
         e.stopPropagation();
@@ -259,12 +226,13 @@
                     {#if selectedEntry}
                         <button type="button" class="debug-button" onclick={() => debugFile(selectedName, selectedEntry.entry)}>Отладка</button>
                     {/if}
-                    <button type="button" class="download-button" onclick={() => downloadAs(selectedName, downloadExt)}>Скачать</button>
-                    <select class="format-select" bind:value={downloadExt} title="Формат файла">
-                        {#each RK86_EXTENSIONS as ext}
-                            <option value={ext}>.{ext}</option>
-                        {/each}
-                    </select>
+                    <DownloadButton name={selectedName} buttonClass="download-button" theme="dark" />
+                    <a
+                        class="catalog-link"
+                        href="{resolve('/catalog')}#{encodeURIComponent(selectedName)}"
+                        target="_blank"
+                        rel="noopener">открыть в каталоге</a
+                    >
                 </div>
             {/if}
             {#if selectedEntry}
@@ -429,7 +397,6 @@
     }
     .run-button,
     .load-button,
-    .download-button,
     .debug-button {
         padding: 4px 12px;
         border: none;
@@ -454,22 +421,31 @@
     .load-button:hover {
         background: #79c;
     }
-    .download-button {
+    .actions :global(.download-button) {
+        padding: 4px 12px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.9em;
+        color: white;
+        font-family: inherit;
+        line-height: normal;
         background: #888;
     }
-    .download-button:hover {
+    .actions :global(.download-button:hover) {
         background: #999;
     }
-    .format-select {
-        background: #444;
+    .catalog-link {
+        align-self: center;
+        margin-left: 4px;
+        font-size: 0.85em;
+        color: #aaa;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        white-space: nowrap;
+    }
+    .catalog-link:hover {
         color: white;
-        border: 1px solid #666;
-        border-radius: 4px;
-        padding: 3px 6px;
-        font-size: 0.9em;
-        font-family: inherit;
-        cursor: pointer;
-        margin-left: -4px;
     }
     .debug-button {
         background: #b85;
