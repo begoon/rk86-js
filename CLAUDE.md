@@ -184,7 +184,12 @@ on every build/dev.
   file in two categories fails the build.
 - `/catalog` keeps the search, category and sort in the URL (`?q=`,
   `?cat=`, `?sort=title`), read after mount (the page is prerendered);
-  each card and tile has `id=<file name>` for `#NAME` links. Tiles are
+  each card and tile has `id=<file name>` for `#NAME` links (a `#NAME`
+  link opens the details dialog in the tile view; «Поделиться» copies
+  `/catalog#NAME`, and the emulator's selector links there with
+  «открыть в каталоге»). «Скачать» in both is `DownloadButton.svelte`:
+  a format menu (popover) that converts via `$lib/web/download_as.ts`;
+  the file name in the details is the direct link to the file. Tiles are
   the default view; the choice is kept per browser (localStorage
   `rk86:catalog:view`). Run/load links open one named emulator tab
   (`target="rk86-emulator"`).
