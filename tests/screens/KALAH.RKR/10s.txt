@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,24 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 14,26 color color1 ready 1
 
 
 
@@ -25,7 +25,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,24 colo
          1                                       0
               4     3     3     3     3     3
 
-
+        ХОД :
 
 
 

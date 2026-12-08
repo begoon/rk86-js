@@ -4,7 +4,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
 
          *** STONEFIELD ***    DEVILS:     TIME:00    GEAR:     RATE:
    ▛▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▌
-   ▌    ✿                                                         ▌
+   ▌                                                              ▌
    ▌              █▌      █▌█▌█▌              █▌                  ▌
    ▌    █▌  █▌█▌        █▌    █▌    █▌                █▌          ▌
    ▌            █▌█▌    █▌  █▌█▌                    █▌            ▌
@@ -21,7 +21,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
    ▌            █▌  █▌            █▌          █▌                  ▌
    ▌          █▌█▌              █▌                █▌  █▌          ▌
    ▌    █▌  █▌            █▌                  █▌                  ▌
-   ▌    █▌  █▌            █▌█▌          █▌                        ▌
+   ▌    █▌  █▌    ✿       █▌█▌          █▌                        ▌
    ▌          █▌                      █▌            █▌            ▌
    ▌  █▌      █▌          █▌█▌                    █▌              ▌
    ▌      █▌█▌        █▌  █▌                █▌█▌          █▌█▌    ▌

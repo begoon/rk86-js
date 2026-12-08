@@ -4,10 +4,8 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
        SSS                                                       SSS
        SSS                                                       SSS
-       SSS                                                       SSS
-       SSS                                                       SSS
+       SSS                                                  O    SSS
        SSS                                                    O  SSS
-       SSS                                                      OSSS
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
@@ -22,10 +20,12 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
-       SSS                     O                                 SSS
+       SSS                   O                                   SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
 
-          ВРЕМЯ 0115      СЧЕТ 0000            00000   ВСЕГО  03    ПОПЫТКИ
+          ВРЕМЯ 0116      СЧЕТ 0000            00000   ВСЕГО  03    ПОПЫТКИ

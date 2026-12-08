@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 68,17 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 68,18 color color1 ready 1
 
 
 
@@ -17,7 +17,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 68,17 col
                                          X         X
                                     Y   X           X
                                    XXXXX             XX          -+-
-                                  X                    X
+                                  X                    X          O-+
                                  X                      X      ========
                            I   XX                        XX    !      !
                           XXXXX                            X   !      !
