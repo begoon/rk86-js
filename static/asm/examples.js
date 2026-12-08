@@ -19,6 +19,7 @@ window.asm8Examples = [
     { name: "noise", filename: "noise.asm" },
     { name: "colortest", filename: "colortest.asm" },
     { name: "hwid", filename: "hwid.asm" },
+    { name: "hwscroll", filename: "hwscroll.asm" },
     { name: "banner", filename: "banner.asm" },
     { name: "pong", filename: "pong.asm" },
     { name: "sokoban", filename: "sokoban.asm" },
