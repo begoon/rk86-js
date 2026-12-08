@@ -60,6 +60,16 @@ for other platforms.
   Actions publishes with trusted publishing (see RELEASING.md)
 - `just build-asm` — assemble i8080 programs in `info/asm/`
 
+### Comparing with Emu80
+
+To check how a program behaves in a reference emulator, run it in the
+online Emu80 by passing the file URL in `run`:
+
+https://online.emu80.org/?platform=rk86&run=https://rk86.ru/files/hwscroll.rk
+
+Any file published under https://rk86.ru/files/ can be loaded the same
+way.
+
 ## Structure
 
 ```
