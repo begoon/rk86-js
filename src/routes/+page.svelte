@@ -1092,6 +1092,17 @@
     />
 {/if}
 
+<input
+    bind:this={uploadInput}
+    style="display: none"
+    type="file"
+    onchange={async (e) => {
+        const file = (e.target as HTMLInputElement).files?.[0];
+        if (file) await machine?.uploadFile(file);
+        if (uploadInput) uploadInput.value = "";
+    }}
+/>
+
 <dialog
     id="catalog-dialog"
     bind:this={catalogDialog}
