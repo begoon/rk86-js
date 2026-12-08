@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // @bun
-// ../rk86-js/node_modules/asm8080/dist/asm8.js
+// node_modules/asm8080/dist/asm8.js
 class AsmError extends Error {
   line;
   column;
@@ -1138,7 +1138,7 @@ import { basename } from "path";
 // packages/rk86/package.json
 var package_default = {
   name: "rk86",
-  version: "2.0.34",
+  version: "2.0.35",
   description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
@@ -1798,7 +1798,7 @@ class I8080 {
         break;
       }
       case 118:
-        cpu_cycles = 4;
+        cpu_cycles = 7;
         this.pc = this.pc - 1 & 65535;
         break;
       case 128:
@@ -1917,7 +1917,7 @@ class I8080 {
       case 209:
       case 225:
       case 241: {
-        cpu_cycles = 11;
+        cpu_cycles = 10;
         const r = (opcode & 48) >> 3;
         const w16 = this.pop();
         if (r != 6) {
@@ -2159,12 +2159,151 @@ var parse_rk86_binary = (name, input) => {
     file.entry = file.entry != null ? file.entry : file.start;
     if (file.name == "PVO.GAM")
       file.entry = 13312;
+    if (file.name == "DSSM-CPM.RKR")
+      file.entry = 256;
   }
   return file;
 };
 function extact_metadata(text) {
   const initial = {};
   return [...text.matchAll(/!([^ =\t\n\r]+?)=([^ \t\r\n]+)/g)].map((group) => group.slice(1)).reduce((a, [key, value]) => (a[key] = value, a), initial);
+}
+
+// src/lib/core/rk86_charmap.ts
+var charMap = {
+  0: " ",
+  1: "\u2598",
+  2: "\u259D",
+  3: "\u2580",
+  4: "\u2597",
+  5: "\u259A",
+  6: "\u2590",
+  7: "\u259C",
+  8: " ",
+  9: "\u273F",
+  10: " ",
+  11: "\u2191",
+  12: " ",
+  13: " ",
+  14: "\u25C0",
+  15: "\u25BC",
+  16: "\u2596",
+  17: "\u258C",
+  18: "\u259E",
+  19: "\u259B",
+  20: "\u2584",
+  21: "\u2599",
+  22: "\u259F",
+  23: "\u2588",
+  24: " ",
+  25: " ",
+  26: " ",
+  27: "\u2502",
+  28: "\u2500",
+  29: "\u25B6",
+  30: "\u2310",
+  31: " ",
+  32: " ",
+  33: "!",
+  34: '"',
+  35: "#",
+  36: "$",
+  37: "%",
+  38: "&",
+  39: "'",
+  40: "(",
+  41: ")",
+  42: "*",
+  43: "+",
+  44: ",",
+  45: "-",
+  46: ".",
+  47: "/",
+  48: "0",
+  49: "1",
+  50: "2",
+  51: "3",
+  52: "4",
+  53: "5",
+  54: "6",
+  55: "7",
+  56: "8",
+  57: "9",
+  58: ":",
+  59: ";",
+  60: "<",
+  61: "=",
+  62: ">",
+  63: "?",
+  64: "@",
+  65: "A",
+  66: "B",
+  67: "C",
+  68: "D",
+  69: "E",
+  70: "F",
+  71: "G",
+  72: "H",
+  73: "I",
+  74: "J",
+  75: "K",
+  76: "L",
+  77: "M",
+  78: "N",
+  79: "O",
+  80: "P",
+  81: "Q",
+  82: "R",
+  83: "S",
+  84: "T",
+  85: "U",
+  86: "V",
+  87: "W",
+  88: "X",
+  89: "Y",
+  90: "Z",
+  91: "[",
+  92: "\\",
+  93: "]",
+  94: "^",
+  95: "_",
+  96: "\u042E",
+  97: "\u0410",
+  98: "\u0411",
+  99: "\u0426",
+  100: "\u0414",
+  101: "\u0415",
+  102: "\u0424",
+  103: "\u0413",
+  104: "\u0425",
+  105: "\u0418",
+  106: "\u0419",
+  107: "\u041A",
+  108: "\u041B",
+  109: "\u041C",
+  110: "\u041D",
+  111: "\u041E",
+  112: "\u041F",
+  113: "\u042F",
+  114: "\u0420",
+  115: "\u0421",
+  116: "\u0422",
+  117: "\u0423",
+  118: "\u0416",
+  119: "\u0412",
+  120: "\u042C",
+  121: "\u042B",
+  122: "\u0417",
+  123: "\u0428",
+  124: "\u042D",
+  125: "\u0429",
+  126: "\u0427",
+  127: "\u2588"
+};
+for (let i = 0;i < 128; i++)
+  charMap[128 + i] = charMap[i];
+function rk86char(byte) {
+  return charMap[byte & 255] ?? "\xB7";
 }
 
 // src/lib/core/rk86_font.ts
@@ -2778,169 +2917,91 @@ class Memory {
   }
 }
 
-// src/lib/core/rk86_runner.ts
-class Runner {
-  paused = false;
-  turbo = false;
-  hardware_id_enabled = false;
-  stc_streak = 0;
-  tracer = null;
-  last_instructions = [];
-  total_ticks = 0;
-  total_instructions = 0;
-  last_iff = 0;
-  sound = null;
-  sound_factory;
-  instructions_per_millisecond = 0;
-  ticks_per_millisecond = 0;
-  FREQ = 1780000;
-  execute_timer;
-  machine;
-  BATCH_TICKS;
-  TICKS_PER_WALL_MS;
-  constructor(machine) {
-    this.machine = machine;
-    this.BATCH_TICKS = this.FREQ / 100;
-    this.TICKS_PER_WALL_MS = this.FREQ / 1000;
-    this.machine.io.interrupt = (iff) => this.interrupt(iff);
-    this.machine.cpu.jump(this.machine.memory.profile.boot_address);
-  }
-  interrupt(iff) {
-    if (!this.sound || this.turbo)
-      return;
-    if (this.last_iff == iff)
-      return;
-    this.last_iff = iff;
-    this.sound.out(iff, this.total_ticks);
-  }
-  init_sound(enabled) {
-    if (enabled && this.sound == null && this.sound_factory) {
-      this.sound = this.sound_factory();
-      this.machine.log("\u0437\u0432\u0443\u043A \u0432\u043A\u043B\u044E\u0447\u0435\u043D");
-    } else if (!enabled) {
-      this.sound?.done?.();
-      this.sound = null;
-      this.machine.log("\u0437\u0432\u0443\u043A \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D");
-    }
-  }
-  execute(options = {}) {
-    const { terminate_address, on_terminate, exit_on_halt, on_halt, on_batch_complete } = options;
-    if (options.turbo !== undefined)
-      this.turbo = options.turbo;
-    clearTimeout(this.execute_timer);
-    const QUANTUM_BUDGET_MS = 5;
-    const TURBO_BUDGET_MS = 50;
-    const MAX_DT_MS = 100;
-    const PAUSED_TICK_MS = 50;
-    const PERF_WINDOW_MS = 500;
-    let next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
-    let last_call_time = performance.now();
-    let perf_window_start_wall = last_call_time;
-    let perf_window_start_instructions = this.total_instructions;
-    let perf_window_start_ticks = this.total_ticks;
-    const tick = () => {
-      if (this.paused) {
-        last_call_time = performance.now();
-        perf_window_start_wall = last_call_time;
-        perf_window_start_instructions = this.total_instructions;
-        perf_window_start_ticks = this.total_ticks;
-        next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
-        this.execute_timer = setTimeout(tick, PAUSED_TICK_MS);
-        return;
-      }
-      const call_start = performance.now();
-      const dt_ms = Math.min(call_start - last_call_time, MAX_DT_MS);
-      last_call_time = call_start;
-      const target_total = this.turbo ? Number.POSITIVE_INFINITY : this.total_ticks + dt_ms * this.TICKS_PER_WALL_MS;
-      const deadline = call_start + (this.turbo ? TURBO_BUDGET_MS : QUANTUM_BUDGET_MS);
-      let terminated = false;
-      while (!this.paused && !terminated && this.total_ticks < target_total && performance.now() < deadline) {
-        if (this.tracer) {
-          this.tracer("before");
-          if (this.paused)
-            break;
-        }
-        this.last_instructions.push(this.machine.cpu.pc);
-        if (this.last_instructions.length > 5)
-          this.last_instructions.shift();
-        const opcode_pc = this.machine.cpu.pc;
-        this.machine.memory.invalidate_access_variables();
-        const instruction_ticks = this.machine.cpu.instruction();
-        this.total_ticks += instruction_ticks;
-        this.total_instructions += 1;
-        if (this.hardware_id_enabled) {
-          if (this.machine.memory.read_raw(opcode_pc) === 55) {
-            if (++this.stc_streak >= 4) {
-              this.stc_streak = 0;
-              this.fire_hardware_id();
+// src/lib/core/rk86_screen_cells.ts
+function vg75_ends_screen(code) {
+  return (code & 2) !== 0;
+}
+function vg75_stops_dma(code) {
+  return (code & 1) !== 0;
+}
+function dma_ring_size(machine) {
+  const { memory, screen } = machine;
+  return memory.video_memory_size || screen.width * screen.height;
+}
+function decode_frame(machine, start_offset, build = true) {
+  const { screen, memory } = machine;
+  const width = screen.width;
+  const base = screen.video_memory_base;
+  const size = dma_ring_size(machine);
+  const transparent = screen.transparent_attr;
+  let offset = start_offset % size;
+  let fetched = 0;
+  const fetch2 = () => {
+    if (fetched === size)
+      return -1;
+    fetched++;
+    const value = memory.read_raw(base + offset & 65535);
+    offset = offset + 1 === size ? 0 : offset + 1;
+    return value;
+  };
+  let latchedAttrs = 0;
+  let blink = false;
+  let stop = 0;
+  let blanked = 0;
+  const rows = [];
+  for (let y = 0;y < screen.height; ++y) {
+    stop &= ~1;
+    blanked &= ~1;
+    const cells = build ? new Array(width) : [];
+    for (let x = 0;x < width; ++x) {
+      let ch = 0;
+      let isFA = false;
+      if (!stop) {
+        const raw = fetch2();
+        if (raw < 0) {
+          stop = 4;
+          blanked = 2;
+        } else if (raw >= 240) {
+          stop = vg75_stops_dma(raw) ? raw & 3 : 0;
+          blanked = vg75_ends_screen(raw) ? 2 : 1;
+          if (x === width - 1)
+            stop &= ~1;
+        } else if (raw >= 192) {} else if (raw >= 128) {
+          latchedAttrs = raw;
+          blink = (raw & 2) !== 0;
+          isFA = true;
+          if (transparent) {
+            let next = fetch2();
+            while (next >= 128 && next < 192) {
+              latchedAttrs = next;
+              blink = (next & 2) !== 0;
+              next = fetch2();
             }
-          } else {
-            this.stc_streak = 0;
+            ch = next < 0 ? 0 : next & 127;
           }
-        }
-        if (this.tracer) {
-          this.tracer("after");
-          if (this.paused)
-            break;
-        }
-        if (this.machine.ui.visualizer_visible && this.machine.ui.on_visualizer_hit) {
-          this.machine.ui.on_visualizer_hit(this.machine.memory.read_raw(this.machine.cpu.pc));
-        }
-        if (terminate_address !== undefined && this.machine.cpu.pc === terminate_address) {
-          on_terminate?.();
-          return;
-        }
-        if (this.machine.memory.read_raw(this.machine.cpu.pc) === 118) {
-          if (exit_on_halt) {
-            on_terminate?.();
-            return;
-          }
-          if (on_halt && on_halt()) {
-            terminated = true;
-            break;
-          }
-        }
-        if (this.total_ticks >= next_batch_boundary) {
-          this.machine.screen.tick_cursor(this.total_ticks, this.FREQ * (this.machine.screen.cursor_rate / 1000));
-          on_batch_complete?.();
-          next_batch_boundary += this.BATCH_TICKS;
+        } else {
+          ch = raw;
         }
       }
-      const window_elapsed = performance.now() - perf_window_start_wall;
-      if (window_elapsed >= PERF_WINDOW_MS) {
-        this.instructions_per_millisecond = (this.total_instructions - perf_window_start_instructions) / window_elapsed;
-        this.ticks_per_millisecond = (this.total_ticks - perf_window_start_ticks) / window_elapsed;
-        perf_window_start_wall = performance.now();
-        perf_window_start_instructions = this.total_instructions;
-        perf_window_start_ticks = this.total_ticks;
-      }
-      this.execute_timer = setTimeout(tick, 0);
-    };
-    tick();
+      if (blanked)
+        ch = 0;
+      if (build)
+        cells[x] = { ch, attrs: latchedAttrs, blink, isFA };
+    }
+    if (build)
+      rows.push(cells);
   }
-  pause() {
-    this.paused = true;
-  }
-  resume() {
-    this.paused = false;
-  }
-  reset() {
-    this.machine.cpu.jump(this.machine.memory.profile.boot_address);
-    this.machine.keyboard.reset();
-  }
-  fire_hardware_id() {
-    const colorIdx = COLOR_MODES.indexOf(this.machine.screen.color_mode);
-    this.machine.cpu.set_a(1);
-    this.machine.cpu.set_b(colorIdx < 0 ? 0 : colorIdx);
-    this.machine.cpu.set_c(this.turbo ? 1 : 0);
-    this.machine.cpu.cf = 0;
-  }
+  return { rows, end_offset: offset, dma_stopped: (stop & 2) !== 0 };
+}
+function decode_screen(machine) {
+  return decode_frame(machine, machine.screen.dma_offset).rows;
 }
 
 // src/lib/core/rk86_screen.ts
 class Screen {
   static CHAR_CLOCK_HZ = 8000000 / 6;
   static #IDLE_RENDER_MS = 40;
+  static BLINK_PHASE_MS = 320;
   machine;
   cursor_rate;
   scale_x;
@@ -2959,10 +3020,12 @@ class Screen {
   char_height = 10;
   underline_scanline = 7;
   color_mode = DEFAULT_COLOR_MODE;
+  tv_crop = false;
   ready = false;
   hrtc_chars = 8;
   vrtc_rows = 1;
   render_mode = "vg75";
+  dma_offset = 0;
   renderer;
   render_timer;
   render_frame;
@@ -2994,7 +3057,8 @@ class Screen {
       video_memory_size: h16(this.video_memory_size),
       light_pen_x: this.light_pen_x,
       light_pen_y: this.light_pen_y,
-      light_pen_active: this.light_pen_active
+      light_pen_active: this.light_pen_active,
+      dma_offset: this.dma_offset
     };
   }
   import(snapshot) {
@@ -3011,10 +3075,14 @@ class Screen {
     this.light_pen_x = h(snapshot.light_pen_x);
     this.light_pen_y = h(snapshot.light_pen_y);
     this.light_pen_active = h(snapshot.light_pen_active);
+    this.imported_dma_offset = h(snapshot.dma_offset ?? 0);
   }
+  imported_dma_offset = 0;
   apply_import() {
     this.set_geometry(this.width, this.height);
     this.set_video_memory(this.video_memory_base);
+    this.dma_offset = this.imported_dma_offset;
+    this.frame_ticks = -1;
   }
   start(renderer) {
     this.stop();
@@ -3048,6 +3116,28 @@ class Screen {
     while (total_ticks - this.last_flip_ticks >= ticks_per_flip) {
       this.cursor_state = !this.cursor_state;
       this.last_flip_ticks += ticks_per_flip;
+    }
+  }
+  blink_off = false;
+  tick_blink(total_ticks, ticks_per_phase) {
+    this.blink_off = !this.machine.runner.turbo && Math.floor(total_ticks / ticks_per_phase) % 2 === 1;
+  }
+  frame_ticks = -1;
+  tick_frame(total_ticks, ticks_per_ms) {
+    if (!this.ready || this.frame_ticks < 0 || total_ticks < this.frame_ticks) {
+      this.frame_ticks = total_ticks;
+      return;
+    }
+    const period = this.frame_period_ms() * ticks_per_ms;
+    let frames = 0;
+    while (total_ticks - this.frame_ticks >= period) {
+      const frame = decode_frame(this.machine, this.dma_offset, false);
+      this.dma_offset = frame.dma_stopped ? frame.end_offset : 0;
+      this.frame_ticks += period;
+      if (++frames === 8) {
+        this.frame_ticks = total_ticks;
+        break;
+      }
     }
   }
   render_loop = () => {
@@ -3092,6 +3182,7 @@ class Screen {
   last_video_memory_base = -1;
   set_video_memory(base) {
     this.video_memory_base = base;
+    this.dma_offset = 0;
     this.machine.ui.update_video_memory_address(this.video_memory_base);
     if (this.last_video_memory_base === this.video_memory_base)
       return;
@@ -3103,6 +3194,183 @@ class Screen {
   set_cursor(x, y) {
     this.cursor_x = x;
     this.cursor_y = y;
+  }
+}
+
+// src/lib/core/rk86_runner.ts
+class Runner {
+  paused = false;
+  turbo = false;
+  hardware_id_enabled = false;
+  stc_streak = 0;
+  tracer = null;
+  last_instructions = [];
+  total_ticks = 0;
+  total_instructions = 0;
+  last_iff = 0;
+  sound = null;
+  sound_factory;
+  instructions_per_millisecond = 0;
+  ticks_per_millisecond = 0;
+  FREQ = 1780000;
+  execute_timer;
+  next_batch_boundary = 0;
+  machine;
+  BATCH_TICKS;
+  TICKS_PER_WALL_MS;
+  constructor(machine) {
+    this.machine = machine;
+    this.BATCH_TICKS = this.FREQ / 100;
+    this.TICKS_PER_WALL_MS = this.FREQ / 1000;
+    this.next_batch_boundary = this.BATCH_TICKS;
+    this.machine.io.interrupt = (iff) => this.interrupt(iff);
+    this.machine.cpu.jump(this.machine.memory.profile.boot_address);
+  }
+  interrupt(iff) {
+    if (!this.sound || this.turbo)
+      return;
+    if (this.last_iff == iff)
+      return;
+    this.last_iff = iff;
+    this.sound.out(iff, this.total_ticks);
+  }
+  init_sound(enabled) {
+    if (enabled && this.sound == null && this.sound_factory) {
+      this.sound = this.sound_factory();
+      this.machine.log("\u0437\u0432\u0443\u043A \u0432\u043A\u043B\u044E\u0447\u0435\u043D");
+    } else if (!enabled) {
+      this.sound?.done?.();
+      this.sound = null;
+      this.machine.log("\u0437\u0432\u0443\u043A \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D");
+    }
+  }
+  execute(options = {}) {
+    const { terminate_address, on_terminate, exit_on_halt, on_halt, on_batch_complete } = options;
+    if (options.turbo !== undefined)
+      this.turbo = options.turbo;
+    clearTimeout(this.execute_timer);
+    const QUANTUM_BUDGET_MS = 5;
+    const TURBO_BUDGET_MS = 50;
+    const MAX_DT_MS = 100;
+    const PAUSED_TICK_MS = 50;
+    const PERF_WINDOW_MS = 500;
+    this.next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
+    let last_call_time = performance.now();
+    let perf_window_start_wall = last_call_time;
+    let perf_window_start_instructions = this.total_instructions;
+    let perf_window_start_ticks = this.total_ticks;
+    const tick = () => {
+      if (this.paused) {
+        last_call_time = performance.now();
+        perf_window_start_wall = last_call_time;
+        perf_window_start_instructions = this.total_instructions;
+        perf_window_start_ticks = this.total_ticks;
+        this.next_batch_boundary = this.total_ticks + this.BATCH_TICKS;
+        this.execute_timer = setTimeout(tick, PAUSED_TICK_MS);
+        return;
+      }
+      const call_start = performance.now();
+      const dt_ms = Math.min(call_start - last_call_time, MAX_DT_MS);
+      last_call_time = call_start;
+      const target_total = this.turbo ? Number.POSITIVE_INFINITY : this.total_ticks + dt_ms * this.TICKS_PER_WALL_MS;
+      const deadline = call_start + (this.turbo ? TURBO_BUDGET_MS : QUANTUM_BUDGET_MS);
+      let terminated = false;
+      while (!this.paused && !terminated && this.total_ticks < target_total && performance.now() < deadline) {
+        if (this.tracer) {
+          this.tracer("before");
+          if (this.paused)
+            break;
+        }
+        this.step();
+        if (this.tracer) {
+          this.tracer("after");
+          if (this.paused)
+            break;
+        }
+        if (this.machine.ui.visualizer_visible && this.machine.ui.on_visualizer_hit) {
+          this.machine.ui.on_visualizer_hit(this.machine.memory.read_raw(this.machine.cpu.pc));
+        }
+        if (terminate_address !== undefined && this.machine.cpu.pc === terminate_address) {
+          on_terminate?.();
+          return;
+        }
+        if (this.machine.memory.read_raw(this.machine.cpu.pc) === 118) {
+          if (exit_on_halt) {
+            on_terminate?.();
+            return;
+          }
+          if (on_halt && on_halt()) {
+            terminated = true;
+            break;
+          }
+        }
+        if (this.total_ticks >= this.next_batch_boundary)
+          this.batch_hooks(on_batch_complete);
+      }
+      if (this.sound && !this.turbo)
+        this.sound.sync?.(this.total_ticks);
+      const window_elapsed = performance.now() - perf_window_start_wall;
+      if (window_elapsed >= PERF_WINDOW_MS) {
+        this.instructions_per_millisecond = (this.total_instructions - perf_window_start_instructions) / window_elapsed;
+        this.ticks_per_millisecond = (this.total_ticks - perf_window_start_ticks) / window_elapsed;
+        perf_window_start_wall = performance.now();
+        perf_window_start_instructions = this.total_instructions;
+        perf_window_start_ticks = this.total_ticks;
+      }
+      this.execute_timer = setTimeout(tick, 0);
+    };
+    tick();
+  }
+  step() {
+    this.last_instructions.push(this.machine.cpu.pc);
+    if (this.last_instructions.length > 5)
+      this.last_instructions.shift();
+    const opcode_pc = this.machine.cpu.pc;
+    this.machine.memory.invalidate_access_variables();
+    this.total_ticks += this.machine.cpu.instruction();
+    this.total_instructions += 1;
+    if (this.hardware_id_enabled) {
+      if (this.machine.memory.read_raw(opcode_pc) === 55) {
+        if (++this.stc_streak >= 4) {
+          this.stc_streak = 0;
+          this.fire_hardware_id();
+        }
+      } else {
+        this.stc_streak = 0;
+      }
+    }
+  }
+  batch_hooks(on_batch_complete) {
+    const screen = this.machine.screen;
+    screen.tick_cursor(this.total_ticks, this.FREQ * (screen.cursor_rate / 1000));
+    screen.tick_blink(this.total_ticks, this.FREQ * (Screen.BLINK_PHASE_MS / 1000));
+    screen.tick_frame(this.total_ticks, this.TICKS_PER_WALL_MS);
+    on_batch_complete?.();
+    this.next_batch_boundary += this.BATCH_TICKS;
+  }
+  run_until(target_ticks, on_batch_complete) {
+    while (this.total_ticks < target_ticks) {
+      this.step();
+      if (this.total_ticks >= this.next_batch_boundary)
+        this.batch_hooks(on_batch_complete);
+    }
+  }
+  pause() {
+    this.paused = true;
+  }
+  resume() {
+    this.paused = false;
+  }
+  reset() {
+    this.machine.cpu.jump(this.machine.memory.profile.boot_address);
+    this.machine.keyboard.reset();
+  }
+  fire_hardware_id() {
+    const colorIdx = COLOR_MODES.indexOf(this.machine.screen.color_mode);
+    this.machine.cpu.set_a(1);
+    this.machine.cpu.set_b(colorIdx < 0 ? 0 : colorIdx);
+    this.machine.cpu.set_c(this.turbo ? 1 : 0);
+    this.machine.cpu.cf = 0;
   }
 }
 
@@ -3286,141 +3554,6 @@ function asm_to_rk(source) {
 
 // src/lib/terminal/rk86_terminal.ts
 var UPLOAD_SERVER = "https://rk86.vercel.app";
-var charMap = {
-  0: " ",
-  1: "\u2598",
-  2: "\u259D",
-  3: "\u2580",
-  4: "\u2597",
-  5: "\u259A",
-  6: "\u2590",
-  7: "\u259C",
-  8: " ",
-  9: "\u273F",
-  10: " ",
-  11: "\u2191",
-  12: " ",
-  13: " ",
-  14: "\u25C0",
-  15: "\u25BC",
-  16: "\u2596",
-  17: "\u258C",
-  18: "\u259E",
-  19: "\u259B",
-  20: "\u2584",
-  21: "\u2599",
-  22: "\u259F",
-  23: "\u2588",
-  24: " ",
-  25: " ",
-  26: " ",
-  27: "\u2502",
-  28: "\u2500",
-  29: "\u25B6",
-  30: "\u2310",
-  31: " ",
-  32: " ",
-  33: "!",
-  34: '"',
-  35: "#",
-  36: "$",
-  37: "%",
-  38: "&",
-  39: "'",
-  40: "(",
-  41: ")",
-  42: "*",
-  43: "+",
-  44: ",",
-  45: "-",
-  46: ".",
-  47: "/",
-  48: "0",
-  49: "1",
-  50: "2",
-  51: "3",
-  52: "4",
-  53: "5",
-  54: "6",
-  55: "7",
-  56: "8",
-  57: "9",
-  58: ":",
-  59: ";",
-  60: "<",
-  61: "=",
-  62: ">",
-  63: "?",
-  64: "@",
-  65: "A",
-  66: "B",
-  67: "C",
-  68: "D",
-  69: "E",
-  70: "F",
-  71: "G",
-  72: "H",
-  73: "I",
-  74: "J",
-  75: "K",
-  76: "L",
-  77: "M",
-  78: "N",
-  79: "O",
-  80: "P",
-  81: "Q",
-  82: "R",
-  83: "S",
-  84: "T",
-  85: "U",
-  86: "V",
-  87: "W",
-  88: "X",
-  89: "Y",
-  90: "Z",
-  91: "[",
-  92: "\\",
-  93: "]",
-  94: "^",
-  95: "_",
-  96: "\u042E",
-  97: "\u0410",
-  98: "\u0411",
-  99: "\u0426",
-  100: "\u0414",
-  101: "\u0415",
-  102: "\u0424",
-  103: "\u0413",
-  104: "\u0425",
-  105: "\u0418",
-  106: "\u0419",
-  107: "\u041A",
-  108: "\u041B",
-  109: "\u041C",
-  110: "\u041D",
-  111: "\u041E",
-  112: "\u041F",
-  113: "\u042F",
-  114: "\u0420",
-  115: "\u0421",
-  116: "\u0422",
-  117: "\u0423",
-  118: "\u0416",
-  119: "\u0412",
-  120: "\u042C",
-  121: "\u042B",
-  122: "\u0417",
-  123: "\u0428",
-  124: "\u042D",
-  125: "\u0429",
-  126: "\u0427",
-  127: "\u2588"
-};
-for (let i = 0;i < 128; i++)
-  charMap[128 + i] = charMap[i];
-function rk86char(byte) {
-  return charMap[byte & 255] ?? "\xB7";
-}
 
 class TerminalUI {
   canvas = { getContext: () => null, width: 0, height: 0 };
@@ -3467,85 +3600,11 @@ class TerminalRenderer {
 `;
     const transparent = screen.transparent_attr;
     const offset = hasCellOffset(mode) && !transparent;
-    const blinkOff = Math.floor(Date.now() / 320) % 2 === 1;
-    const FA_PENDING = -1;
-    let addr = screen.video_memory_base;
-    let frameStopped = false;
-    let latchedAttrs = 0;
-    let blink = false;
+    const blinkOff = screen.blink_off;
+    const rows = decode_screen(this.machine);
     for (let y = 0;y < screen.height; y++) {
       let line = `${dim}\u2502${reset}`;
-      const cells = new Array(w);
-      if (transparent) {
-        const fifo = [];
-        let fifoFlag = false;
-        let cellCount = 0;
-        let rowStopped = frameStopped;
-        let bytesFetched = 0;
-        while (cellCount < w && !rowStopped) {
-          const raw = memory.read(addr + bytesFetched);
-          bytesFetched++;
-          if (fifoFlag) {
-            fifo.push(raw);
-            fifoFlag = false;
-            continue;
-          }
-          if (raw >= 240) {
-            cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-            rowStopped = true;
-            if (raw >= 248)
-              frameStopped = true;
-          } else if (raw >= 192) {
-            cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-          } else if (raw >= 128) {
-            latchedAttrs = raw;
-            blink = (raw & 2) !== 0;
-            cells[cellCount++] = { ch: FA_PENDING, attrs: latchedAttrs, blink, isFA: true };
-            fifoFlag = true;
-          } else {
-            cells[cellCount++] = { ch: raw, attrs: latchedAttrs, blink, isFA: false };
-          }
-        }
-        while (cellCount < w)
-          cells[cellCount++] = { ch: 0, attrs: latchedAttrs, blink, isFA: false };
-        let fifoIdx = 0;
-        for (let x = 0;x < w; ++x) {
-          if (cells[x].ch === FA_PENDING) {
-            cells[x].ch = (fifo[fifoIdx] ?? 0) & 127;
-            fifoIdx++;
-          }
-        }
-        addr += bytesFetched;
-        if (addr - screen.video_memory_base < (y + 1) * w) {
-          addr = screen.video_memory_base + (y + 1) * w;
-        }
-      } else {
-        let rowStopped = frameStopped;
-        for (let x = 0;x < w; x++) {
-          const raw = memory.read(addr + x);
-          let ch;
-          let isFA = false;
-          if (rowStopped) {
-            ch = 0;
-          } else if (raw >= 240) {
-            ch = 0;
-            rowStopped = true;
-            if (raw >= 248)
-              frameStopped = true;
-          } else if (raw >= 192) {
-            ch = 0;
-          } else if (raw >= 128) {
-            latchedAttrs = raw;
-            blink = (raw & 2) !== 0;
-            ch = 0;
-            isFA = true;
-          } else {
-            ch = raw;
-          }
-          cells[x] = { ch, attrs: latchedAttrs, blink, isFA };
-        }
-        addr += w;
-      }
+      const cells = rows[y];
       let prevAnsi = -1;
       let prevReverse = false;
       let prevUnderline = false;
@@ -4028,10 +4087,11 @@ function dumpScreen(machine) {
       const raw = memory.read_raw(addr++);
       if (rowStopped || raw >= 192) {
         line += ".";
-        if (raw >= 240)
+        if (raw >= 240) {
           rowStopped = true;
-        if (raw >= 248)
-          frameStopped = true;
+          if (vg75_ends_screen(raw))
+            frameStopped = true;
+        }
         continue;
       }
       if (raw >= 128) {
