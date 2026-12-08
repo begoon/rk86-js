@@ -739,7 +739,7 @@ export class I8080 {
 
             // hlt
             case 0x76:
-                cpu_cycles = 4;
+                cpu_cycles = 7;
                 this.pc = (this.pc - 1) & 0xffff;
                 break;
 
@@ -890,7 +890,7 @@ export class I8080 {
             case 0xe1: // pop h
             /* ---- */ // pop psw
             case 0xf1: {
-                cpu_cycles = 11;
+                cpu_cycles = 10;
                 const r = (opcode & 0x30) >> 3;
                 const w16 = this.pop();
                 if (r != 6) {

@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 50,8 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 52,8 color color1 ready 1
 
 
 
@@ -7,7 +7,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 50,8 colo
         ЧИСЛО ПОЛНЫХ СТРОК   00         ## . . . . . . . . . .##
                                         ## . . . . . . . . . .##
         ◀..7..     ..8..     ..9..      ## . . .[[[[[[ . . . .##
-        ВЛЕВО    ВРАЩАТЬ    ВПРАВО      ## . . .[[ . . . . . .##
+        ВЛЕВО    ВРАЩАТЬ    ВПРАВО      ## . . . .[[ . . . . .##
                                         ## . . . . . . . . . .##
         УВЕЛИЧИТЬ СКОРОСТЬ  ..6..       ## . . . . . . . . . .##
                                         ## . . . . . . . . . .##

@@ -1,5 +1,5 @@
 screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color color1 ready 1
-ЭOЗHN@;▘73З"▐█▶PD;8ЖSX▚Х\▼,E█ЦCР \ЕЕTП+"ЬЛ▟BLТN@Д+[)8В5HЭ,.ТЙU9Г3▐▜7?2▛ШWD⌐.=-
+ЭOЗHN@;▘73З"▐█▶PD;8ЖSX▚Х\▼,E█ЦCР \ЕЕTП+"ЬЛ▟BLТN@Д+[)8В5HЭ,ЖЛ[;ЕГ3▐▜7?2▛ШWD⌐.=-
 ЙЩ▜ ✿"73─ <&О▝ 5W▜KO▌')::ЮР68TTVОД▄-) ██:8▼▐"++↑▌*8:▛ 2✿ ;3Z▚ЭBB4ТOЩЩ<G^ЛЛ▗WQЧ
 █0A@СНOPНP#ХЙА▙▛▶ JПНY5ЦЭ+@УЯ-<Д▛ VЩ█З▼@QHMIСЮG▐Э4<0Э>М▀▀N) ▌Й▖L'E1P│G$ ▙Х▗▜*Й
  "ЛV Ф─М+Ы⌐Б:ГН:^█#V[▛,=VЧ;=)▼[[✿ ,ЧS0N▐ LПЗZ▗ ZВ█ОA ▙WЭД▗WЯSVCO!О/Ф▞▖=\И:W]ЗP

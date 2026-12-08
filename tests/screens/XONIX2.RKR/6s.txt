@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 10,3 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
 
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS█SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
@@ -9,9 +9,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 10,3 colo
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
-       SSS                                                       SSS
-       SSS                        OO                             SSS
-       SSS                                                       SSS
+       SSS                         OO                            SSS
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
@@ -21,11 +19,13 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 10,3 colo
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
-       SSS                                                  O    SSS
        SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                 O     SSS
        SSS                                                       SSS
        SSS                                                       SSS
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
        SSSSSSS SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
 
-          ВРЕМЯ 0046      СЧЕТ 0000      ВСЕГО 00000  ПОПЫТКИ 03
+          ВРЕМЯ 0047      СЧЕТ 0000      ВСЕГО 00000  ПОПЫТКИ 03

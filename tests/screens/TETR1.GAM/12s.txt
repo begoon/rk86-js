@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 53,18 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 52,20 color color1 ready 1
 
 
 
@@ -17,9 +17,9 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 53,18 col
                                         ## . . . . . . . . . .##
                                         ## . . . . . . . . . .##
                                         ## . . . . . . . . . .##
-                                        ## . . .[[ . [ . . . .##
-                    [[[[[[[[            ## . . .[[ . . . . . .##
                                         ## . . . . . . . . . .##
+                    [[[[[[[[            ## . . .[[[[[[ . . . .##
+                                        ## . . . .[[ . . . . .##
                                         ## . . . . . . . . . .##
                                         ## . . . . . . . . . .##
                                         ## . . . . . . . . . .##

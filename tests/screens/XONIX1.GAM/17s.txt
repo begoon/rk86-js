@@ -6,6 +6,8 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
         SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
         SS                                                            SS
         SS                                                            SS
+        SS                                                            SS
+        SS                                                            SS
         SS O                                                          SS
         SS                                                            SS
         SS                                                            SS
@@ -21,11 +23,9 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
         SS                                                            SS
         SS                                                            SS
         SS                                                            SS
-        SS                                            O               SS
         SS                                          O                 SS
-        SS                                                            SS
-        SS                                                            SS
+        SS                                        O                   SS
         SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
         SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
 
-          ВРЕМЯ 0135      СЧЕТ 0000      ВСЕГО 00000  ПОПЫТКИ 03
+          ВРЕМЯ 0136      СЧЕТ 0000      ВСЕГО 00000  ПОПЫТКИ 03
