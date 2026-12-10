@@ -1,4 +1,9 @@
 screen 78x38 char_height 8 underline 7 transparent 1 base 76D0 cursor 8,27 color color1 ready 1
+                ▞▐▀▖▞▘▌▌▚
+                ▚▐▀▖▝▖▌▌▞
+                ▝▞▀ ▀ ▝▗▘
+                 ▀▄   ▄▀
+                   ▀█▀
 
 
 
@@ -13,14 +18,6 @@ screen 78x38 char_height 8 underline 7 transparent 1 base 76D0 cursor 8,27 color
 
 
 
-                                   ▄█▄
-                                 ▄▀   ▀▄
-                                ▗▘     ▝▖
-                                ▞▐▀▖▞▘▌▌▚
-                                ▚▐▀▖▝▖▌▌▞
-                                ▝▞▀ ▀ ▝▗▘
-                                 ▀▄   ▄▀
-                                   ▀█▀
 
 
 
@@ -29,28 +26,31 @@ screen 78x38 char_height 8 underline 7 transparent 1 base 76D0 cursor 8,27 color
 
 
 
-
-
-
-
-
+                  ▄█▄
+                ▄▀   ▀▄
+               ▗▘     ▝▖
+               ▞▐▀▖▞▘▌▌▚
+               ▚▐▀▖▝▖▌▌▞
+               ▝▞▀ ▀ ▝▗▘
+                ▀▄   ▄▀
+                  ▀█▀
 
 
 
 attributes
-..........|CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+.......................................................................|CCCCCC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC

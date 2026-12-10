@@ -59,7 +59,7 @@
         "light_pen_x": 0,
         "light_pen_y": 0,
         "light_pen_active": 0,
-        "dma_offset": 0
+        "dma_offset": 2340
     },
     "memory": {
         "vg75_c001_00_cmd": 0,
@@ -76,6 +76,8 @@
         "video_memory_size_buf": "0x0924",
         "video_memory_base": "0x76D0",
         "video_memory_size": "0x0924",
+        "dma_reload_base": "0x76D0",
+        "dma_reload_size": "0x0924",
         "video_screen_size_x": 78,
         "video_screen_size_y": 30,
         "video_screen_cursor_x": 10,

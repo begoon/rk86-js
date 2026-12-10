@@ -28,28 +28,32 @@ export function vg75_stops_dma(code: number): boolean {
 
 export interface DecodedFrame {
     rows: ScreenCell[][];
-    // DMA offset (from video_memory_base) where this frame's fetches
-    // ended.
+    // Where the DMA is when the frame ends, so where the next frame
+    // starts: `end_offset` bytes into the channel 2 block at `end_base` of
+    // `end_size` bytes (a block reloaded from channel 3 if the count ran
+    // out during the frame).
     end_offset: number;
-    // The frame was ended by a stop-DMA end-of-screen code (F3, F7, FB,
-    // FF): the DMA stopped there instead of running through its count.
-    dma_stopped: boolean;
+    end_base: number;
+    end_size: number;
 }
 
-// Size of the DMA ring the VT57 feeds the VG75 from: the programmed
-// channel count. Autoload reloads the address from the base when it runs
-// out. Before the DMA is programmed the ring is just the screen.
-export function dma_ring_size(machine: Machine): number {
+// Size of the channel 2 block the VT57 feeds the VG75 from: the programmed
+// count. Before the DMA is programmed the block is just the screen.
+export function dma_block_size(machine: Machine): number {
     const { memory, screen } = machine;
     return memory.video_memory_size || screen.width * screen.height;
 }
 
-// Decodes one VG75 frame starting `start_offset` bytes after the DMA base
-// (see Screen.tick_frame for where frames start). The address wraps to
-// the base when it reaches the end of the programmed count, but a frame
-// takes one count's worth of bytes at most: the cells after that are
-// blank (SPYSDEM.RK's 38 rows over a 30-row buffer). The model follows
-// the 86rk.ru emulator (Vital72, august.crt_8275.js) and Emu80:
+// Decodes one VG75 frame starting `start_offset` bytes into the channel 2
+// block at screen.video_memory_base (see Screen.tick_frame for where
+// frames start). The DMA runs free, as on the hardware and in Emu80: when
+// the count runs out (terminal count), autoload reloads channel 2 from
+// channel 3 (memory.dma_reload_base/size) and the frame goes on fetching
+// from there. A frame that takes more or fewer bytes than the count makes
+// the next one start elsewhere in the buffer, so the picture rolls:
+// pikachu_scroll_test scrolls by setting the channel 3 count to the frame
+// size ± 1 or ± 78 bytes. The codes follow the 86rk.ru emulator (Vital72,
+// august.crt_8275.js) and Emu80:
 //   $00-$7F  normal char
 //   $80-$BF  field attribute: latches colour/blink. Visible mode (F=1)
 //            blanks the FA cell; transparent mode (F=0) gives the FA no
@@ -66,17 +70,22 @@ export function dma_ring_size(machine: Machine): number {
 export function decode_frame(machine: Machine, start_offset: number, build = true): DecodedFrame {
     const { screen, memory } = machine;
     const width = screen.width;
-    const base = screen.video_memory_base;
-    const size = dma_ring_size(machine);
+    let base = screen.video_memory_base;
+    let size = dma_block_size(machine);
     const transparent = screen.transparent_attr;
-    let offset = start_offset % size;
-    // Bytes fetched in this frame: one DMA count's worth at most.
-    let fetched = 0;
+    let offset = start_offset;
     const fetch = (): number => {
-        if (fetched === size) return -1;
-        fetched++;
+        if (offset >= size) {
+            // Terminal count: autoload reloads channel 2 from channel 3.
+            // Not programmed yet (an old snapshot): reload the same block.
+            if (memory.dma_reload_size) {
+                base = memory.dma_reload_base;
+                size = memory.dma_reload_size;
+            }
+            offset = 0;
+        }
         const value = memory.read_raw((base + offset) & 0xffff);
-        offset = offset + 1 === size ? 0 : offset + 1;
+        offset++;
         return value;
     };
     // Latched FA state (color + blink). Persists across rows; only
@@ -84,8 +93,7 @@ export function decode_frame(machine: Machine, start_offset: number, build = tru
     // "all attrs set" black color must persist into row 9.
     let latchedAttrs = 0;
     let blink = false;
-    // Bit 0 — DMA stopped for the row, bit 1 — for the frame by a code,
-    // bit 2 — for the frame because the count ran out.
+    // Bit 0 — DMA stopped for the row, bit 1 — for the frame.
     let stop = 0;
     // Bit 0 — rest of the row blanked, bit 1 — rest of the frame.
     let blanked = 0;
@@ -99,11 +107,7 @@ export function decode_frame(machine: Machine, start_offset: number, build = tru
             let isFA = false;
             if (!stop) {
                 const raw = fetch();
-                if (raw < 0) {
-                    // The count ran out: the rest of the frame is blank.
-                    stop = 4;
-                    blanked = 2;
-                } else if (raw >= 0xf0) {
+                if (raw >= 0xf0) {
                     stop = vg75_stops_dma(raw) ? (raw & 0x03) : 0;
                     blanked = vg75_ends_screen(raw) ? 2 : 1;
                     // In the last cell the row buffer is full anyway: the
@@ -118,14 +122,16 @@ export function decode_frame(machine: Machine, start_offset: number, build = tru
                     if (transparent) {
                         // Each transparent FA takes no cell of its own, so
                         // a run of them latches the last one and the cell
-                        // shows the first byte after the run.
+                        // shows the first byte after the run. The run is
+                        // cut at a row's worth of bytes, so memory full of
+                        // FAs can't keep the free-running DMA going forever.
                         let next = fetch();
-                        while (next >= 0x80 && next < 0xc0) {
+                        for (let run = 1; next >= 0x80 && next < 0xc0 && run < width; ++run) {
                             latchedAttrs = next;
                             blink = (next & 0x02) !== 0;
                             next = fetch();
                         }
-                        ch = next < 0 ? 0 : next & 0x7f;
+                        ch = next & 0x7f;
                     }
                 } else {
                     ch = raw;
@@ -136,7 +142,7 @@ export function decode_frame(machine: Machine, start_offset: number, build = tru
         }
         if (build) rows.push(cells);
     }
-    return { rows, end_offset: offset, dma_stopped: (stop & 2) !== 0 };
+    return { rows, end_offset: offset, end_base: base, end_size: size };
 }
 
 // The frame currently on screen: it starts at screen.dma_offset, which

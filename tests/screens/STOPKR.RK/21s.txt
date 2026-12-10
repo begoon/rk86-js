@@ -1,4 +1,10 @@
 screen 78x34 char_height 9 underline 6 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
+                   НОВАЯ ИГРОВАЯ ПРОГРАММА ДЛЯ ПЭВМ МИКРОША
+
+
+
+
+
 
 
 
@@ -24,12 +30,6 @@ screen 78x34 char_height 9 underline 6 transparent 1 base 76D0 cursor 8,3 color 
 
 
                    НОВАЯ ИГРОВАЯ ПРОГРАММА ДЛЯ ПЭВМ МИКРОША
-
-
-
-
-
-
 
 
 

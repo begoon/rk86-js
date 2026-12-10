@@ -144,13 +144,18 @@ Video display configuration and cursor state.
 }
 ```
 
-`dma_offset` — смещение от `video_memory_base`, с которого ПДП начинает
-кадр на экране (не 0 после кадра, оборванного кодом `F3`/`F7`/`FB`/`FF`).
+`dma_offset` — смещение в блоке канала 2 (`memory.video_memory_base`/
+`video_memory_size`), с которого ПДП начинает кадр на экране: ПДП
+работает непрерывно, и кадр начинается там, где остановился предыдущий.
 Поле необязательно: без него — 0.
 
 ## Memory
 
 Video controller registers, peripheral state, and full 64KB RAM dump.
+
+`dma_reload_base`/`dma_reload_size` — канал 3 ПДП: адрес и счётчик, из
+которых канал 2 перезагружается при автозагрузке. Поля необязательны:
+без них — значения канала 2.
 
 ```json
 "memory": {
@@ -167,6 +172,8 @@ Video controller registers, peripheral state, and full 64KB RAM dump.
   "video_memory_size_buf": "0x0924",
   "video_memory_base": "0x76D0",
   "video_memory_size": "0x0924",
+  "dma_reload_base": "0x76D0",
+  "dma_reload_size": "0x0924",
   "video_screen_size_x": 78,
   "video_screen_size_y": 30,
   "video_screen_cursor_x": 11,

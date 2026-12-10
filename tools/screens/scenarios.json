@@ -1053,6 +1053,13 @@
                 11,
                 18
             ]
+        },
+        "pikachu.rkr": {
+            "input": "*1000,ArrowUp,ArrowUp,ArrowUp,*500,ArrowLeft,ArrowLeft,ArrowLeft",
+            "shots": [
+                1.5,
+                3.5
+            ]
         }
     }
 }

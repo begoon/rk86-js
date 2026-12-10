@@ -77,17 +77,17 @@ export class Screen {
     //   "monitor" — requestAnimationFrame на каждом vblank хоста.
     // Терминал и Node-окружения работают только в "vg75" (rAF отсутствует).
     render_mode: RenderMode = "vg75";
-    // Offset from video_memory_base at which the VT57 DMA starts the
-    // frame on screen. A frame ended by a stop-DMA end-of-screen code (F3,
-    // F7, FB, FF) leaves the DMA address there, so the next frame starts
-    // where it stopped: ATTACK.RK puts FF in row 0 and its screen starts
-    // right after it. Any other frame starts at the base. Real hardware
-    // keeps the DMA free-running in that case too, but then programs that
-    // fetch more bytes per frame than the DMA count (field attributes in
-    // transparent mode, more rows than the count covers: MARS, SPYSDEM,
-    // FORMULA) would roll; restarting at the base keeps them still. Advanced
-    // once per emulated frame by tick_frame(); reset when the DMA is
-    // reprogrammed.
+    // Offset into the channel 2 block at video_memory_base at which the
+    // VT57 DMA starts the frame on screen. The DMA runs free, as on the
+    // hardware: each frame starts where the previous one stopped fetching
+    // (after its last byte, or right after a stop-DMA end-of-screen code:
+    // ATTACK.RK puts FF in row 0 and its screen starts right after it),
+    // and the count running out reloads the block from channel 3. So a
+    // frame that takes more or fewer bytes than the count rolls the
+    // picture (pikachu_scroll_test does it on purpose; SPYSDEM, FORMULA
+    // and STOPKR program a 34-38 row VG75 over the monitor's 30-row count
+    // and roll as on the hardware). Advanced once per emulated frame by
+    // tick_frame(); reset when the CPU programs the channel 2 address.
     dma_offset = 0;
 
     private renderer!: Renderer;
@@ -233,7 +233,15 @@ export class Screen {
         let frames = 0;
         while (total_ticks - this.frame_ticks >= period) {
             const frame = decode_frame(this.machine, this.dma_offset, false);
-            this.dma_offset = frame.dma_stopped ? frame.end_offset : 0;
+            // The DMA runs free: the next frame starts where this one
+            // ended, in the block channel 2 has reloaded by then.
+            this.dma_offset = frame.end_offset;
+            this.machine.memory.video_memory_size = frame.end_size;
+            if (frame.end_base !== this.video_memory_base) {
+                this.video_memory_base = frame.end_base;
+                this.machine.memory.video_memory_base = frame.end_base;
+                this.machine.ui.update_video_memory_address(frame.end_base);
+            }
             this.frame_ticks += period;
             // A long gap (paused machine, huge batch) is not replayed.
             if (++frames === 8) {
