@@ -77,6 +77,8 @@ function create_memory() {
     memory.video_memory_size_buf = 0x2222;
     memory.video_memory_base = 0x3333;
     memory.video_memory_size = 0x4444;
+    memory.dma_reload_base = 0x3456;
+    memory.dma_reload_size = 0x0abc;
     memory.video_screen_size_x = 9;
     memory.video_screen_size_y = 10;
     memory.video_screen_cursor_x = 11;
@@ -125,7 +127,7 @@ import { RK86_CLASSIC, type MachineProfile } from "../src/lib/core/rk86_profile.
 import EXPECTED_SNAPSHOT from "./test_snapshot.json" with { type: "json" };
 
 test("export", () => {
-    expect.assertions(4184);
+    expect.assertions(4186);
 
     Date.prototype.toISOString = () => "created";
 
@@ -157,7 +159,7 @@ test.each([
     ["string", JSON.stringify(EXPECTED_SNAPSHOT)],
     ["object", EXPECTED_SNAPSHOT],
 ])("restore from %s", (type, snapshot) => {
-    expect.assertions(50);
+    expect.assertions(52);
 
     const logMessages: string[] = [];
     machine.log = (...args: unknown[]) => logMessages.push(args.join(" "));
@@ -196,6 +198,8 @@ test.each([
     expect(machine.memory.video_memory_size_buf).toBe(0x2222);
     expect(machine.memory.video_memory_base).toBe(0x3333);
     expect(machine.memory.video_memory_size).toBe(0x4444);
+    expect(machine.memory.dma_reload_base).toBe(0x3456);
+    expect(machine.memory.dma_reload_size).toBe(0x0abc);
     expect(machine.memory.video_screen_size_x).toBe(9);
     expect(machine.memory.video_screen_size_y).toBe(10);
     expect(machine.memory.video_screen_cursor_x).toBe(11);

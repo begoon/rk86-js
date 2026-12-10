@@ -12,11 +12,13 @@ import {
 
 const BASE = 0x1000;
 
-// A 4x3 screen over a DMA ring of `size` bytes at BASE, filled with
-// "A", "B", ... (offset 0 = "A") unless `bytes` overrides offsets.
+// A 4x3 screen over a DMA block of `size` bytes at BASE (channel 3
+// reloads the same block unless `reload_size` differs), filled with "A",
+// "B", ... (offset 0 = "A") unless `bytes` overrides offsets.
 function machineWith(options: {
     bytes?: Record<number, number>;
     size?: number;
+    reload_size?: number;
     transparent?: boolean;
     width?: number;
     height?: number;
@@ -25,10 +27,16 @@ function machineWith(options: {
     const height = options.height ?? 3;
     const size = options.size ?? width * height;
     const buf = new Array(0x10000).fill(0);
-    for (let i = 0; i < size; i++) buf[BASE + i] = 0x41 + i;
+    for (let i = 0; i < 26; i++) buf[BASE + i] = 0x41 + i;
     for (const [offset, value] of Object.entries(options.bytes ?? {})) buf[BASE + Number(offset)] = value;
     return {
-        memory: { read_raw: (address: number) => buf[address], video_memory_size: size },
+        memory: {
+            read_raw: (address: number) => buf[address],
+            video_memory_base: BASE,
+            video_memory_size: size,
+            dma_reload_base: BASE,
+            dma_reload_size: options.reload_size ?? size,
+        },
         screen: {
             width,
             height,
@@ -50,33 +58,37 @@ test("special codes are decoded by the two low bits", () => {
     expect(codes.filter(vg75_stops_dma)).toEqual([0xf1, 0xf3, 0xf5, 0xf7, 0xf9, 0xfb, 0xfd, 0xff]);
 });
 
-test("a frame without codes takes the whole ring and ends at its start", () => {
+test("a frame without codes takes the whole block and ends at its count", () => {
     const frame = decode_frame(machineWith({}), 0);
     expect(text(frame.rows)).toEqual(["ABCD", "EFGH", "IJKL"]);
-    expect(frame.end_offset).toBe(0);
-    expect(frame.dma_stopped).toBe(false);
+    // Channel 2 reloads at the next fetch, so the frame ends at the count.
+    expect(frame.end_offset).toBe(12);
 });
 
-test("a frame starting inside the ring wraps to the base (autoload)", () => {
+test("a frame starting inside the block wraps to the base (autoload)", () => {
     const frame = decode_frame(machineWith({}), 6);
     expect(text(frame.rows)).toEqual(["GHIJ", "KLAB", "CDEF"]);
     expect(frame.end_offset).toBe(6);
 });
 
-test("a frame takes one DMA count at most: the rest is blank", () => {
+test("a frame longer than the count goes on from the reloaded block", () => {
     const frame = decode_frame(machineWith({ size: 8 }), 0);
-    expect(text(frame.rows)).toEqual(["ABCD", "EFGH", "...."]);
-    expect(frame.end_offset).toBe(0);
-    expect(frame.dma_stopped).toBe(false);
-    // Started inside the ring, the count still ends it.
-    expect(text(decode_frame(machineWith({ size: 8 }), 6).rows)).toEqual(["GHAB", "CDEF", "...."]);
+    expect(text(frame.rows)).toEqual(["ABCD", "EFGH", "ABCD"]);
+    expect(frame.end_offset).toBe(4);
+    expect(text(decode_frame(machineWith({ size: 8 }), 6).rows)).toEqual(["GHAB", "CDEF", "GHAB"]);
+});
+
+test("at the terminal count channel 2 reloads the channel 3 count", () => {
+    const frame = decode_frame(machineWith({ size: 4, reload_size: 16 }), 0);
+    expect(text(frame.rows)).toEqual(["ABCD", "ABCD", "EFGH"]);
+    expect(frame.end_offset).toBe(8);
+    expect(frame.end_size).toBe(16);
 });
 
 test("F3 ends the screen and stops the DMA right after it", () => {
     const frame = decode_frame(machineWith({ bytes: { 5: 0xf3 } }), 0);
     expect(text(frame.rows)).toEqual(["ABCD", "E...", "...."]);
     expect(frame.end_offset).toBe(6);
-    expect(frame.dma_stopped).toBe(true);
     // The next frame starts there and stops at the same code again.
     const next = decode_frame(machineWith({ bytes: { 5: 0xf3 } }), frame.end_offset);
     expect(text(next.rows)).toEqual(["GHIJ", "KLAB", "CDE."]);
@@ -88,61 +100,67 @@ test("FF and F7 behave as F3", () => {
         const frame = decode_frame(machineWith({ bytes: { 5: code } }), 0);
         expect(text(frame.rows)).toEqual(["ABCD", "E...", "...."]);
         expect(frame.end_offset).toBe(6);
-        expect(frame.dma_stopped).toBe(true);
     }
 });
 
 test("F2 blanks the rest of the screen but the DMA runs through its count", () => {
     const frame = decode_frame(machineWith({ bytes: { 5: 0xf2 } }), 0);
     expect(text(frame.rows)).toEqual(["ABCD", "E...", "...."]);
-    expect(frame.end_offset).toBe(0);
-    expect(frame.dma_stopped).toBe(false);
+    expect(frame.end_offset).toBe(12);
 });
 
 test("F1 stops the DMA for the row: the next row starts right after it", () => {
     const frame = decode_frame(machineWith({ bytes: { 5: 0xf1 } }), 0);
     expect(text(frame.rows)).toEqual(["ABCD", "E...", "GHIJ"]);
     expect(frame.end_offset).toBe(10);
-    expect(frame.dma_stopped).toBe(false);
 });
 
 test("F0 blanks the rest of the row, which still takes its bytes", () => {
     const frame = decode_frame(machineWith({ bytes: { 5: 0xf0 } }), 0);
     expect(text(frame.rows)).toEqual(["ABCD", "E...", "IJKL"]);
-    expect(frame.end_offset).toBe(0);
+    expect(frame.end_offset).toBe(12);
 });
 
 test("a stop code in the last column doesn't stop the row", () => {
     const row = decode_frame(machineWith({ bytes: { 3: 0xf1 } }), 0);
     expect(text(row.rows)).toEqual(["ABC.", "EFGH", "IJKL"]);
-    expect(row.end_offset).toBe(0);
+    expect(row.end_offset).toBe(12);
     const screen = decode_frame(machineWith({ bytes: { 7: 0xf3 } }), 0);
     expect(text(screen.rows)).toEqual(["ABCD", "EFG.", "...."]);
     expect(screen.end_offset).toBe(8);
-    expect(screen.dma_stopped).toBe(true);
 });
 
 test("a transparent field attribute takes no cell: its cell shows the next byte", () => {
+    // The FA takes a byte without a cell: the frame takes one byte more
+    // than the count, the first of the reloaded block.
     const frame = decode_frame(machineWith({ bytes: { 1: 0x84 }, transparent: true }), 0);
-    expect(text(frame.rows)).toEqual(["ACDE", "FGHI", "JKL."]);
+    expect(text(frame.rows)).toEqual(["ACDE", "FGHI", "JKLA"]);
     expect(frame.rows[0][1]).toEqual({ ch: 0x43, attrs: 0x84, blink: false, isFA: true });
     expect(frame.rows[0][2].attrs).toBe(0x84);
-    expect(frame.end_offset).toBe(0);
+    expect(frame.end_offset).toBe(1);
 });
 
 test("a run of transparent field attributes takes one cell", () => {
     // ATTACK.RK: FF, then thirty 80h, then the screen.
     const frame = decode_frame(machineWith({ bytes: { 1: 0x80, 2: 0x84, 3: 0x86 }, transparent: true }), 0);
-    expect(text(frame.rows)).toEqual(["AEFG", "HIJK", "L..."]);
+    // The reloaded block brings the same run again in the last row.
+    expect(text(frame.rows)).toEqual(["AEFG", "HIJK", "LAEF"]);
     expect(frame.rows[0][1]).toEqual({ ch: 0x45, attrs: 0x86, blink: true, isFA: true });
-    expect(frame.end_offset).toBe(0);
+    expect(frame.end_offset).toBe(6);
+});
+
+test("a run of transparent field attributes is cut at a row's worth of bytes", () => {
+    const bytes: Record<number, number> = {};
+    for (let i = 0; i < 12; i++) bytes[i] = 0x80;
+    const frame = decode_frame(machineWith({ bytes, transparent: true }), 0);
+    expect(text(frame.rows)).toEqual(["....", "....", "...."]);
 });
 
 test("a visible field attribute is a blank cell of one byte", () => {
     const frame = decode_frame(machineWith({ bytes: { 1: 0x86 } }), 0);
     expect(text(frame.rows)).toEqual(["A.CD", "EFGH", "IJKL"]);
     expect(frame.rows[0][1]).toEqual({ ch: 0, attrs: 0x86, blink: true, isFA: true });
-    expect(frame.end_offset).toBe(0);
+    expect(frame.end_offset).toBe(12);
 });
 
 // A real Screen on a machine with a 4x3 ring at BASE.
@@ -180,16 +198,36 @@ test("tick_frame carries the DMA position after a stop-DMA end of screen", () =>
     expect(screen.dma_offset).toBe(6);
 });
 
-test("tick_frame restarts at the base after any other frame", () => {
-    // F1 makes the frame end before the count runs out, F2 and an
-    // overrunning ring don't stop the DMA: all restart at the base.
-    for (const [bytes, size] of [[{ 5: 0xf1 }, 12], [{ 5: 0xf2 }, 12], [{}, 8]] as const) {
+test("tick_frame carries the DMA position after any frame (free-running DMA)", () => {
+    // F1 ends the frame before the count runs out: the next one starts
+    // there. A frame longer than the count goes on in the reloaded block.
+    for (const [bytes, size, offset] of [[{ 5: 0xf1 }, 12, 10], [{ 5: 0xf2 }, 12, 12], [{}, 8, 4]] as const) {
         const { screen } = screenMachine(bytes, size);
         const period = screen.frame_period_ms() * TICKS_PER_MS;
         screen.tick_frame(0, TICKS_PER_MS);
         screen.tick_frame(period, TICKS_PER_MS);
-        expect(screen.dma_offset).toBe(0);
+        expect(screen.dma_offset).toBe(offset);
     }
+});
+
+test("a channel 3 count one row longer than the frame scrolls the picture", () => {
+    // pikachu_scroll_test: the count is the frame size ± a row (or a byte).
+    const { machine, screen } = screenMachine({});
+    machine.memory.dma_reload_size = 16;
+    const period = screen.frame_period_ms() * TICKS_PER_MS;
+    const frames: string[][] = [];
+    screen.tick_frame(0, TICKS_PER_MS);
+    for (let i = 1; i <= 4; i++) {
+        // A tick past the boundary: the period isn't a whole number.
+        screen.tick_frame(i * period + 1, TICKS_PER_MS);
+        frames.push(text(decode_screen(machine)));
+    }
+    expect(frames).toEqual([
+        ["ABCD", "EFGH", "IJKL"],
+        ["MNOP", "ABCD", "EFGH"],
+        ["IJKL", "MNOP", "ABCD"],
+        ["EFGH", "IJKL", "MNOP"],
+    ]);
 });
 
 test("reprogramming the DMA starts the next frame at the base", () => {

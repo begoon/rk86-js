@@ -431,16 +431,21 @@ on every build/dev.
   decoded by the two low bits (`vg75_ends_screen`, `vg75_stops_dma` in
   `rk86_screen_cells.ts`): bit 1 ends the frame, else the row; bit 0
   stops the DMA, so the next row starts right after the code (not in
-  the last column, where the row is full anyway). The DMA ring is the
-  programmed count and wraps to the base (autoload), but a frame takes
-  one count of bytes at most: the cells after it are blank (SPYSDEM's
-  38 rows over a 30-row count). A frame ended by a
-  stop-DMA end of screen (F3/F7/FB/FF) makes the next frame start after
-  the code (`screen.dma_offset`, advanced per emulated frame by
-  `screen.tick_frame` from the runner's batch hooks, reset when the DMA
-  is reprogrammed, kept in snapshots); every other frame starts at the
-  base, so programs that overrun the count (MARS, SPYSDEM, FORMULA) don't
-  roll. ATTACK.RK depends on it. No extra byte after a stop code
+  the last column, where the row is full anyway). The DMA runs free, as
+  on the hardware and in Emu80, with no per-program exceptions: every
+  frame starts where the previous one stopped fetching
+  (`screen.dma_offset` into the channel 2 block, advanced per emulated
+  frame by `screen.tick_frame` from the runner's batch hooks, reset when
+  the CPU programs the channel 2 address, kept in snapshots). When the
+  count runs out, autoload reloads channel 2 from channel 3
+  (`memory.dma_reload_base/size`, written together with channel 2 or
+  alone at E006/E007, kept in snapshots). So a frame that takes more or
+  fewer bytes than the count rolls the picture:
+  pikachu_scroll_test scrolls by writing the channel 3 count each frame,
+  ATTACK.RK starts its screen after its FF, and SPYSDEM, FORMULA and
+  STOPKR (a 34-38 row VG75 over the monitor's 30-row count), MARS
+  (transparent FAs on mon32.bin) and LORUNNER (an F3 on its title screen
+  shifts the game by a row) roll or shift as on the hardware. No extra byte after a stop code
   (86rk.ru fetches one when the code isn't the last of a DMA burst): it
   shifts tree2025's rows. Latched FA state (color + blink + R + U)
   persists across rows, resets only at frame start (VRTC). Color uses

@@ -1,10 +1,10 @@
 screen 78x30 char_height 10 underline 9 transparent 0 base 6000 cursor 8,4 color color1 ready 1
- ROW END CODES, VISIBLE MODE: TEXT AFTER A CODE IS HIDDEN TO
- THE END OF ITS ROW; F1 F5 F9 FD STOP THE DMA: THE NEXT ROW SHIFTS
-
- F0 ROW END>
- ROW AFTER F0
- F1 ROW END>
+) IS VISIBLE                                                      ROW END CODE
+S, VISIBLE MODE: TEXT AFTER A CODE IS HIDDEN TO                   THE END OF I
+TS ROW; F1 F5 F9 FD STOP THE DMA: THE NEXT ROW SHIFTS
+                                                                  F0 ROW END>
+HIDDEN TAIL                                                       ROW AFTER F0
+                                                                  F1 ROW END>
 HIDDEN TAIL                                                       ROW AFTER F1
                                                                   F4 ROW END>
 HIDDEN TAIL                                                       ROW AFTER F4

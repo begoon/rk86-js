@@ -19,6 +19,9 @@ interface MemorySnapshot {
     video_memory_size_buf: string;
     video_memory_base: string;
     video_memory_size: string;
+    // VT57 channel 3 (autoload reload values); absent in older snapshots.
+    dma_reload_base?: string;
+    dma_reload_size?: string;
     video_screen_size_x: number;
     video_screen_size_y: number;
     video_screen_cursor_x: number;
@@ -82,6 +85,14 @@ export class Memory {
     dma_ch0_address = 0;
     dma_ch0_count = 0;
     dma_mode = 0;
+    dma_ch3_address = 0;
+    dma_ch3_count = 0;
+    // VT57 channel 3: in autoload mode channel 2 reloads its address and
+    // count from it at the terminal count. Writing channel 2 writes it too.
+    dma_reload_base = 0;
+    dma_reload_size = 0;
+    // Low byte of a channel 3 count write, until the high byte comes.
+    private dma_reload_size_buf = 0;
 
     constructor(machine: Machine, profile: MachineProfile = RK86_CLASSIC) {
         this.machine = machine;
@@ -109,6 +120,8 @@ export class Memory {
         this.dma_ch0_address = profile.dma_base | 4;
         this.dma_ch0_count = profile.dma_base | 5;
         this.dma_mode = profile.dma_base | 8;
+        this.dma_ch3_address = profile.dma_base | 6;
+        this.dma_ch3_count = profile.dma_base | 7;
         this.on_profile_changed?.(profile);
     }
 
@@ -129,6 +142,8 @@ export class Memory {
         this.video_memory_size_buf = 0;
         this.video_memory_base = 0;
         this.video_memory_size = 0;
+        this.dma_reload_base = 0;
+        this.dma_reload_size = 0;
         this.video_screen_size_x = 0;
         this.video_screen_size_y = 0;
         this.video_screen_cursor_x = 0;
@@ -160,6 +175,8 @@ export class Memory {
             video_memory_size_buf: h16(this.video_memory_size_buf),
             video_memory_base: h16(this.video_memory_base),
             video_memory_size: h16(this.video_memory_size),
+            dma_reload_base: h16(this.dma_reload_base),
+            dma_reload_size: h16(this.dma_reload_size),
             video_screen_size_x: this.video_screen_size_x,
             video_screen_size_y: this.video_screen_size_y,
             video_screen_cursor_x: this.video_screen_cursor_x,
@@ -186,6 +203,10 @@ export class Memory {
         this.video_memory_size_buf = h(snapshot.video_memory_size_buf);
         this.video_memory_base = h(snapshot.video_memory_base);
         this.video_memory_size = h(snapshot.video_memory_size);
+        // Older snapshots: channel 3 holds what channel 2 was programmed
+        // with, as the monitor leaves it.
+        this.dma_reload_base = h(snapshot.dma_reload_base ?? snapshot.video_memory_base);
+        this.dma_reload_size = h(snapshot.dma_reload_size ?? snapshot.video_memory_size);
         this.video_screen_size_x = snapshot.video_screen_size_x;
         this.video_screen_size_y = snapshot.video_screen_size_y;
         this.video_screen_cursor_x = snapshot.video_screen_cursor_x;
@@ -422,6 +443,8 @@ export class Memory {
             this.ik57_e008_80_cmd = 0;
             this.video_memory_base = this.video_memory_base_buf;
             this.video_memory_size = this.video_memory_size_buf;
+            this.dma_reload_base = this.video_memory_base;
+            this.dma_reload_size = this.video_memory_size;
             this.machine.screen.set_video_memory(this.video_memory_base);
             return;
         }
@@ -438,6 +461,7 @@ export class Memory {
             } else {
                 this.video_memory_base = (this.video_memory_base_buf & 0x00ff) | (byte << 8);
                 this.video_memory_base_buf = this.video_memory_base;
+                this.dma_reload_base = this.video_memory_base;
                 this.machine.screen.set_video_memory(this.video_memory_base);
                 this.ik57_ff = 0;
             }
@@ -451,8 +475,26 @@ export class Memory {
             } else {
                 this.video_memory_size = ((this.video_memory_size_buf | (byte << 8)) & 0x3fff) + 1;
                 this.video_memory_size_buf = this.video_memory_size;
+                this.dma_reload_size = this.video_memory_size;
                 this.ik57_ff = 0;
             }
+            return;
+        }
+
+        // Channel 3 alone: only the values channel 2 reloads at its next
+        // terminal count (pikachu_scroll_test scrolls by changing the
+        // count each frame).
+        if (vt57_reg === this.dma_ch3_address && this.ik57_e008_80_cmd === 0) {
+            if (this.ik57_ff === 0) this.dma_reload_base = (this.dma_reload_base & 0xff00) | byte;
+            else this.dma_reload_base = (this.dma_reload_base & 0x00ff) | (byte << 8);
+            this.ik57_ff ^= 1;
+            return;
+        }
+
+        if (vt57_reg === this.dma_ch3_count && this.ik57_e008_80_cmd === 0) {
+            if (this.ik57_ff === 0) this.dma_reload_size_buf = byte;
+            else this.dma_reload_size = ((this.dma_reload_size_buf | (byte << 8)) & 0x3fff) + 1;
+            this.ik57_ff ^= 1;
             return;
         }
 
