@@ -893,6 +893,7 @@
                         title="Запись на ленту"
                     />
                 {/if}
+                <span class="toolbar-version"><span class="dimmed">ВЕРСИЯ</span> {version}</span>
             {/snippet}
         </Toolbar>
         <span id="sound_image" class={soundImageVisible ? "visible" : ""}>{soundEnabled ? "🔉" : "🔇"}</span>
@@ -1054,10 +1055,6 @@
                 </button>
             </div>
         {/if}
-        <div class="gauge">
-            <span class="dimmed">ВЕРСИЯ</span>
-            <span>{version}</span>
-        </div>
         {#if ui.selectedFileName}
             <div class="gauge">
                 <span class="dimmed">ФАЙЛ</span>
@@ -1393,6 +1390,12 @@
     }
     .modifier_active {
         color: #ffcc00;
+    }
+    .toolbar-version {
+        margin-right: 6px;
+        font-family: monospace;
+        font-size: 0.75rem;
+        white-space: nowrap;
     }
     .gauge {
         display: flex;
