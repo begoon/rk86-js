@@ -16,7 +16,7 @@ screen 78x30 char_height 10 underline 9 transparent 0 base 76D0 cursor 63,26 col
         /*   PRESS KEY:   V  S-SOUND ON    V  K-KEYS FOR CONTROL    */
         /* -------------- V  O-SOUND OFF   V  L-LEVEL AND SPEED.    */
         //////////////////////////////////////////////////////////////
-        /*> +++                          +++ FOR GAME PRESS <ENTER  */
+        /*R> +++                           +++ FOR GAME PRESS <ENTE */
         //////////////////////////////////////////////////////////////
         /                 SPEED = 1        LEVEL = 1                 /
         /      ▀▀▀█▀▀▀          ▚▗                                   /

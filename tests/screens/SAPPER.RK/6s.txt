@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 34,18 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 32,14 color color1 ready 1
 
 
 
@@ -17,7 +17,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 34,18 col
                  ! █▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌!
                  ! █▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌!
                  ! █▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌!
-                 ! █▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌1 █▌█▌█▌█▌!
+                 ! █▌█▌█▌█▌1 █▌█▌█▌█▌█▌█▌1 █▌█▌█▌█▌!
                  ! █▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌!
                  ! █▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌!
                  ! █▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌█▌!

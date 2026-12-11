@@ -86,21 +86,36 @@ The two layers tell changes apart:
     "defaults": { "shots": [3, 6, 12] },
     "programs": {
         "EXAMPLE.GAM": {
-            "input": "*2000,Space,*1500,KeyS,Enter",
-            "shots": [4, 8, 15],
+            "input": "*2000,!,Space,*1500,!,KeyS,Enter,*2000,!",
             "monitor": "mon32-color.bin",
             "color": "color3"
         },
+        "DEMO.RK": { "shots": [4, 8, 15] },
         "BROKEN.RK": { "skip": "why it is skipped" }
     }
 }
 ```
 
-- `shots`: emulated seconds since power-on.
-- `input`: the terminal's `--input` syntax: key codes (`KeyA`, `Digit1`,
-  `Space`, `Enter`, `ArrowUp`, …) separated by commas, each held for
-  50 ms with a 50 ms gap; `*N` waits N ms. Input starts right after the
-  `G` command's Enter.
+- `input`: key codes (`KeyA`, `Digit1`, `Space`, `Enter`, `ArrowUp`, …),
+  `*N` and `!`, separated by commas. Input starts right after the `G`
+  command's Enter (about 1.3 s after power-on; a snapshot's input starts
+  at 1 s). The tokens run one after another:
+  - a key is pressed and held until the program reads the keyboard and
+    sees it pressed, then 50 ms more (for programs that debounce), then
+    released; the next token waits until the program sees the release
+    (at most 1 s: many programs stop scanning a key once they took it).
+    So every key lands, however rarely the program polls, and one token
+    is one press. A key the program doesn't read within 5 s fails the
+    scenario with an error. This differs from the terminal's `--input`,
+    which holds every key for a fixed 50 ms;
+  - `*N` waits N ms. Use it where the program needs time after a key,
+    for example to draw the next screen before a shot;
+  - `!` takes a shot at that moment. In `*12000,!,ArrowRight,*3000,!`
+    the shots are just before ArrowRight and 3 s after the program took
+    it. Marker shots are named by their time, rounded to 0.01 s.
+- `shots`: emulated seconds since power-on, for shots not tied to the
+  input. Taken in addition to the `!` markers. Without `shots` a program
+  gets the default times, unless its input has a `!`.
 - `monitor`: a monitor ROM from `static/files/`, for example
   `mon32-color.bin` for the colour programs that expect visible
   field-attribute mode.
@@ -117,17 +132,18 @@ scenarios that get past the title: as a rule the captures show the title,
 the settings or instructions screen, and the game in progress. 78 of the
 214 catalog programs still show one screen in all captures, mostly
 languages, utilities and demos, plus a few games that could not be
-advanced (BULNIK.GAM halts after drawing; SLAMS.GAM ignores the keys) and
+advanced (BULNIK.GAM halts after drawing) and
 the multi-game packages, which are captured on their game selector.
 
 Writing input for a game:
 
-- Input starts about 1.2-1.5 s after power-on. Wait about 2.5 s
-  (`*2500`) before the first key when the title should still be on screen
-  in the 3 s capture.
-- Many games read the keyboard only now and then, so one 50 ms press is
-  lost. Repeat the key (`Space,Space,…`) until it is taken; CIRCUS.RKR
-  needs about 60 presses, POLE.rk about 40.
+- Put a `!` after each pause whose result should be captured:
+  `*2000,!,Space,*1500,!` shows the title, then the screen after Space.
+  With fixed `shots` instead: input starts about 1.2-1.5 s after power-on,
+  so wait about 2.5 s (`*2500`) before the first key when the title
+  should still be on screen in the 3 s capture.
+- Write each key once: it is held until the program takes it. Repeat a
+  key only for a real repeated action, such as moving three steps.
 - Menu letters are the Latin keys under the Cyrillic ones: П is KeyP,
   З is KeyZ.
 - Keep the last capture at about 25 s or less, so the suite stays fast.

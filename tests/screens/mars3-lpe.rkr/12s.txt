@@ -5,9 +5,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color
         РАСХОД:РАКЕТЫ-0000 БОМБЫ-0000 МАРСИАНЕ-0000 ЛЮДИ-0000 ВРЕМЯ-0007
 
 
-                                                        **О**
-
-          *О**
+                                                         **О**
 
 
 
@@ -22,7 +20,9 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color
 
 
 
-                ##O##
+
+
+                 ##O##
 
               O   O   O   O   O   O   O   O   O   O   O   O   O   O
              /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\

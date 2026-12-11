@@ -2,15 +2,15 @@ screen 78x30 char_height 10 underline 9 transparent 0 base 76D0 cursor 53,27 col
 
 
                                       MX-12
-                         ▞▞▖
-
-
-
-
+                 ▞▞▖
 
 
 
               ✿
+
+
+
+
 
 
 

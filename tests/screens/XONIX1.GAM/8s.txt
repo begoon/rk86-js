@@ -2,8 +2,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 31,27 col
 
 
 
-                      X █   █  ███  █   █  ███  █   █ X
-                      X  █ █  █   █ ██  █   █    █ █  X
                       X   █   █   █ █ █ █   █     █   X
                       X  █ █  █   █ █  ██   █    █ █  X
                       X █   █  ███  █   █  ███  █   █ X
@@ -17,6 +15,8 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 31,27 col
                      СКОЛЬКО ИГРОКОВ БУДЕТ ИГРАТЬ(1...5)? 1
 
                                ИМЯ 1 ИГРОКА:
+
+
 
 
 

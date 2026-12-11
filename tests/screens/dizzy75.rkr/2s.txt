@@ -21,7 +21,7 @@ screen 78x35 char_height 8 underline 7 transparent 0 base 6000 cursor 8,4 color 
               ЩШШЩ                                  ЩШЩШ    OOO
            ▛▀▜▀▀▛▀▜▀▀▛▀▜▀▀▛                         ЩШШЩ     O
            ▌▗▘▚Щ▌▗▘▚ ▌▗▘▚ ▌                         ЩШШЩ     O
-           ▙▘  ▚▙▘  ▚▙▘  ▚▙                         ЩШШЩ     O
+           ▙▘  ▚▙▘  ▚▙▘  ▚▙       ▗███▖             ЩШШЩ     O
            OOOOOOOOOOOOOOOOOO     ▗███▖    OOOOOOOOOOOOOOOOOOO
               ЩШЩШ                █.█.█             ШЩЩШ   ▗
               ШЩЩШ              ▟▌█▜█▛█▐▙           ШЩШЩ  ▟█▟

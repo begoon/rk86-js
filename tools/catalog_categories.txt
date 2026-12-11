@@ -20,4 +20,4 @@
 
 Демо: KAKVAS.GAM okoshki-demo.rkr viewport.rkr colortest.rk hwid.rk monkey.rk radio-86.rk rk86-lightpen.json rk86demo.bin tree2025.rk
 
-Тесты: cputest.bin I8080TST.GAM rk86test.bin rk8080pre.bin rk86ex1.bin cpudetect.rk screentest.bin hwscroll.rk pikachu.rkr
+Тесты: cputest.bin I8080TST.GAM rk86test.bin rk8080pre.bin rk86ex1.bin cpudetect.rk screentest.bin hwscroll.rk pikachu.rkr splitscreen.rkr

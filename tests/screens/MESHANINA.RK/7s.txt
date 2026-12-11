@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 20,27 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 19,27 color color1 ready 1
 
 
 
@@ -26,6 +26,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 20,27 col
 
           ВАШ КЛАСС ОТ 0 ДО 9 ? 3
         НАЖМИТЕ КЛАВИШУ ПРОБЕЛ
-            ЬДВРЕ
+            ТБОЛ
 
 

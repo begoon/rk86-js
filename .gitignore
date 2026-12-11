@@ -17,3 +17,4 @@ static/radio86-emulator.js
 packages/radio86-emulator/radio86-emulator.js
 .claude/settings.local.json
 tests/screens.out/
+tests/screens-check.json

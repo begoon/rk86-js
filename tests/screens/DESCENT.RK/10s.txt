@@ -25,7 +25,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 colo
    X ▼◀-◀-◀-◀-◀XXX        XXX ⌐                                  X
    XXXXX    XXX        XXX                               ⌐       X
    XXXXX XXX        XXX                              ⌐           X
-   XXXXXX        XXX   ⌐   ДЛЯ ПОЛНЫХ ДУРАКОВ                    X
+   XXXXXX        XXX   ⌐   ДЛЯ ПОЛН                  ⌐           X
    XXXXXX        XXX   ⌐   ДЛЯ ПОЛНЫХ ДУРАКОВ                    X
    XXXXX
    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX

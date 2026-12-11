@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 04D0 cursor 255,255 color color1 ready 1
+
+
+
+           SPLIT SCREEN SCROLL DEMO                  2022 SEGABOY
+
+            0000 21 02 02 CD 18 F8 21 00 00 11 9F 00 CD C5 F9 21
+            0010 47 02 CD 18 F8 3E 80 32 01 C0 3E FF 32 00 C0 32
+            0020 00 C0 01 D0 04 11 F3 7F 21 D0 76 CD FF F9 21 D0
+            0030 76 CD FF F9 CD C3 01 CD 82 00 CD 9B 00 CD 82 00
+            0040 CD BC 00 CD 82 00 CD DD 00 CD 82 00 CD FE 00 CD
+            0050 82 00 CD 9B 00 CD 82 00 CD FE 00 CD 82 00 CD DD
+            0060 00 CD 82 00 CD BC 00 CD 82 00 CD 1F 01 CD 82 00
+            0070 CD 48 01 CD 82 00 CD 71 01 CD 82 00 CD 9A 01 C3
+            0080 37 00 3E 14 32 CF 04 01 D0 04 11 62 09 CD CF 01
+            0090 3A CF 04 3D 32 CF 04 C2 8D 00 C9 3E 1E 32 CF 04
+                  ***  *** ***   **  *    *      ***  **** *   *  **
+                 *    *    *  * *  * *    *      *  * *    ** ** *  *
+                  **  *    ***  *  * *    *      *  * ***  * * * *  *
+                    * *    *  * *  * *    *      *  * *    *   * *  *
+                 ***   *** *  *  **  **** ****   ***  **** *   *  **
+
+
+
+
+
+           SPLIT SCREEN SCROLL DEMO                  2022 SEGABOY
+
+            0000 21 02 02 CD 18 F8 21 00 00 11 9F 00 CD C5 F9 21
+            0010 47 02 CD 18 F8 3E 80 32 01 C0 3E FF 32 00 C0 32
+            0020 00 C0 01 D0 04 11 F3 7F 21 D0 76 CD FF F9 21 D0

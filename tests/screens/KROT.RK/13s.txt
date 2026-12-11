@@ -1,18 +1,18 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 70,4 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 66,8 color color1 ready 1
 
 
 
         XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-        XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  CЧET-00
+        XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX  CЧET-
         XX                                             ⌐   XX
         XX                                                 XX
         XX   ██%%%%%X  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%   XX
-        XX   %%%%%%%X  %%█%%%%%█%█%%%%%%%%%%%%%%%%%%%%%%   XX  ПOПЫTOK-5
+        XX   %%%%%%%X  %%█%%%%%█%█%%%%%%%%%%%%%%%%%%%%%%   XX  ПOП
         XX   █⌐%%%%%X  %%%%%%%%%⌐%  %%%%%%%%%%%%%XXXX%%%   XX
         XX   %%%%%%%X  XX%%%%%%%%█%%%%%%X%XXXXXXXXXXX%%%   XX
         XX   █⌐%%%%%X  XX%%%%%%%%%%%%%%%X%XX█   ⌐  XX%%%   XX
         XX   %%█%%%%X  XX%%%%%%%%%%%%%%%X%XX% ⌐ ⌐  XX%%%   XX
-        XX   %%%%%%%%  XXXXXXXXXX%XXXXX%X%XXX XXXXXXX%%%   XX  ЛАБИРИНТ-1
+        XX   %%%%%%%%  XXXXXXXXXX%XXXXX%X%XXX XXXXXXX%%%   XX
         XX   %%%%%%%%  XX█%  ⌐       ⌐X%X% XX XXXXXXX%%%   XX
         XX   X████%%%  XX%%⌐          X%XXXXX%XX%%X⌐%%%%   XX
         XX   X%%%█%%%  XX%%XXXXXXXXXXXX%XXXXX%XX%XX %%%%   XX

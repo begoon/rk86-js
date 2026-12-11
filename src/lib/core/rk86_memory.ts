@@ -22,6 +22,8 @@ interface MemorySnapshot {
     // VT57 channel 3 (autoload reload values); absent in older snapshots.
     dma_reload_base?: string;
     dma_reload_size?: string;
+    // VT57 mode register; absent in older snapshots (A4h).
+    dma_mode?: number;
     video_screen_size_x: number;
     video_screen_size_y: number;
     video_screen_cursor_x: number;
@@ -87,8 +89,12 @@ export class Memory {
     dma_mode = 0;
     dma_ch3_address = 0;
     dma_ch3_count = 0;
+    // VT57 mode register (E008h). Bit 7 is autoload: channel 2 reloads
+    // from channel 3 at the terminal count, and writing channel 2 writes
+    // channel 3 too. The monitor leaves A4h.
+    dma_mode_value = 0xa4;
     // VT57 channel 3: in autoload mode channel 2 reloads its address and
-    // count from it at the terminal count. Writing channel 2 writes it too.
+    // count from it at the terminal count.
     dma_reload_base = 0;
     dma_reload_size = 0;
     // Low byte of a channel 3 count write, until the high byte comes.
@@ -142,6 +148,7 @@ export class Memory {
         this.video_memory_size_buf = 0;
         this.video_memory_base = 0;
         this.video_memory_size = 0;
+        this.dma_mode_value = 0xa4;
         this.dma_reload_base = 0;
         this.dma_reload_size = 0;
         this.video_screen_size_x = 0;
@@ -177,6 +184,7 @@ export class Memory {
             video_memory_size: h16(this.video_memory_size),
             dma_reload_base: h16(this.dma_reload_base),
             dma_reload_size: h16(this.dma_reload_size),
+            dma_mode: this.dma_mode_value,
             video_screen_size_x: this.video_screen_size_x,
             video_screen_size_y: this.video_screen_size_y,
             video_screen_cursor_x: this.video_screen_cursor_x,
@@ -207,6 +215,7 @@ export class Memory {
         // with, as the monitor leaves it.
         this.dma_reload_base = h(snapshot.dma_reload_base ?? snapshot.video_memory_base);
         this.dma_reload_size = h(snapshot.dma_reload_size ?? snapshot.video_memory_size);
+        this.dma_mode_value = snapshot.dma_mode ?? 0xa4;
         this.video_screen_size_x = snapshot.video_screen_size_x;
         this.video_screen_size_y = snapshot.video_screen_size_y;
         this.video_screen_cursor_x = snapshot.video_screen_cursor_x;
@@ -257,11 +266,10 @@ export class Memory {
         }
 
         if (vg75_reg === this.crtc_command) {
-            const ticks = this.machine.runner.total_ticks;
-            const FRAME = 35600;
-            const VRTC_ON = 3560;
-            const vrtc = ticks % FRAME >= FRAME - VRTC_ON ? 0x20 : 0x00;
-            return vrtc | (this.machine.screen.light_pen_active ? 0x10 : 0x00);
+            // IR (20h) is set at the start of each vertical retrace and
+            // cleared by this read (Screen.read_ir).
+            const ir = this.machine.screen.read_ir() ? 0x20 : 0x00;
+            return ir | (this.machine.screen.light_pen_active ? 0x10 : 0x00);
         }
 
         if (vg75_reg === this.crtc_parameter) {
@@ -413,9 +421,24 @@ export class Memory {
             return;
         }
 
+        const dma_register =
+            vt57_reg === this.dma_mode ||
+            vt57_reg === this.dma_ch0_address ||
+            vt57_reg === this.dma_ch0_count ||
+            vt57_reg === this.dma_ch3_address ||
+            vt57_reg === this.dma_ch3_count;
+        // The VG75 frame clock catches up first, so the write lands on the
+        // right side of the frame boundaries before it.
+        if (dma_register) this.machine.screen.before_dma_access();
+
+        if (vt57_reg === this.dma_mode) {
+            // Any mode write also resets the low/high byte flip-flop.
+            this.dma_mode_value = byte;
+            this.ik57_ff = 0;
+        }
+
         if (vt57_reg === this.dma_mode && byte === 0x80) {
             this.ik57_e008_80_cmd = 1;
-            this.ik57_ff = 0;
             this.tape_8002_as_output = 1;
             return;
         }
@@ -446,6 +469,7 @@ export class Memory {
             this.dma_reload_base = this.video_memory_base;
             this.dma_reload_size = this.video_memory_size;
             this.machine.screen.set_video_memory(this.video_memory_base);
+            this.machine.screen.dma_programmed();
             return;
         }
 
@@ -454,6 +478,10 @@ export class Memory {
             return;
         }
 
+        if (vt57_reg === this.dma_mode) return;
+
+        const autoload = (this.dma_mode_value & 0x80) !== 0;
+
         if (vt57_reg === this.dma_ch0_address && this.ik57_e008_80_cmd === 0) {
             if (this.ik57_ff === 0) {
                 this.video_memory_base_buf = (this.video_memory_base & 0xff00) | byte;
@@ -461,8 +489,9 @@ export class Memory {
             } else {
                 this.video_memory_base = (this.video_memory_base_buf & 0x00ff) | (byte << 8);
                 this.video_memory_base_buf = this.video_memory_base;
-                this.dma_reload_base = this.video_memory_base;
+                if (autoload) this.dma_reload_base = this.video_memory_base;
                 this.machine.screen.set_video_memory(this.video_memory_base);
+                this.machine.screen.dma_programmed();
                 this.ik57_ff = 0;
             }
             return;
@@ -475,7 +504,8 @@ export class Memory {
             } else {
                 this.video_memory_size = ((this.video_memory_size_buf | (byte << 8)) & 0x3fff) + 1;
                 this.video_memory_size_buf = this.video_memory_size;
-                this.dma_reload_size = this.video_memory_size;
+                if (autoload) this.dma_reload_size = this.video_memory_size;
+                this.machine.screen.dma_programmed();
                 this.ik57_ff = 0;
             }
             return;

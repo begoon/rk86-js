@@ -4,6 +4,7 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { execSync } from 'node:child_process';
+import { checkPage } from './tools/check_page';
 
 // Generated inputs: the catalog, embedded monitors, the speaker worklet and
 // the standalone emulator bundle.
@@ -56,6 +57,7 @@ const asm8080BrowserBuild: Plugin = {
 export default defineConfig({
 	plugins: [
 		staticIndexFallback,
+		checkPage,
 		asm8080BrowserBuild,
 		tailwindcss(),
 		sveltekit({

@@ -434,18 +434,32 @@ on every build/dev.
   the last column, where the row is full anyway). The DMA runs free, as
   on the hardware and in Emu80, with no per-program exceptions: every
   frame starts where the previous one stopped fetching
-  (`screen.dma_offset` into the channel 2 block, advanced per emulated
-  frame by `screen.tick_frame` from the runner's batch hooks, reset when
-  the CPU programs the channel 2 address, kept in snapshots). When the
-  count runs out, autoload reloads channel 2 from channel 3
-  (`memory.dma_reload_base/size`, written together with channel 2 or
-  alone at E006/E007, kept in snapshots). So a frame that takes more or
+  (`screen.dma_offset` into the channel 2 block, reset when the CPU
+  programs the channel 2 address, kept in snapshots). When the count
+  runs out, autoload reloads channel 2 from channel 3
+  (`memory.dma_reload_base/size`, kept in snapshots; a channel 2 write
+  also writes channel 3 only while the mode register `dma_mode_value`,
+  kept in snapshots, has autoload bit 7; any mode write resets the
+  byte flip-flop). Frames run on CPU ticks in `screen.tick_frame`
+  (runner batch hooks, and before every DMA register write and VG75
+  status read, so they happen at their exact tick): at the start of the
+  vertical retrace the live DMA moves to where the frame's fetches ended
+  and IR (status bit 20h) is set; a status read clears IR, so a polling
+  loop sees it once per frame, as on the i8275 and in Emu80. At the
+  frame boundary the live DMA becomes `screen.frame_dma`, which
+  `decode_screen()` fetches the frame on screen from: DMA writes during
+  the retrace take effect from the next frame, writes during the display
+  don't change the frame on screen (split_screen_scroll reprograms
+  channels 2 and 3 on every IR for two independently scrolled halves).
+  The frame clock starts with the VG75 geometry, before the DMA is
+  programmed: the monitor waits for IR first. So a frame that takes more or
   fewer bytes than the count rolls the picture:
   pikachu_scroll_test scrolls by writing the channel 3 count each frame,
-  ATTACK.RK starts its screen after its FF, and SPYSDEM, FORMULA and
-  STOPKR (a 34-38 row VG75 over the monitor's 30-row count), MARS
-  (transparent FAs on mon32.bin) and LORUNNER (an F3 on its title screen
-  shifts the game by a row) roll or shift as on the hardware. No extra byte after a stop code
+  ATTACK.RK starts its screen after its FF, and LORUNNER (an F3 on its
+  title screen shifts the game by a row) shifts as on the hardware.
+  Партнёр ports that rolled for the same reason are patched (PATCHES.md):
+  SPYSDEM, FORMULA and STOPKR programmed the DMA at DB04-DB08 (the VG75
+  on RK86), MARS had two transparent FAs in its picture. No extra byte after a stop code
   (86rk.ru fetches one when the code isn't the last of a DMA burst): it
   shifts tree2025's rows. Latched FA state (color + blink + R + U)
   persists across rows, resets only at frame start (VRTC). Color uses

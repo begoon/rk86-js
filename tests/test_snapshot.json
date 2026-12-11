@@ -78,6 +78,7 @@
         "video_memory_size": "0x4444",
         "dma_reload_base": "0x3456",
         "dma_reload_size": "0x0ABC",
+        "dma_mode": 164,
         "video_screen_size_x": 9,
         "video_screen_size_y": 10,
         "video_screen_cursor_x": 11,

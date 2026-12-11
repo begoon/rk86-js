@@ -1,58 +1,58 @@
-screen 78x38 char_height 8 underline 7 transparent 1 base 76D0 cursor 8,27 color color1 ready 1
-                                                      ▝██▖  █  ▐▌   █     ▝██▖
-                                                        ▝█  ███▛    ▐       ▝█
-                                                     ▗  ▗█  █       ▛    ▗  ▗█
-                                                      ▜██▘  █     ▗▀      ▜██▘
-
-                                                 █▄▄   ████  █▖ ▗█  █  ▗██▙  █
-███                                              █▀▀█  █     █▚ ▞█     █▘  ▘ █
-                                                 █  ▐▌ █     █▝▄▘█  █  █     █
-                                                 █   ▌ ███▌  █ ▀ █  █  ▝██▖  █
-██▌                                              █  ▐▌ █     █   █  █    ▝█  █
-                                                 █ ▗█  █     █   █  █ ▗  ▗█  █
-                                                 ███▘  ████  █   █  █  ▜██▘  █
-███
-                                                         <PRESS SPACE>
+screen 78x38 char_height 8 underline 7 transparent 1 base 76DA cursor 8,27 color color1 ready 1
 
 
 
 
-                                                               ▄█▄
-                                                             ▄▀   ▀▄
-                                                            ▗▘     ▝▖
-                                                            ▞▐▀▖▞▘▌▌▚
-                                                            ▚▐▀▖▝▖▌▌▞
-                                                            ▝▞▀ ▀ ▝▗▘
-                                                             ▀▄   ▄▀
-                                                               ▀█▀
+                              ▄█▄
+                            ▄▀   ▀▄
+                           ▗▘     ▝▖
+                           ▞▐▀▖▞▘▌▌▚
+                           ▚▐▀▖▝▖▌▌▞
+                           ▝▞▀ ▀ ▝▗▘
+                            ▀▄   ▄▀
+                              ▀█▀
 
-                                                     ▗██▙  ▟██▙  █  █  █ ▗██▙
-                                                     █   ▘ █  ▐▌ ▐▌ █ ▞  █   ▘
-                                                     █▖    █  ▐▌  █▐▌    █▖
-                                                     ▝██▖  █  ▐▌   █     ▝██▖
-                                                       ▝█  ███▛    ▐       ▝█
-                                                    ▗  ▗█  █       ▛    ▗  ▗█
-                                                     ▜██▘  █     ▗▀      ▜██▘
+                    ▗██▙  ▟██▙  █  █  █ ▗██▙
+                    █   ▘ █  ▐▌ ▐▌ █ ▞  █   ▘
+                    █▖    █  ▐▌  █▐▌    █▖
+                    ▝██▖  █  ▐▌   █     ▝██▖
+                      ▝█  ███▛    ▐       ▝█
+                   ▗  ▗█  █       ▛    ▗  ▗█
+                    ▜██▘  █     ▗▀      ▜██▘
 
-                                                █▄▄   ████  █▖ ▗█  █  ▗██▙  ██
-██                                              █▀▀█  █     █▚ ▞█     █▘  ▘ █
-                                                █  ▐▌ █     █▝▄▘█  █  █     █
+               █▄▄   ████  █▖ ▗█  █  ▗██▙  ████
+               █▀▀█  █     █▚ ▞█     █▘  ▘ █
+               █  ▐▌ █     █▝▄▘█  █  █     █
+               █   ▌ ███▌  █ ▀ █  █  ▝██▖  ███▌
+               █  ▐▌ █     █   █  █    ▝█  █
+               █ ▗█  █     █   █  █ ▗  ▗█  █
+               ███▘  ████  █   █  █  ▜██▘  ████
+
+                       <PRESS SPACE>
+
+
+
+
+
+
+
+
 attributes
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-..............................................................................
-......................................|CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+.....|CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
