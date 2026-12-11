@@ -9,7 +9,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
              ▐                                                    ▌
              ▐                                                    ▌
              ▐                                                    ▌
-             ▐       $                                            ▌
              ▐                                                    ▌
              ▐                                                    ▌
              ▐                                                    ▌
@@ -21,11 +20,12 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color
              ▐                                                    ▌
              ▐                                                    ▌
              ▐                                                    ▌
-             ▐           О#######                                 ▌
+             ▐                                                    ▌
+             ▐                                                    ▌
              ▐                                                    ▌
              ▐                                                    ▌
              ▐                                                    ▌
              ▐                                                    ▌
              ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-                        1  ЭКРАН      $ 9       #####О  5
+                        1  ЭКРАН      $ 9       #####О
 

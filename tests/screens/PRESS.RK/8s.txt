@@ -4,9 +4,9 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 49,3 colo
 
    XXXXXXXXXXXXXXXXXXXXXXXXXXX  P R E S S I N G  XXXXXXXXXXXXXXXXXX
    X                                                              X
-   X                     █▌                                       X
-   X                    ▛█▛▌                                      X
-   X                     ▛▌                                       X
+   X                         █▌                                   X
+   X                        ▛█▛▌                                  X
+   X                         ▛▌                                   X
    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX     X
    X                                                              X
    X                                                              X

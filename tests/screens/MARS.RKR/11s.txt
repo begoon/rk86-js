@@ -1,16 +1,13 @@
 screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color color1 ready 1
-                                                                    РАСХОД:РАК
-ЕТЫ-0001 БОМБЫ-0000 МАРСИАНЕ-0000 ЛЮДИ-0000 ВРЕМЯ-0006
-
-
-                               **О**
-
-                                 **О**
 
 
 
+        РАСХОД:РАКЕТЫ-0001 БОМБЫ-0000 МАРСИАНЕ-0000 ЛЮДИ-0000 ВРЕМЯ-0006
 
 
+                                                 **О**
+
+                                                   **О**
 
 
 
@@ -19,13 +16,16 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color
 
 
 
-                                                                  ##O##
-
-                                                                     O   O   O
-   O   O   O   O   O   O   O   O   O   O   O                        /V\ /V\ /V
-\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\                       .M. .M. .M
-. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M.
 
 
+
+
+
+
+      ##O##
+
+         O   O   O   O   O   O   O   O   O   O   O   O   O   O
+        /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\ /V\
+        .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M. .M.
 
 

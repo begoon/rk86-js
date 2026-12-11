@@ -37,19 +37,39 @@ export interface DecodedFrame {
     end_size: number;
 }
 
-// Size of the channel 2 block the VT57 feeds the VG75 from: the programmed
-// count. Before the DMA is programmed the block is just the screen.
-export function dma_block_size(machine: Machine): number {
-    const { memory, screen } = machine;
-    return memory.video_memory_size || screen.width * screen.height;
+// State of the VT57 DMA feeding the VG75: `offset` bytes into the
+// channel 2 block of `size` bytes at `base`, and the channel 3 values
+// channel 2 reloads when its count runs out (autoload).
+export interface DmaState {
+    base: number;
+    size: number;
+    offset: number;
+    reload_base: number;
+    reload_size: number;
 }
 
-// Decodes one VG75 frame starting `start_offset` bytes into the channel 2
-// block at screen.video_memory_base (see Screen.tick_frame for where
-// frames start). The DMA runs free, as on the hardware and in Emu80: when
-// the count runs out (terminal count), autoload reloads channel 2 from
-// channel 3 (memory.dma_reload_base/size) and the frame goes on fetching
-// from there. A frame that takes more or fewer bytes than the count makes
+// The DMA as the CPU has left it: the channel 2 block at
+// screen.video_memory_base, screen.dma_offset bytes in, and channel 3.
+// Before the DMA is programmed the block is just the screen.
+export function live_dma(machine: Machine): DmaState {
+    const { memory, screen } = machine;
+    const size = memory.video_memory_size || screen.width * screen.height;
+    return {
+        base: screen.video_memory_base,
+        size,
+        offset: screen.dma_offset,
+        // Not programmed yet (an old snapshot): reload the same block.
+        reload_base: memory.dma_reload_size ? memory.dma_reload_base : screen.video_memory_base,
+        reload_size: memory.dma_reload_size || size,
+    };
+}
+
+// Decodes one VG75 frame fetched by the DMA from state `dma` (see
+// Screen.tick_frame for where frames start). The DMA runs free, as on the
+// hardware and in Emu80: when the count runs out (terminal count),
+// autoload reloads channel 2 from channel 3 and the frame goes on
+// fetching from there. split_screen_scroll shows two independently
+// scrolled halves this way: a 15-row channel 2 block, then channel 3. A frame that takes more or fewer bytes than the count makes
 // the next one start elsewhere in the buffer, so the picture rolls:
 // pikachu_scroll_test scrolls by setting the channel 3 count to the frame
 // size ± 1 or ± 78 bytes. The codes follow the 86rk.ru emulator (Vital72,
@@ -67,21 +87,16 @@ export function dma_block_size(machine: Machine): number {
 //            code. A code in the last column doesn't stop the row
 //            (Emu80).
 // `build = false` only advances the DMA (no cells are allocated).
-export function decode_frame(machine: Machine, start_offset: number, build = true): DecodedFrame {
+export function decode_frame(machine: Machine, dma: DmaState, build = true): DecodedFrame {
     const { screen, memory } = machine;
     const width = screen.width;
-    let base = screen.video_memory_base;
-    let size = dma_block_size(machine);
+    let { base, size, offset } = dma;
     const transparent = screen.transparent_attr;
-    let offset = start_offset;
     const fetch = (): number => {
         if (offset >= size) {
             // Terminal count: autoload reloads channel 2 from channel 3.
-            // Not programmed yet (an old snapshot): reload the same block.
-            if (memory.dma_reload_size) {
-                base = memory.dma_reload_base;
-                size = memory.dma_reload_size;
-            }
+            base = dma.reload_base;
+            size = dma.reload_size;
             offset = 0;
         }
         const value = memory.read_raw((base + offset) & 0xffff);
@@ -145,11 +160,13 @@ export function decode_frame(machine: Machine, start_offset: number, build = tru
     return { rows, end_offset: offset, end_base: base, end_size: size };
 }
 
-// The frame currently on screen: it starts at screen.dma_offset, which
-// the runner advances once per emulated frame (Screen.tick_frame).
-// Shared by the canvas renderer, the terminal and the screenshot tests'
-// text dumps, so all see the same screen content. Colour offset, blink
-// phase and reverse/underline painting are the renderer's business.
+// The frame currently on screen: fetched from the DMA state recorded when
+// it started (screen.frame_dma, see Screen.tick_frame), against memory as
+// it is now. DMA writes the CPU makes during the frame take effect from
+// the next one, as on the hardware. Shared by the canvas renderer, the
+// terminal and the screenshot tests' text dumps, so all see the same
+// screen content. Colour offset, blink phase and reverse/underline
+// painting are the renderer's business.
 export function decode_screen(machine: Machine): ScreenCell[][] {
-    return decode_frame(machine, machine.screen.dma_offset).rows;
+    return decode_frame(machine, machine.screen.frame_dma).rows;
 }

@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 21,24 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 22,24 color color1 ready 1
 
 
 
@@ -23,7 +23,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 21,24 col
                 A B C D E F G H I J K L M N
 
 
-                   ВА
+                   ВАШ
 
 
 

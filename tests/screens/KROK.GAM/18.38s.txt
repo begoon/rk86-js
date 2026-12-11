@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,17 color color1 ready 1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                             !
+                                                            /!\
+                                                            /!\
+                                                          ^-(O)-^
+                                                           ( O )
+                                                           /___\
+                                                      Q   [IIIII]
+                                                    -/U>
+                                                     _M_
+        """"""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
+         LADS: 3  SHOTS: 030  MONSTERS: 020  PLANET: 000  SCORE: 00000
+        AIR: 0100
+
+
+

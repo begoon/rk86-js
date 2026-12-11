@@ -156,6 +156,8 @@ Video controller registers, peripheral state, and full 64KB RAM dump.
 `dma_reload_base`/`dma_reload_size` — канал 3 ПДП: адрес и счётчик, из
 которых канал 2 перезагружается при автозагрузке. Поля необязательны:
 без них — значения канала 2.
+`dma_mode` — регистр режима ПДП (E008h, десятичное число), без него —
+`A4h` (164), как оставляет монитор.
 
 ```json
 "memory": {
@@ -174,6 +176,7 @@ Video controller registers, peripheral state, and full 64KB RAM dump.
   "video_memory_size": "0x0924",
   "dma_reload_base": "0x76D0",
   "dma_reload_size": "0x0924",
+  "dma_mode": 164,
   "video_screen_size_x": 78,
   "video_screen_size_y": 30,
   "video_screen_cursor_x": 11,

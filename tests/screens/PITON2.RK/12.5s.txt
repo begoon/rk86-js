@@ -1,15 +1,8 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 28,10 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 52,11 color color1 ready 1
 
 
 
-        XXXXXXXXXXXXXXXXXXXXXXXXXX ДЛИНА - 011 XXXXXXXXXXXXXXXXXXXXXXXXX
-        X                                                              X
-        X                                                              X
-        X                                                              X
-        X                                                              X
-        X                                                              X
-        X                                                              X
-        X                  █                                           X
+        XXXXXXXXXXXXXXXXXXXXXXXXXX ДЛИНА - 007 XXXXXXXXXXXXXXXXXXXXXXXXX
         X                                                              X
         X                                                              X
         X                                                              X
@@ -17,11 +10,18 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 28,10 col
         X                                                              X
         X                                                              X
         X                                                              X
+        X                                          █                   X
         X                                                              X
         X                                                              X
         X                                                              X
         X                                                              X
-        X                  OOOOOOOOOOO                                 X
+        X                                                              X
+        X                                                              X
+        X                                                              X
+        X                                                              X
+        X                                                              X
+        X                  OOOOOOO                                     X
+        X                                                              X
         X                                                              X
         X                                                              X
         X                                                              X

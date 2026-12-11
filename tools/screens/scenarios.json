@@ -129,7 +129,7 @@
             ]
         },
         "CIRCUS.RKR": {
-            "input": "*3000,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ",
+            "input": "*3000,KeyZ",
             "shots": [
                 4.3,
                 9,
@@ -443,7 +443,7 @@
             ]
         },
         "POLE.rk": {
-            "input": "*2500,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,*500,Digit1,*1500,Digit1,*1000,Enter",
+            "input": "*2500,Space,*500,Digit1,*1500,Digit1,*1000,Enter",
             "shots": [
                 3,
                 8,
@@ -474,7 +474,7 @@
             ]
         },
         "PVO.GAM": {
-            "input": "*500,Space,Space,Space,Space,Space",
+            "input": "*500,Space",
             "shots": [
                 2.6,
                 3.3,
@@ -652,7 +652,7 @@
             ]
         },
         "SP_GAMES.RKR": {
-            "input": "*2000,Space,*4000,Digit5,*1500,KeyS,*2000,ArrowUp,*300,Space,*1000,ArrowDown,*300,Space",
+            "input": "*2000,Space,*4000,Digit5,*1500,KeyS,*2000,ArrowUp,*300,Space,*1000,ArrowDown",
             "shots": [
                 3,
                 8,
@@ -796,7 +796,7 @@
             ]
         },
         "UDAW.GAM": {
-            "input": "*2000,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,Space,*500,Digit5,*1000,Digit3,*1500,ArrowLeft,*300,ArrowLeft",
+            "input": "*2000,Space,*500,Digit5,*1000,Digit3,*1500,ArrowLeft,*300,ArrowLeft",
             "shots": [
                 3,
                 7,
@@ -907,20 +907,10 @@
             ]
         },
         "boulder.rkr": {
-            "input": "*10000,ArrowRight",
-            "shots": [
-                9,
-                10.8,
-                17
-            ]
+            "input": "*2000,!,*12000,!,ArrowRight,*3000,!"
         },
         "chess2026.rkr": {
-            "input": "*1500,Space,*1500,ArrowDown,*300,ArrowDown,*500,Space,*500,Space,*500,Enter",
-            "shots": [
-                3,
-                5,
-                10
-            ]
+            "input": "*2000,!,*1100,Space,*1500,!,ArrowDown,*300,ArrowDown,*1000,Space,*2500,!"
         },
         "dizzy75.rkr": {
             "input": "*1500,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight",
@@ -939,7 +929,7 @@
             ]
         },
         "moonpatrol.rkr": {
-            "input": "*12500,Enter,Enter,Enter,Enter,Enter,*3000,Enter,Enter,Enter,Enter,Enter",
+            "input": "*12500,Enter,*3000,Enter",
             "shots": [
                 6,
                 13.5,
@@ -947,12 +937,7 @@
             ]
         },
         "penpen2.rkr": {
-            "input": "*1500,Space,*3500,Space",
-            "shots": [
-                3,
-                6,
-                10
-            ]
+            "input": "*3000,!,Space,*4000,!,Space,*1500,!"
         },
         "piton.rkr": {
             "input": "*1500,Enter,*5000,Digit5,*300,Enter,*300,ArrowRight,*1500,ArrowDown",
@@ -1027,11 +1012,7 @@
             ]
         },
         "KROK.GAM": {
-            "shots": [
-                3,
-                10.5,
-                12
-            ]
+            "input": "*12000,!,KeyP,*5000,!"
         },
         "LIFE.RKR": {
             "shots": [
@@ -1055,11 +1036,25 @@
             ]
         },
         "pikachu.rkr": {
-            "input": "*1000,ArrowUp,ArrowUp,ArrowUp,*500,ArrowLeft,ArrowLeft,ArrowLeft",
-            "shots": [
-                1.5,
-                3.5
-            ]
+            "input": "*1000,!,ArrowUp,ArrowUp,ArrowUp,!,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,!"
+        },
+        "ED-DSSM.RKR": {
+            "input": "*2000,!,KeyY,*1500,!"
+        },
+        "ED-DSSM2.RKR": {
+            "input": "*2000,!,KeyY,*1500,!"
+        },
+        "EDITSORT.PKI": {
+            "input": "*2000,!,KeyY,*1500,!"
+        },
+        "EDMASM.PKI": {
+            "input": "*2000,!,KeyY,*1500,!"
+        },
+        "PASCAL.PKI": {
+            "input": "*1000,!,KeyY,*1500,!"
+        },
+        "SLAMS.GAM": {
+            "input": "*12000,!,Enter,*1000,Digit1,Digit1,*1000,!"
         }
     }
 }

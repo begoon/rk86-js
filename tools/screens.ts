@@ -85,7 +85,11 @@ function loadScenarios(): ScenarioFile {
 }
 
 function scenarioFor(file: ScenarioFile, name: string): Scenario {
-    const scenario = { ...file.defaults, ...file.programs[name] };
+    const own = file.programs[name] ?? {};
+    const scenario = { ...file.defaults, ...own };
+    // Shot markers in the input replace the default shot times; times
+    // listed in the program's own "shots" are taken as well.
+    if (own.shots === undefined && splitInput(own.input).includes(SHOT_MARK)) scenario.shots = [];
     if (scenario.color !== undefined && !isColorMode(scenario.color)) {
         throw new Error(`${name}: unknown color mode ${scenario.color}`);
     }
@@ -158,8 +162,114 @@ function buildMachine(canvas: ShimCanvas): Machine {
     return machine;
 }
 
-// --- Input timeline (CPU ticks), same key timing as terminal --input ---
+// --- Input ---
 
+// The scenario input, run so that every key lands. A key stays pressed
+// until a keyboard read by the program returns it pressed, then KEY_HOLD_MS
+// more (for programs that debounce), and is released; the next token waits
+// until a read returns it released (at most RELEASE_WAIT_MS), so two
+// presses can't merge. "*N" waits N ms, "!" takes a shot. A key nobody
+// reads within KEY_TIMEOUT_MS fails the scenario.
+const SHOT_MARK = "!";
+const KEY_HOLD_MS = 50;
+const KEY_TIMEOUT_MS = 5000;
+const RELEASE_WAIT_MS = 1000;
+const MAX_RUN_S = 120;
+// Port C bits of the modifier keys (rk86_keyboard.ts).
+const MODIFIER_BITS: Record<string, number> = { ShiftLeft: 0x20, ShiftRight: 0x20, ControlLeft: 0x40, F10: 0x80 };
+
+class InputDriver {
+    private index = 0;
+    private phase: "next" | "wait" | "press" | "release" = "next";
+    private until = 0;
+    private since = 0;
+    private seen = false;
+    private code = "";
+    done: boolean;
+
+    constructor(
+        private readonly machine: Machine,
+        private readonly tokens: string[],
+        private readonly shoot: () => void,
+    ) {
+        for (const token of tokens) {
+            if (token === SHOT_MARK || token.startsWith("*")) continue;
+            if (!Keyboard.key_table[token] && MODIFIER_BITS[token] === undefined) {
+                throw new Error(`unknown key in input: ${token}`);
+            }
+        }
+        this.done = tokens.length === 0;
+    }
+
+    // Called from Memory.read for every CPU read.
+    observe(address: number, value: number): void {
+        if (this.phase !== "press" && this.phase !== "release") return;
+        const { memory } = this.machine;
+        const port = address & memory.ppi_mask;
+        const pressed = this.phase === "press";
+        const modifier = MODIFIER_BITS[this.code];
+        if (modifier !== undefined) {
+            if (port === memory.ppi_port_c && ((value & modifier) === 0) === pressed) this.seen = true;
+            return;
+        }
+        if (port !== memory.ppi_port_b) return;
+        const [column, bit] = Keyboard.key_table[this.code];
+        if ((~memory.buf[memory.ppi_port_a] & (1 << column)) === 0) return;
+        if (((value & bit) === 0) === pressed) this.seen = true;
+    }
+
+    // Called on every batch boundary (10 ms of emulated time).
+    step(now: number, ticksPerMs: number): void {
+        while (!this.done) {
+            if (this.phase === "wait") {
+                if (now < this.until) return;
+            } else if (this.phase === "press") {
+                if (!this.seen) return this.checkTimeout(now, ticksPerMs, "key");
+                if (this.until === 0) this.until = now + KEY_HOLD_MS * ticksPerMs;
+                if (now < this.until) return;
+                this.machine.keyboard.onkeyup(this.code);
+                this.phase = "release";
+                this.seen = false;
+                this.since = now;
+                return;
+            } else if (this.phase === "release") {
+                // Programs often stop scanning a key's column once they have
+                // taken it, so the wait for the release is capped.
+                if (!this.seen && now - this.since <= RELEASE_WAIT_MS * ticksPerMs) return;
+            }
+            this.phase = "next";
+            if (this.index >= this.tokens.length) {
+                this.done = true;
+                return;
+            }
+            const token = this.tokens[this.index++];
+            if (token === SHOT_MARK) {
+                this.shoot();
+            } else if (token.startsWith("*")) {
+                const ms = parseInt(token.slice(1), 10);
+                if (!Number.isFinite(ms) || ms < 0) throw new Error(`bad delay in input: ${token}`);
+                this.phase = "wait";
+                this.until = now + ms * ticksPerMs;
+            } else {
+                this.code = token;
+                this.machine.keyboard.onkeydown(token);
+                this.phase = "press";
+                this.seen = false;
+                this.since = now;
+                this.until = 0;
+                return;
+            }
+        }
+    }
+
+    private checkTimeout(now: number, ticksPerMs: number, what: string): void {
+        if (now - this.since <= KEY_TIMEOUT_MS * ticksPerMs) return;
+        throw new Error(`${what} ${this.code} (input token ${this.index}) not read by the program in ${KEY_TIMEOUT_MS} ms`);
+    }
+}
+
+// The monitor's G command keeps a fixed timing, as the terminal's --input
+// types it: the monitor reads every key.
 interface KeyEvent {
     at: number;
     down: boolean;
@@ -170,12 +280,6 @@ function keyEvents(tokens: string[], startTicks: number, ticksPerMs: number): { 
     const events: KeyEvent[] = [];
     let t = startTicks;
     for (const token of tokens) {
-        if (token.startsWith("*")) {
-            const ms = parseInt(token.slice(1), 10);
-            if (!Number.isFinite(ms) || ms < 0) throw new Error(`bad delay in input: ${token}`);
-            t += ms * ticksPerMs;
-            continue;
-        }
         events.push({ at: t, down: true, code: token });
         t += KEY_DOWN_MS * ticksPerMs;
         events.push({ at: t, down: false, code: token });
@@ -236,18 +340,36 @@ function runProgram(name: string, scenario: Scenario): Shot[] {
     const ticksPerMs = runner.FREQ / 1000;
     const launch = LAUNCH_AT_S * runner.FREQ;
     const entry = loadProgram(machine, name);
-    let events: KeyEvent[];
-    if (entry === undefined) {
-        // Snapshot: restored as is, input starts at the launch time.
-        events = keyEvents(splitInput(scenario.input), launch, ticksPerMs).events;
-    } else {
-        const go = monitor_go_sequence(entry).map((action) => action.keys as string);
-        const started = keyEvents(go, launch, ticksPerMs);
-        events = [...started.events, ...keyEvents(splitInput(scenario.input), started.end, ticksPerMs).events];
+    // A snapshot is restored as is and its input starts at the launch time.
+    let events: KeyEvent[] = [];
+    let inputStart = launch;
+    if (entry !== undefined) {
+        const go = keyEvents(monitor_go_sequence(entry).map((action) => action.keys as string), launch, ticksPerMs);
+        events = go.events;
+        inputStart = go.end;
     }
 
     const renderer = new CanvasRenderer();
     renderer.connect(machine);
+
+    const shots: Shot[] = [];
+    const shoot = (seconds: number) => {
+        if (shots.some((shot) => shot.seconds === seconds)) return;
+        renderer.update();
+        const image = { width: canvas.width, height: canvas.height, data: canvas.data.slice() };
+        shots.push({ seconds, text: screenText(machine, machine.screen.color_mode), png: encodePng(image), image });
+    };
+    // Marker shots fall on batch boundaries, a 10 ms grid: names stay at 0.01 s.
+    const driver = new InputDriver(machine, splitInput(scenario.input), () =>
+        shoot(Math.round((runner.total_ticks / runner.FREQ) * 100) / 100),
+    );
+    const { memory } = machine;
+    const read = memory.read.bind(memory);
+    memory.read = (address: number) => {
+        const value = read(address);
+        driver.observe(address, value);
+        return value;
+    };
 
     const onBatch = () => {
         while (events.length > 0 && events[0].at <= runner.total_ticks) {
@@ -255,16 +377,19 @@ function runProgram(name: string, scenario: Scenario): Shot[] {
             if (event.down) machine.keyboard.onkeydown(event.code);
             else machine.keyboard.onkeyup(event.code);
         }
+        if (events.length === 0 && runner.total_ticks >= inputStart) driver.step(runner.total_ticks, ticksPerMs);
     };
 
-    const shots: Shot[] = [];
-    for (const seconds of [...scenario.shots].sort((a, b) => a - b)) {
-        runner.run_until(seconds * runner.FREQ, onBatch);
-        renderer.update();
-        const image = { width: canvas.width, height: canvas.height, data: canvas.data.slice() };
-        shots.push({ seconds, text: screenText(machine, machine.screen.color_mode), png: encodePng(image), image });
+    const fixed = [...scenario.shots].sort((a, b) => a - b);
+    let next = 0;
+    while (next < fixed.length || !driver.done) {
+        if (runner.total_ticks > MAX_RUN_S * runner.FREQ) throw new Error(`${name}: input not finished in ${MAX_RUN_S} s`);
+        const target = next < fixed.length ? fixed[next] * runner.FREQ : runner.total_ticks + runner.BATCH_TICKS;
+        runner.run_until(target, onBatch);
+        if (next < fixed.length && runner.total_ticks >= fixed[next] * runner.FREQ) shoot(fixed[next++]);
     }
-    return shots;
+    if (shots.length === 0) throw new Error(`${name}: no shots (neither "shots" nor "!" in the input)`);
+    return shots.sort((a, b) => a.seconds - b.seconds);
 }
 
 // --- Compare / update ---

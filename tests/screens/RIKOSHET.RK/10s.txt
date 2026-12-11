@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,17 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 58,15 color color1 ready 1
 
 
 
@@ -14,9 +14,9 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,17 colo
 
                                                               РЕКОРД
 
-                                                               0
-
-                                                         (
+                                                         (     0
+                                                         (             )
+                                                         (             )
                                                          (    <*1*>    )
                                                          (    <*2*>    )
                                                          (    <*3*>    )
