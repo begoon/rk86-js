@@ -520,11 +520,11 @@ export default class Debugger {
 }
 
 // CALL, the undocumented CALL aliases DD/ED/FD, Ccc and RST.
-function isCall(op: number): boolean {
+export function isCall(op: number): boolean {
     return op === 0xcd || op === 0xdd || op === 0xed || op === 0xfd || (op & 0xc7) === 0xc4 || (op & 0xc7) === 0xc7;
 }
 
 // RET, its undocumented alias D9 and Rcc.
-function isReturn(op: number): boolean {
+export function isReturn(op: number): boolean {
     return op === 0xc9 || op === 0xd9 || (op & 0xc7) === 0xc0;
 }

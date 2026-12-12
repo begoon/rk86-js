@@ -1,11 +1,17 @@
 <script lang="ts">
     import type Debugger from "#lib/core/rk86_debugger";
     import type { Breakpoint, BreakpointType, StopInfo } from "#lib/core/rk86_debugger";
+    import { evaluate, machineContext } from "#lib/core/rk86_expr";
+    import type { Symbols } from "#lib/core/rk86_symbols";
+    import CallStack from "./CallStack.svelte";
     import { debuggerState } from "./state.svelte";
 
     let {
         dbg,
+        symbols,
         paused,
+        ongotocode,
+        ongotodata,
         ongo,
         onpause,
         onstep,
@@ -13,7 +19,10 @@
         onstepout,
     }: {
         dbg: Debugger;
+        symbols: Symbols;
         paused: boolean;
+        ongotocode: (addr: number) => void;
+        ongotodata: (addr: number) => void;
         ongo: () => void;
         onpause: () => void;
         onstep: () => void;
@@ -47,11 +56,31 @@
         dbg.update(bp.id, { type });
     }
 
+    let addressErrors = $state<Record<number, string>>({});
+
+    // Exec/read/write addresses take expressions (putc, HL, [SP]…), evaluated
+    // once when entered; opcodes are plain hex.
     function commitAddress(bp: Breakpoint, raw: string) {
-        const v = parseHex(raw, addressMask(bp.type));
+        let v: number | null;
+        if (bp.type === "opcode") {
+            v = parseHex(raw, addressMask(bp.type));
+        } else {
+            try {
+                const { cpu, memory } = dbg.machine;
+                v = evaluate(raw, machineContext(cpu, (a) => memory.read_raw(a), (n) => symbols.lookup(n)));
+            } catch (e) {
+                addressErrors = { ...addressErrors, [bp.id]: (e as Error).message };
+                return;
+            }
+        }
         if (v === null) return;
+        const { [bp.id]: _, ...rest } = addressErrors;
+        addressErrors = rest;
         dbg.update(bp.id, { address: v });
     }
+
+    type Tab = "bp" | "stack";
+    let tab = $state<Tab>("bp");
 
     function commitLength(bp: Breakpoint, raw: string) {
         const n = parseInt(raw, 10);
@@ -158,6 +187,14 @@
         {/if}
     </div>
 
+    <div class="tabs">
+        <button type="button" class:active={tab === "bp"} onclick={() => (tab = "bp")}>Точки останова ({debuggerState.breakpoints.length})</button>
+        <button type="button" class:active={tab === "stack"} onclick={() => (tab = "stack")}>Стек вызовов</button>
+    </div>
+
+    {#if tab === "stack"}
+        <CallStack memory={dbg.machine.memory} cpu={dbg.machine.cpu} {symbols} {paused} {ongotocode} {ongotodata} />
+    {:else}
     <div class="header">
         <span class="col-active">Вкл</span>
         <span class="col-type">Тип</span>
@@ -186,6 +223,8 @@
                 <span class="col-addr">
                     <input
                         type="text"
+                        class:error={addressErrors[bp.id]}
+                        title={addressErrors[bp.id] ?? (bp.type === "opcode" ? "Опкод (hex)" : symbols.describe(bp.address) || "Адрес или выражение: putc, HL, [SP]")}
                         value={hex(bp.address, addressWidth(bp.type))}
                         size={addressWidth(bp.type) + 1}
                         onchange={(e) => commitAddress(bp, (e.currentTarget as HTMLInputElement).value)}
@@ -225,6 +264,7 @@
             <div class="empty">Нет точек останова. Нажмите «+ Точка останова» или F9 в окне кода.</div>
         {/if}
     </div>
+    {/if}
 </div>
 
 <style>
@@ -283,6 +323,31 @@
     }
     .row.inactive {
         opacity: 0.5;
+    }
+    .tabs {
+        display: flex;
+        gap: 2px;
+        padding: 2px 4px 0;
+        border-bottom: 1px solid #333;
+    }
+    .tabs button {
+        font-family: monospace;
+        font-size: 0.9em;
+        background: transparent;
+        color: #888;
+        border: 1px solid transparent;
+        border-bottom: none;
+        padding: 2px 8px;
+        cursor: pointer;
+    }
+    .tabs button.active {
+        color: #fff;
+        border-color: #444;
+        background-color: #111;
+    }
+    .row input.error {
+        border-color: #f55;
+        background-color: #422;
     }
     .row.hit {
         background-color: #4a1a1a;

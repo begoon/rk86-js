@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { untrack } from "svelte";
     import { type Machine } from "#lib/core/rk86_machine";
     import { Keyboard as RkKeyboard } from "#lib/core/rk86_keyboard";
 
@@ -12,6 +13,8 @@
     import { icons } from "#lib/icons";
     import { main as boot, type HostCallbacks } from "#lib/web/boot";
     import Debugger from "#lib/core/rk86_debugger";
+    import { Symbols } from "#lib/core/rk86_symbols";
+    import { loadSymbolFile, saveSymbolFile } from "#lib/web/symbols_store";
     import { rk86_snapshot, rk86_snapshot_restore } from "#lib/core/rk86_snapshot";
     import {
         loadFreezes,
@@ -306,6 +309,16 @@
             dbg.subscribeStop((stop) => {
                 debuggerState.stop = stop;
             });
+            symbols = new Symbols(machine.memory.profile);
+            const saved = loadSymbolFile();
+            if (saved) {
+                try {
+                    symbols.load(saved.file, saved.text);
+                } catch {
+                    saveSymbolFile(null);
+                }
+            }
+            debuggerState.symbolsVersion++;
         });
     });
 
@@ -482,6 +495,11 @@
                 e.preventDefault();
                 const cursor = disassemblerRef?.getCursor();
                 if (cursor !== null && cursor !== undefined) dbg.toggleExecAt(cursor);
+                return;
+            }
+            // Arrows, PgUp/PgDn, Enter, Backspace, Ctrl+G… in the code pane.
+            if (disassemblerRef?.handleKey(e)) {
+                e.preventDefault();
                 return;
             }
         }
@@ -697,6 +715,45 @@
     });
 
     let dbg = $state<Debugger>();
+    let symbols = $state<Symbols>();
+
+    // Peripheral register symbols follow the active hardware profile.
+    $effect(() => {
+        ui.profileName; // dependency
+        const current = symbols;
+        if (current && machine) {
+            const profile = machine.memory.profile;
+            untrack(() => {
+                current.setProfile(profile);
+                debuggerState.symbolsVersion++;
+            });
+        }
+    });
+
+    // Loads a symbol file (.asm source or symbol list); null clears it.
+    async function loadSymbols(file: File | null) {
+        if (!symbols) return;
+        if (file === null) {
+            symbols.clearUser();
+            saveSymbolFile(null);
+            machine?.log("символы убраны");
+        } else {
+            const text = await file.text();
+            try {
+                const n = symbols.load(file.name, text);
+                saveSymbolFile(file.name, text);
+                machine?.log(`загружено символов: ${n} (${file.name})`);
+                hintText = `Символы: ${n} из ${file.name}`;
+                setTimeout(() => (hintText = ""), 2500);
+            } catch (e) {
+                const err = e as { message: string; line?: number };
+                hintText = `Ошибка в ${file.name}${err.line ? `, строка ${err.line}` : ""}: ${err.message}`;
+                setTimeout(() => (hintText = ""), 5000);
+                return;
+            }
+        }
+        debuggerState.symbolsVersion++;
+    }
 
     // Звук включён по умолчанию; выбор пользователя хранится в
     // localStorage. Браузер не даёт звуку зазвучать до первого действия на
@@ -933,7 +990,7 @@
                     bind:this={memoryMapRef}
                     memory={machine.memory}
                     ongotodata={(addr) => disassemblerRef?.gotoDataCentered(addr)}
-                    ongotocode={(addr) => disassemblerRef?.gotoCodeCentered(addr)}
+                    ongotocode={(addr) => disassemblerRef?.navigateCode(addr)}
                 />
             </div>
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -945,6 +1002,8 @@
                     cpu={machine.cpu}
                     pc={() => machine!.cpu.pc}
                     dbg={dbg!}
+                    symbols={symbols!}
+                    onloadsymbols={loadSymbols}
                     initialDataAddr={lastDataAddr}
                     ondatachange={(addr) => (lastDataAddr = addr)}
                     onrunToCursor={(addr) => dbg?.runToCursor(addr)}
@@ -957,7 +1016,10 @@
                     <BreakpointEditor
                         bind:this={breakpointEditorRef}
                         dbg={dbg!}
+                        symbols={symbols!}
                         {paused}
+                        ongotocode={(addr) => disassemblerRef?.navigateCode(addr)}
+                        ongotodata={(addr) => disassemblerRef?.gotoDataCentered(addr)}
                         ongo={() => { dbg!.go(); cursorInfoRef?.refresh(); }}
                         onpause={() => { machine!.pause(true); dbg!.recordStop("pause"); disassemblerRef?.refresh(); memoryMapRef?.refresh(); cursorInfoRef?.refresh(); }}
                         onstep={() => dbg!.step()}

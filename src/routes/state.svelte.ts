@@ -12,6 +12,8 @@ export const debuggerState = $state({
     visible: false,
     // Why the machine last stopped under the debugger (status line).
     stop: null as StopInfo | null,
+    // Bumped when debugger symbols change (views re-render).
+    symbolsVersion: 0,
 });
 
 export const ui = $state({
