@@ -181,6 +181,9 @@ export class Symbols {
     userFile = "";
     // Bumped on every change, for reactive views.
     revision = 0;
+    // Built-in (Monitor and hardware) names in labels, operands and
+    // descriptions; lookup() by name finds them either way.
+    private showBuiltin = true;
 
     constructor(profile: MachineProfile) {
         this.setProfile(profile);
@@ -214,12 +217,22 @@ export class Symbols {
         this.rebuild();
     }
 
+    get builtinShown(): boolean {
+        return this.showBuiltin;
+    }
+
+    setBuiltinShown(on: boolean): void {
+        if (on === this.showBuiltin) return;
+        this.showBuiltin = on;
+        this.rebuild();
+    }
+
     // User symbols win over built-in ones at the same address or name.
     private rebuild(): void {
         this.byAddress.clear();
         this.byName.clear();
         for (const s of [...this.builtin, ...this.user]) {
-            this.byAddress.set(s.address & 0xffff, s);
+            if (s.origin === "user" || this.showBuiltin) this.byAddress.set(s.address & 0xffff, s);
             this.byName.set(s.name.toLowerCase(), s);
         }
         this.revision++;

@@ -326,7 +326,11 @@ on every build/dev.
   `1234 NAME`, asm8 symbol tables). User symbols override built-in
   ones. The loaded file is kept in localStorage
   `rk86:debugger:symbols` ({file, text}, up to 512 KB) by
-  `src/lib/web/symbols_store.ts`. Views re-render on
+  `src/lib/web/symbols_store.ts`. The «names» checkbox at the end of
+  the code toolbar (on by default, localStorage
+  `rk86:debugger:names` = on/off) hides built-in Monitor and
+  hardware names from display (`Symbols.setBuiltinShown`); they
+  still resolve in expressions, and loaded user symbols stay. Views re-render on
   `debuggerState.symbolsVersion`. Symbols show as label rows above
   instructions and after operand addresses.
 - Address fields (code/data panes, breakpoint addresses except

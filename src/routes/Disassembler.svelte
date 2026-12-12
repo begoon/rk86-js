@@ -296,6 +296,24 @@
 
     // ---- Address expressions, navigation history --------------------------
 
+    // Monitor/hardware names on or off, kept in localStorage.
+    const NAMES_KEY = "rk86:debugger:names";
+    let namesShown = $state(true);
+    try {
+        namesShown = localStorage.getItem(NAMES_KEY) !== "off";
+    } catch {}
+    // svelte-ignore state_referenced_locally
+    symbols.setBuiltinShown(namesShown);
+
+    function setNamesShown(on: boolean) {
+        namesShown = on;
+        symbols.setBuiltinShown(on);
+        try {
+            localStorage.setItem(NAMES_KEY, on ? "on" : "off");
+        } catch {}
+        debuggerState.symbolsVersion++;
+    }
+
     const exprContext = () => machineContext(cpu, (a) => memory.read_raw(a), (n) => symbols.lookup(n));
 
     let codeInputError = $state("");
@@ -867,6 +885,10 @@
         <span class="pc-jump" data-text="Перейти на PC">
             PC:<!-- svelte-ignore a11y_click_events_have_key_events --><!-- svelte-ignore a11y_no_static_element_interactions --><span class="reg-link" onclick={goCodePC}>{hex16(regsView.pc)}</span>
         </span>
+        <label class="names-toggle" title="Показывать имена монитора и регистров периферии (putc, prompt_loop, ВГ75…)">
+            <input type="checkbox" checked={namesShown} onchange={(e) => setNamesShown(e.currentTarget.checked)} />
+            names
+        </label>
     </div>
     <hr />
     <div class="code pane" bind:this={codePane}>
@@ -1515,6 +1537,20 @@
     }
     .cycles-skip {
         color: #555;
+    }
+    .names-toggle {
+        margin-left: 8px;
+        font-family: monospace;
+        color: #ccc;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        cursor: pointer;
+        user-select: none;
+    }
+    .names-toggle input {
+        margin: 0;
+        cursor: pointer;
     }
     .pc-jump {
         margin-left: 6px;

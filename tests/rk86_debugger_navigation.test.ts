@@ -114,3 +114,15 @@ test("call stack keeps only words that follow a CALL or RST", () => {
         { slot: 0x7004, returnAddress: 0x0103, callAddress: 0x0100, target: 0x0200 },
     ]);
 });
+
+test("built-in names can be hidden from display but still resolve by name", () => {
+    const s = new Symbols(RK86_CLASSIC);
+    s.load("prog.sym", "start EQU 0100h");
+    s.setBuiltinShown(false);
+    expect(s.at(0xf809)).toBeUndefined();
+    expect(s.describe(0xf80a)).toBe("");
+    expect(s.lookup("putc")).toBe(0xf809);
+    expect(s.at(0x0100)?.name).toBe("start");
+    s.setBuiltinShown(true);
+    expect(s.at(0xf809)?.name).toBe("putc");
+});
