@@ -72,7 +72,7 @@
                 <td class="nop"><i>NOP</i></td>
                 <td class="mem16"><i>LXI</i>B,d16</td>
                 <td class="mem"><i>STAX</i>B</td>
-                <td class="alu16"><i>DCR</i>B</td>
+                <td class="alu16"><i>INX</i>B</td>
                 <td class="alu"><i>INR</i>B</td>
                 <td class="alu"><i>DCR</i>B</td>
                 <td class="mem"><i>MVI</i>B,d8</td>
@@ -80,7 +80,7 @@
                 <td class="nop"><i>*NOP</i></td>
                 <td class="alu16"><i>DAD</i>B</td>
                 <td class="mem"><i>LDAX</i>B</td>
-                <td class="alu16"><i>DCR</i>B</td>
+                <td class="alu16"><i>DCX</i>B</td>
                 <td class="alu"><i>INR</i>C</td>
                 <td class="alu"><i>DCR</i>C</td>
                 <td class="mem"><i>MVI</i>C,d8</td>
@@ -91,7 +91,7 @@
                 <td class="nop"><i>*NOP</i></td>
                 <td class="mem16"><i>LXI</i>D,d16</td>
                 <td class="mem"><i>STAX</i>D</td>
-                <td class="alu16"><i>DCR</i>D</td>
+                <td class="alu16"><i>INX</i>D</td>
                 <td class="alu"><i>INR</i>D</td>
                 <td class="alu"><i>DCR</i>D</td>
                 <td class="mem"><i>MVI</i>D,d8</td>
@@ -99,7 +99,7 @@
                 <td class="nop"><i>*NOP</i></td>
                 <td class="alu16"><i>DAD</i>D</td>
                 <td class="mem"><i>LDAX</i>D</td>
-                <td class="alu16"><i>DCR</i>D</td>
+                <td class="alu16"><i>DCX</i>D</td>
                 <td class="alu"><i>INR</i>E</td>
                 <td class="alu"><i>DCR</i>E</td>
                 <td class="mem"><i>MVI</i>E,d8</td>
@@ -110,7 +110,7 @@
                 <td class="nop"><i>*NOP</i></td>
                 <td class="mem16"><i>LXI</i>H,d16</td>
                 <td class="mem16"><i>SHLD</i>a16</td>
-                <td class="alu16"><i>DCR</i>H</td>
+                <td class="alu16"><i>INX</i>H</td>
                 <td class="alu"><i>INR</i>H</td>
                 <td class="alu"><i>DCR</i>H</td>
                 <td class="mem"><i>MVI</i>H,d8</td>
@@ -118,7 +118,7 @@
                 <td class="nop"><i>*NOP</i></td>
                 <td class="alu16"><i>DAD</i>H</td>
                 <td class="mem16"><i>LHLD</i>a16</td>
-                <td class="alu16"><i>DCR</i>H</td>
+                <td class="alu16"><i>DCX</i>H</td>
                 <td class="alu"><i>INR</i>L</td>
                 <td class="alu"><i>DCR</i>L</td>
                 <td class="mem"><i>MVI</i>L,d8</td>
@@ -129,7 +129,7 @@
                 <td class="nop"><i>*NOP</i></td>
                 <td class="mem16"><i>LXI</i>SP,d16</td>
                 <td class="mem"><i>STA</i>a16</td>
-                <td class="alu16"><i>DCR</i>SP</td>
+                <td class="alu16"><i>INX</i>SP</td>
                 <td class="alu"><i>INR</i>M</td>
                 <td class="alu"><i>DCR</i>M</td>
                 <td class="mem"><i>MVI</i>M,d8</td>
@@ -137,7 +137,7 @@
                 <td class="nop"><i>*NOP</i></td>
                 <td class="alu16"><i>DAD</i>SP</td>
                 <td class="mem"><i>LDA</i>a16</td>
-                <td class="alu16"><i>DCR</i>SP</td>
+                <td class="alu16"><i>DCX</i>SP</td>
                 <td class="alu"><i>INR</i>A</td>
                 <td class="alu"><i>DCR</i>A</td>
                 <td class="mem"><i>MVI</i>A,d8</td>

@@ -243,8 +243,17 @@ on every build/dev.
   `step`/`stepOver`/`stepOut`/`runToCursor`/`go`, `attach`/`detach`,
   `subscribe(listener)`. Breakpoint shape: `{id, type:
   exec|read|write|opcode, address, length, count, hits, temp,
-  active}`. `temp` bps are removed on hit (used by step-over /
-  step-out / run-to-cursor). Persisted in `localStorage` under
+  active, sp?}`. `temp` bps are removed on hit. Step over runs to
+  the next instruction only for CALL/Ccc/RST (a temp exec bp with
+  `sp` = SP before the call, so recursion does not stop early);
+  any other instruction is a plain step. Step out stops after the
+  first taken return that pops the frame on top of the stack when
+  it started (not the word at `[SP]`). Any stop, and `cancel()`
+  (called on a manual pause), drops pending step/step-out state and
+  the debugger's own temp bps. After a stop *before* an
+  instruction, resume runs that instruction once without checks
+  (guard keyed on PC). Read bps ignore the current instruction's
+  own fetch bytes. Persisted in `localStorage` under
   `rk86:debugger:breakpoints` (schema-versioned; `temp` and
   `hits` excluded).
 - Tracer attaches only while the debugger panel is visible —

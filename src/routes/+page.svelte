@@ -344,6 +344,8 @@
         paused = !paused;
         machine?.pause(paused);
         if (paused) {
+            // A manual pause cancels pending step over / step out / run to cursor.
+            dbg?.cancel();
             disassemblerRef?.refresh();
             memoryMapRef?.refresh();
             cursorInfoRef?.refresh();
@@ -952,7 +954,7 @@
                         dbg={dbg!}
                         {paused}
                         ongo={() => { dbg!.go(); cursorInfoRef?.refresh(); }}
-                        onpause={() => { machine!.pause(true); disassemblerRef?.refresh(); memoryMapRef?.refresh(); cursorInfoRef?.refresh(); }}
+                        onpause={() => { machine!.pause(true); dbg!.cancel(); disassemblerRef?.refresh(); memoryMapRef?.refresh(); cursorInfoRef?.refresh(); }}
                         onstep={() => dbg!.step()}
                         onstepover={() => dbg!.stepOver()}
                         onstepout={() => dbg!.stepOut()}

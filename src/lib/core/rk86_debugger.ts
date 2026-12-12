@@ -15,6 +15,8 @@ export interface Breakpoint {
     hits: number;
     temp: boolean;
     active: boolean;
+    // Exec only, set on step-over temporaries: fire only with this SP.
+    sp?: number;
 }
 
 export interface BreakpointInput {
@@ -24,6 +26,7 @@ export interface BreakpointInput {
     count?: number;
     temp?: boolean;
     active?: boolean;
+    sp?: number;
 }
 
 export type BreakpointsListener = (breakpoints: Breakpoint[]) => void;
@@ -43,15 +46,29 @@ export default class Debugger {
     hasActiveOpcode = false;
     hasActiveReadWrite = false;
 
-    // After hitting a breakpoint we must execute the current instruction
-    // once on resume, otherwise it would re-trigger the same breakpoint
-    // immediately. Set by stop-on-hit, cleared on the next tracer entry.
-    private executeAfterBreakpoint = false;
+    // Set when the debugger stops *before* the instruction at PC (an exec or
+    // opcode breakpoint, the end of a step). On resume that instruction runs
+    // once without breakpoint checks, otherwise it would stop again at once.
+    // Holds that PC (-1 = none); cleared by the next tracer "before", and
+    // ignored if PC was changed by hand meanwhile.
+    private resumeGuard = -1;
 
-    // Single-step state machine. -1 = inactive, 0 = first "before" after
-    // resume (execute the instruction, then move to 1), 1 = stop before
-    // the next instruction.
-    private stopAfterNextInstruction = -1;
+    // Pending run commands. Each is cancelled by any stop and by cancel().
+    // stepping: stop after the next instruction (step into).
+    // stepOutSP: stop after a taken return that pops the frame which was on
+    // top of the stack when step out started.
+    private stepping = false;
+    private stepOutSP: number | null = null;
+    // Temporary breakpoints added by step over / run to cursor (not the
+    // ones the user marked temporary in the editor).
+    private pendingIds = new Set<number>();
+
+    // The instruction being executed: its opcode fetch range (reads there are
+    // instruction fetch, not data reads) and SP before it ran.
+    private fetchStart = 0;
+    private fetchLength = 0;
+    private opcodeBefore = 0;
+    private spBefore = 0;
 
     constructor(machine: Machine) {
         this.machine = machine;
@@ -86,6 +103,7 @@ export default class Debugger {
             temp: input.temp ?? false,
             active: input.active ?? true,
         };
+        if (input.sp !== undefined) bp.sp = input.sp & 0xffff;
         if (input.type === "opcode") bp.address &= 0xff;
         this.breaks.push(bp);
         this.afterMutation();
@@ -194,74 +212,116 @@ export default class Debugger {
 
     // Called from the runner before and after every instruction.
     onInstruction(when: "before" | "after"): void {
-        // Single-step state machine.
+        const { cpu, memory } = this.machine;
         if (when === "before") {
-            if (this.stopAfterNextInstruction === 1) {
-                this.stopAfterNextInstruction = -1;
-                this.pauseAndRefresh();
-                return;
-            }
-            if (this.stopAfterNextInstruction === 0) this.stopAfterNextInstruction = 1;
+            const op = memory.read_raw(cpu.pc);
+            this.opcodeBefore = op;
+            this.spBefore = cpu.sp;
+            this.fetchStart = cpu.pc;
+            this.fetchLength = i8080_opcode(op, 0, 0).length;
 
-            // After a hit, run the current instruction once, then resume
-            // checking on subsequent ones.
-            if (this.executeAfterBreakpoint) {
-                this.executeAfterBreakpoint = false;
-                return;
-            }
-
-            const { cpu, memory } = this.machine;
+            const guarded = this.resumeGuard === cpu.pc;
+            this.resumeGuard = -1;
+            if (guarded) return;
+            let hits: Breakpoint[] | null = null;
             if (this.hasActiveExec) {
                 for (const bp of this.breaks) {
-                    if (!bp.active || bp.type !== "exec") continue;
-                    if (bp.address === cpu.pc) this.fire(bp);
+                    if (!bp.active || bp.type !== "exec" || bp.address !== cpu.pc) continue;
+                    if (bp.sp !== undefined && bp.sp !== cpu.sp) continue;
+                    (hits ??= []).push(bp);
                 }
             }
             if (this.hasActiveOpcode) {
-                const op = memory.read_raw(cpu.pc);
                 for (const bp of this.breaks) {
-                    if (!bp.active || bp.type !== "opcode") continue;
-                    if (bp.address === op) this.fire(bp);
+                    if (bp.active && bp.type === "opcode" && bp.address === op) (hits ??= []).push(bp);
                 }
             }
+            if (hits && this.fireAll(hits)) this.resumeGuard = cpu.pc;
+            return;
+        }
+
+        this.fetchLength = 0;
+        if (this.stepping) {
+            this.stop();
+            this.resumeGuard = cpu.pc;
+            return;
+        }
+        if (this.stepOutSP !== null && isReturn(this.opcodeBefore)) {
+            // A taken return pops two bytes; a frame at or above the one
+            // step out started in has returned.
+            const taken = cpu.sp === ((this.spBefore + 2) & 0xffff);
+            if (taken && this.spBefore >= this.stepOutSP) {
+                this.stop();
+                this.resumeGuard = cpu.pc;
+            }
         }
     }
 
-    // Called from memory.read/write on every access. Only invoked when
-    // hasActiveReadWrite is true — memory.ts gates on that flag.
+    // Called from memory.read/write on every access while attached. Reads of
+    // the current instruction's own bytes are instruction fetch and do not
+    // trip read breakpoints (exec breakpoints cover execution). A hit pauses
+    // the runner, which stops after the current instruction completes.
     onMemoryAccess(operation: "read" | "write", address: number): void {
-        if (this.executeAfterBreakpoint) return;
+        if (!this.hasActiveReadWrite) return;
         const addr = address & 0xffff;
+        if (operation === "read" && ((addr - this.fetchStart) & 0xffff) < this.fetchLength) return;
+        let hits: Breakpoint[] | null = null;
         for (const bp of this.breaks) {
             if (!bp.active || bp.type !== operation) continue;
-            if (addr >= bp.address && addr < bp.address + bp.length) this.fire(bp);
+            if (addr >= bp.address && addr < bp.address + bp.length) (hits ??= []).push(bp);
         }
+        if (hits) this.fireAll(hits);
     }
 
-    private fire(bp: Breakpoint): void {
-        if (bp.count > 0) {
-            bp.hits += 1;
-            if (bp.hits < bp.count) {
-                this.notify();
-                return;
+    // Counts a hit on each breakpoint; stops if any of them reached its
+    // count. Returns true if it stopped.
+    private fireAll(hits: Breakpoint[]): boolean {
+        let stop = false;
+        for (const bp of hits) {
+            if (bp.count > 0) {
+                bp.hits += 1;
+                if (bp.hits < bp.count) continue;
+                bp.hits = 0;
             }
-            bp.hits = 0;
+            stop = true;
+            if (bp.temp) {
+                const i = this.breaks.indexOf(bp);
+                if (i >= 0) this.breaks.splice(i, 1);
+                this.pendingIds.delete(bp.id);
+                this.recomputeFlags();
+                this.save();
+            }
         }
-        const wasTemp = bp.temp;
-        if (wasTemp) {
-            const i = this.breaks.indexOf(bp);
-            if (i >= 0) this.breaks.splice(i, 1);
-        }
-        this.executeAfterBreakpoint = true;
-        this.recomputeFlags();
-        this.pauseAndRefresh();
-        if (wasTemp) this.save();
+        if (stop) this.stop();
+        else this.notify();
+        return stop;
+    }
+
+    // Stops the machine and cancels every pending run command, including
+    // temporary breakpoints left by step over / step out / run to cursor
+    // when something else stopped first.
+    private stop(): void {
+        this.clearPending();
+        if (!this.machine.runner.paused) this.machine.pause(true);
+        this.machine.ui.refreshDebugger?.();
         this.notify();
     }
 
-    private pauseAndRefresh(): void {
-        if (!this.machine.runner.paused) this.machine.pause(true);
-        this.machine.ui.refreshDebugger?.();
+    private clearPending(): void {
+        this.stepping = false;
+        this.stepOutSP = null;
+        if (this.pendingIds.size === 0) return;
+        this.breaks = this.breaks.filter((b) => !this.pendingIds.has(b.id));
+        this.pendingIds.clear();
+        this.recomputeFlags();
+    }
+
+    // Cancels pending step over / step out / run to cursor, e.g. when the
+    // user pauses by hand.
+    cancel(): void {
+        const before = this.breaks.length;
+        this.clearPending();
+        if (this.breaks.length !== before) this.notify();
     }
 
     // ---- Visibility / activation ---------------------------------------
@@ -278,43 +338,56 @@ export default class Debugger {
     detach(): void {
         this.machine.runner.tracer = null;
         this.machine.memory.tracer = null;
-        // Cancel any pending step state.
-        this.stopAfterNextInstruction = -1;
-        this.executeAfterBreakpoint = false;
+        this.cancel();
+        this.resumeGuard = -1;
     }
 
     // ---- Stepping ------------------------------------------------------
 
     step(): void {
-        this.stopAfterNextInstruction = 0;
-        this.machine.pause(false);
+        this.clearPending();
+        this.stepping = true;
+        this.resume();
     }
 
+    // Steps over a call (CALL, Ccc, RST): runs until the instruction after
+    // it is reached with the same SP, so recursion deeper down does not stop
+    // early. Any other instruction is a plain step.
     stepOver(): void {
         const { cpu, memory } = this.machine;
         const op = memory.read_raw(cpu.pc);
-        const instr = i8080_opcode(op, memory.read_raw(cpu.pc + 1), memory.read_raw(cpu.pc + 2));
-        const next = (cpu.pc + instr.length) & 0xffff;
-        this.add({ type: "exec", address: next, temp: true });
-        this.machine.pause(false);
+        if (!isCall(op)) {
+            this.step();
+            return;
+        }
+        this.clearPending();
+        const next = (cpu.pc + i8080_opcode(op, 0, 0).length) & 0xffff;
+        this.pendingIds.add(this.add({ type: "exec", address: next, temp: true, sp: cpu.sp }).id);
+        this.resume();
     }
 
+    // Runs until the current subroutine returns: the first taken return
+    // that pops the frame on top of the stack now (pushes and pops inside
+    // the routine do not confuse it, unlike reading the word at [SP]).
     stepOut(): void {
-        const { cpu, memory } = this.machine;
-        // Return address sits on top of the stack: low byte at [SP], high at [SP+1].
-        const lo = memory.read_raw(cpu.sp);
-        const hi = memory.read_raw((cpu.sp + 1) & 0xffff);
-        const ret = ((hi << 8) | lo) & 0xffff;
-        this.add({ type: "exec", address: ret, temp: true });
-        this.machine.pause(false);
+        this.clearPending();
+        this.stepOutSP = this.machine.cpu.sp;
+        this.resume();
     }
 
     runToCursor(addr: number): void {
-        this.add({ type: "exec", address: addr & 0xffff, temp: true });
-        this.machine.pause(false);
+        this.clearPending();
+        this.pendingIds.add(this.add({ type: "exec", address: addr & 0xffff, temp: true }).id);
+        this.resume();
     }
 
     go(): void {
+        this.clearPending();
+        this.resume();
+    }
+
+    private resume(): void {
+        this.notify();
         this.machine.pause(false);
     }
 
@@ -329,4 +402,14 @@ export default class Debugger {
             this.add({ type: "exec", address: a });
         }
     }
+}
+
+// CALL, the undocumented CALL aliases DD/ED/FD, Ccc and RST.
+function isCall(op: number): boolean {
+    return op === 0xcd || op === 0xdd || op === 0xed || op === 0xfd || (op & 0xc7) === 0xc4 || (op & 0xc7) === 0xc7;
+}
+
+// RET, its undocumented alias D9 and Rcc.
+function isReturn(op: number): boolean {
+    return op === 0xc9 || op === 0xd9 || (op & 0xc7) === 0xc0;
 }
