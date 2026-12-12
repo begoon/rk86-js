@@ -290,11 +290,23 @@ on every build/dev.
   (`Disassembler.undo`, 200 levels).
 - The visualizer's opcode highlight is updated once per animation
   frame, not per instruction.
-- Tracer attaches only while the debugger panel is visible —
-  zero perf cost otherwise. `+page.svelte#toggleDebugger`
-  calls `dbg.attach()` / `dbg.detach()`. `attach()` sets
+- Tracer attaches while the debugger panel is visible or any
+  breakpoint is active (`Debugger.syncTracer`, re-run on every
+  breakpoint change) — zero perf cost otherwise.
+  `+page.svelte#toggleDebugger` calls `dbg.attach()` /
+  `dbg.detach()` (the panel's wish). The tracer sets
   `runner.tracer` (per-instruction before/after) and
-  `memory.tracer` (per-access for read/write breakpoints).
+  `memory.tracer` (per-access for read/write breakpoints). A stop
+  with the panel closed calls `ui.showDebugger`, which opens it.
+  The per-instruction hook must stay cheap (opcode length via
+  `i8080_length`, a table: `i8080_opcode` builds its whole table per
+  call and made the debugger ~90× slower). While running with the
+  panel open, `Disassembler.refreshLive()` runs every 250 ms
+  (registers, memory, PC marker; the code pane follows PC while the
+  cursor is on it, until the user scrolls). Mouse wheel scrolls the
+  code and data panes. Debugger panes stop keydown/keyup propagation
+  through `isolateKeys` (`src/routes/keys.ts`), which lets F1–F12
+  through so the hotkeys work with a focused button.
 - Memory tracer fires from `memory.read()`/`write()` only — NOT
   from `read_raw`/`write_raw`, so debugger panel edits and
   snapshot loads do not trip breakpoints. Per-access tracing

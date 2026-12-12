@@ -1,4 +1,4 @@
-import { i8080_opcode } from "./i8080_disasm.js";
+import { i8080_length } from "./i8080_disasm.js";
 import { evaluate, machineContext } from "./rk86_expr.js";
 import { History } from "./rk86_history.js";
 import type { Machine } from "./rk86_machine.js";
@@ -231,6 +231,7 @@ export default class Debugger {
             else if (b.type === "opcode") this.hasActiveOpcode = true;
             else this.hasActiveReadWrite = true;
         }
+        this.syncTracer();
     }
 
     // ---- Persistence ----------------------------------------------------
@@ -288,7 +289,7 @@ export default class Debugger {
             this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.total_ticks);
             this.spBefore = cpu.sp;
             this.fetchStart = cpu.pc;
-            this.fetchLength = i8080_opcode(op, 0, 0).length;
+            this.fetchLength = i8080_length(op);
             if (this.accessHits.size) this.accessHits.clear();
 
             const guarded = this.resumeGuard === cpu.pc;
@@ -500,6 +501,8 @@ export default class Debugger {
         this.clearPending();
         this.record(reason);
         if (!this.machine.runner.paused) this.machine.pause(true);
+        // A breakpoint hit with the panel closed opens it.
+        if (!this.panelAttached) this.machine.ui.showDebugger?.();
         this.machine.ui.refreshDebugger?.();
         this.notify();
     }
@@ -565,21 +568,42 @@ export default class Debugger {
 
     // ---- Visibility / activation ---------------------------------------
 
-    // Wire the tracer into the runner. Called when the debugger panel
-    // opens. While the tracer is attached, the per-instruction hook runs
-    // for every instruction; the per-access memory hook runs only when
-    // hasActiveReadWrite is true.
+    // The tracer hooks into the runner (per instruction) and memory (per
+    // access) while the debugger panel is open (attach) or any breakpoint
+    // is active, so breakpoints stop the machine with the panel closed too.
+    // With neither, nothing is hooked and emulation runs at full speed.
+    private panelAttached = false;
+    private tracing = false;
+
+    // Called when the debugger panel opens (and by the terminal debugger).
     attach(): void {
-        this.machine.runner.tracer = (when) => this.onInstruction(when as "before" | "after");
-        this.machine.memory.tracer = (op, addr, value) => this.onMemoryAccess(op, addr, value);
+        this.panelAttached = true;
+        this.syncTracer();
     }
 
+    // Called when the panel closes: pending step / run commands are
+    // dropped; active breakpoints keep the tracer attached.
     detach(): void {
-        this.machine.runner.tracer = null;
-        this.machine.memory.tracer = null;
+        this.panelAttached = false;
         this.cancel();
-        this.resumeGuard = -1;
-        this.accessStop = null;
+        this.syncTracer();
+    }
+
+    private syncTracer(): void {
+        const on = this.panelAttached || this.hasActiveExec || this.hasActiveOpcode || this.hasActiveReadWrite;
+        if (on === this.tracing) return;
+        this.tracing = on;
+        const { runner, memory } = this.machine;
+        if (on) {
+            runner.tracer = (when) => this.onInstruction(when as "before" | "after");
+            memory.tracer = (op, addr, value) => this.onMemoryAccess(op, addr, value);
+        } else {
+            runner.tracer = null;
+            memory.tracer = null;
+            this.resumeGuard = -1;
+            this.accessStop = null;
+            this.history?.discard();
+        }
     }
 
     // ---- Stepping ------------------------------------------------------
@@ -601,7 +625,7 @@ export default class Debugger {
             return;
         }
         this.clearPending();
-        const next = (cpu.pc + i8080_opcode(op, 0, 0).length) & 0xffff;
+        const next = (cpu.pc + i8080_length(op)) & 0xffff;
         this.pendingIds.set(this.add({ type: "exec", address: next, temp: true, sp: cpu.sp }).id, "step-over");
         this.resume();
     }

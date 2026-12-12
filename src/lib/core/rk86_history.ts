@@ -82,7 +82,7 @@ export class History {
         const i = this.head;
         this.pc[i] = cpu.pc;
         this.sp[i] = cpu.sp;
-        this.regs.set(cpu.regs.slice(0, 8), i * 8);
+        for (let r = 0; r < 8; r++) this.regs[i * 8 + r] = cpu.regs[r];
         this.flags[i] = (cpu.sf << 7) | (cpu.zf << 6) | (cpu.hf << 4) | (cpu.pf << 2) | (cpu.iff << 1) | cpu.cf;
         for (let j = 0; j < 3; j++) this.bytes[i * 3 + j] = readByte((cpu.pc + j) & 0xffff);
         this.writeCount[i] = 0;

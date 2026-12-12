@@ -47,6 +47,8 @@ export class UI {
     on_pause_changed: ((value: boolean) => void) | undefined;
     refreshDebugger: (() => void) | undefined;
     openDebugger: (() => void) | undefined;
+    // Opens the debugger panel (a breakpoint hit while it was closed).
+    showDebugger: (() => void) | undefined;
     trapOnHalt = true;
 
     constructor(machine: Machine, canvas: HTMLCanvasElement) {

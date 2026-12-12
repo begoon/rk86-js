@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { i8080_opcode } from "../src/lib/core/i8080_disasm.js";
+import { i8080_length, i8080_opcode } from "../src/lib/core/i8080_disasm.js";
 
 test("i8080_opcode", () => {
     expect(i8080_opcode(0x00)).toEqual({
@@ -61,4 +61,8 @@ test("i8080_opcode", () => {
         length: 2,
         instr: "MVI   B, DD",
     });
+});
+
+test("i8080_length matches i8080_opcode for every opcode", () => {
+    for (let op = 0; op < 256; op++) expect(i8080_length(op)).toBe(i8080_opcode(op).length);
 });

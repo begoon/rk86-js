@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isolateKeys } from "./keys.js";
     import type Debugger from "#lib/core/rk86_debugger";
     import type { Breakpoint, BreakpointType, StopInfo } from "#lib/core/rk86_debugger";
     import { evaluate, machineContext } from "#lib/core/rk86_expr";
@@ -180,7 +181,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="bp-editor" onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
+<div class="bp-editor" onkeydown={isolateKeys} onkeyup={isolateKeys}>
     <div class="toolbar">
         {#if paused}
             <button type="button" class="run go-pause" data-text="Продолжить (F5)" onclick={ongo}>▶ Пуск</button>
@@ -326,7 +327,7 @@
             <div class="empty">Нет точек останова. Нажмите «+ Точка останова» или F9 в окне кода.</div>
         {/if}
         <div class="note">
-            Точки останова действуют, пока открыт отладчик{debuggerState.program ? `; набор для ${debuggerState.program}` : ""}.
+            Точки останова действуют и при закрытом отладчике: остановка открывает его{debuggerState.program ? `; набор для ${debuggerState.program}` : ""}.
         </div>
     </div>
     {/if}
