@@ -313,9 +313,33 @@ on every build/dev.
   PC H L PSW` by name and any register as `%A`…`%DE`, symbols,
   `+`/`-`, parentheses, `[x]` = 16-bit word at x. Errors mark the
   field red with the message as its tooltip.
-- The breakpoint editor has tabs: breakpoints and «Стек вызовов»
+- The breakpoint editor has tabs: breakpoints, «Стек вызовов»
   (`CallStack.svelte` over `rk86_callstack.ts`: stack words from SP
-  that point right after a CALL/Ccc/RST, a heuristic).
+  that point right after a CALL/Ccc/RST, a heuristic), «Поиск»
+  (`MemorySearch.svelte`: pattern search — hex bytes, `??` wildcard,
+  quoted text in the RK86 charset — and the cheat finder
+  `CheatFinder`: start over a range, then keep equal / changed /
+  unchanged / ↑ / ↓; both in `rk86_search.ts`) and «Периферия»
+  (`Peripherals.svelte`: VG75, VT57 DMA, keyboard PPI and matrix).
+- Breakpoint conditions: optional `condition` (persisted), an
+  rk86_expr expression that also has `== != < > <= >= && || ! & |`,
+  `{x}` = byte at x and `VAL` = byte read/written (read/write bps).
+  A hit counts only when it is non-zero; an evaluation error counts
+  as true and is kept in `Debugger.conditionErrors` (shown on the
+  condition field). `Debugger.symbolLookup` resolves names. The
+  «?» button in a row opens its condition line.
+- Access heatmap: `Debugger.setHeatmap(on)` keeps per-address exec /
+  data read / write counts (`heat`, Uint32Array ×3; reads of the
+  current instruction's own bytes are not counted). The memory map's
+  «доступ» mode shows it (red writes, green reads, blue exec, log
+  scale), repainting every 500 ms; leaving the mode or closing the
+  debugger turns counting off.
+- Inline assembler: `a` on the code cursor or «Ассемблировать
+  здесь…» in the context menu opens an input on the line (prefilled
+  with the current instruction); Enter assembles with asm8080
+  (`assembleAt` in `rk86_search.ts`, several instructions separated
+  by `;`), writes the bytes with `write_raw` and moves on to the next
+  instruction; Esc closes.
 - Disassembler code+data row counts autosize via ResizeObserver
   (pane `clientHeight / line height`), with the regs row pinned
   in the middle by flexbox (`.disasm` flex column, panes

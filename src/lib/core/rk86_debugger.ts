@@ -1,4 +1,5 @@
 import { i8080_opcode } from "./i8080_disasm.js";
+import { evaluate, machineContext } from "./rk86_expr.js";
 import type { Machine } from "./rk86_machine.js";
 
 export type BreakpointType = "exec" | "read" | "write" | "opcode";
@@ -17,6 +18,9 @@ export interface Breakpoint {
     active: boolean;
     // Exec only, set on step-over temporaries: fire only with this SP.
     sp?: number;
+    // Expression (rk86_expr) that must be non-zero for a hit to count; VAL
+    // is the byte read or written. Empty or absent = always.
+    condition?: string;
 }
 
 export interface BreakpointInput {
@@ -27,6 +31,7 @@ export interface BreakpointInput {
     temp?: boolean;
     active?: boolean;
     sp?: number;
+    condition?: string;
 }
 
 export type BreakpointsListener = (breakpoints: Breakpoint[]) => void;
@@ -86,6 +91,13 @@ export default class Debugger {
     // ones the user marked temporary in the editor).
     private pendingIds = new Map<number, "step-over" | "run-to-cursor">();
 
+    // Resolves symbol names in breakpoint conditions (set by the page).
+    symbolLookup: (name: string) => number | undefined = () => undefined;
+
+    // Access heatmap: per-address counts of executed opcodes, data reads and
+    // writes while enabled (and the tracer is attached).
+    heat: { exec: Uint32Array; read: Uint32Array; write: Uint32Array } | null = null;
+
     lastStop: StopInfo | null = null;
     private stopListeners = new Set<StopListener>();
     private stopwatchOrigin = 0;
@@ -139,6 +151,7 @@ export default class Debugger {
             active: input.active ?? true,
         };
         if (input.sp !== undefined) bp.sp = input.sp & 0xffff;
+        if (input.condition?.trim()) bp.condition = input.condition.trim();
         if (input.type === "opcode") bp.address &= 0xff;
         this.breaks.push(bp);
         this.afterMutation();
@@ -159,6 +172,10 @@ export default class Debugger {
         }
         if (patch.temp !== undefined) bp.temp = patch.temp;
         if (patch.active !== undefined) bp.active = patch.active;
+        if (patch.condition !== undefined) {
+            if (patch.condition.trim()) bp.condition = patch.condition.trim();
+            else delete bp.condition;
+        }
         // After a type change, re-clamp length and address width.
         bp.length = this.normalizeLength(bp.type, bp.length);
         if (bp.type === "opcode") bp.address &= 0xff;
@@ -235,6 +252,7 @@ export default class Debugger {
                     hits: 0,
                     temp: false,
                     active: b.active ?? true,
+                    ...(typeof b.condition === "string" && b.condition ? { condition: b.condition } : {}),
                 });
             }
         } catch {
@@ -251,6 +269,7 @@ export default class Debugger {
         if (when === "before") {
             const op = memory.read_raw(cpu.pc);
             this.opcodeBefore = op;
+            if (this.heat) this.heat.exec[cpu.pc]++;
             this.spBefore = cpu.sp;
             this.fetchStart = cpu.pc;
             this.fetchLength = i8080_opcode(op, 0, 0).length;
@@ -264,12 +283,15 @@ export default class Debugger {
                 for (const bp of this.breaks) {
                     if (!bp.active || bp.type !== "exec" || bp.address !== cpu.pc) continue;
                     if (bp.sp !== undefined && bp.sp !== cpu.sp) continue;
+                    if (bp.condition && !this.conditionHolds(bp)) continue;
                     (hits ??= []).push(bp);
                 }
             }
             if (this.hasActiveOpcode) {
                 for (const bp of this.breaks) {
-                    if (bp.active && bp.type === "opcode" && bp.address === op) (hits ??= []).push(bp);
+                    if (!bp.active || bp.type !== "opcode" || bp.address !== op) continue;
+                    if (bp.condition && !this.conditionHolds(bp)) continue;
+                    (hits ??= []).push(bp);
                 }
             }
             if (hits && this.fireAll(hits)) this.resumeGuard = cpu.pc;
@@ -306,13 +328,17 @@ export default class Debugger {
     onMemoryAccess(operation: "read" | "write", address: number, value?: number): void {
         // Already stopped by an earlier access of this instruction (PUSH,
         // SHLD and others touch two bytes): one stop, one count.
-        if (!this.hasActiveReadWrite || this.machine.runner.paused) return;
         const addr = address & 0xffff;
         if (operation === "read" && ((addr - this.fetchStart) & 0xffff) < this.fetchLength) return;
+        if (this.heat) this.heat[operation][addr]++;
+        if (!this.hasActiveReadWrite || this.machine.runner.paused) return;
         let hits: Breakpoint[] | null = null;
         for (const bp of this.breaks) {
             if (!bp.active || bp.type !== operation) continue;
             if (addr < bp.address || addr >= bp.address + bp.length || this.accessHits.has(bp.id)) continue;
+            if (bp.condition && !this.conditionHolds(bp, operation === "write" ? (value ?? 0) : this.machine.memory.read_raw(addr))) {
+                continue;
+            }
             this.accessHits.add(bp.id);
             (hits ??= []).push(bp);
         }
@@ -323,6 +349,35 @@ export default class Debugger {
                 ? { operation, address: addr, value: (value ?? old) & 0xff, old, pc: this.fetchStart }
                 : { operation, address: addr, value: old, pc: this.fetchStart };
         this.fireAll(hits, access);
+    }
+
+    // A condition that fails to evaluate counts as true, so the stop shows
+    // the breakpoint and its error (conditionError).
+    conditionErrors = new Map<number, string>();
+
+    private conditionHolds(bp: Breakpoint, value?: number): boolean {
+        const { cpu, memory } = this.machine;
+        try {
+            const ctx = machineContext(cpu, (a) => memory.read_raw(a), this.symbolLookup);
+            if (value !== undefined) ctx.names = { VAL: value };
+            const ok = evaluate(bp.condition!, ctx) !== 0;
+            if (this.conditionErrors.delete(bp.id)) this.notify();
+            return ok;
+        } catch (e) {
+            this.conditionErrors.set(bp.id, (e as Error).message);
+            return true;
+        }
+    }
+
+    // Heatmap on/off; turning it on starts from zero.
+    setHeatmap(on: boolean): void {
+        this.heat = on
+            ? { exec: new Uint32Array(0x10000), read: new Uint32Array(0x10000), write: new Uint32Array(0x10000) }
+            : null;
+    }
+
+    resetHeatmap(): void {
+        if (this.heat) this.setHeatmap(true);
     }
 
     // Counts a hit on each breakpoint; stops if any of them reached its

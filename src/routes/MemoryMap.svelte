@@ -1,12 +1,15 @@
 <script lang="ts">
+    import type Debugger from "#lib/core/rk86_debugger";
     import type { Memory } from "#lib/core/rk86_memory";
 
     let {
         memory,
+        dbg,
         ongotodata,
         ongotocode,
     }: {
         memory: Memory;
+        dbg?: Debugger;
         ongotodata?: (addr: number) => void;
         ongotocode?: (addr: number) => void;
     } = $props();
@@ -30,8 +33,55 @@
         return null;
     }
 
+    // "values": byte values; "heat": access counts (red = writes, green =
+    // reads, blue = executed opcodes, log scale), counted while on.
+    let mode = $state<"values" | "heat">("values");
+
+    function setMode(next: "values" | "heat") {
+        mode = next;
+        dbg?.setHeatmap(next === "heat");
+        refresh();
+    }
+
+    // The heatmap repaints while the machine runs; counting stops when the
+    // map goes away.
+    $effect(() => {
+        if (mode !== "heat") return;
+        const timer = setInterval(refresh, 500);
+        return () => clearInterval(timer);
+    });
+    $effect(() => () => dbg?.setHeatmap(false));
+
+    function heatLevel(n: number, max: number): number {
+        if (n === 0) return 0;
+        return 110 + Math.round((145 * Math.log(1 + n)) / Math.log(1 + max));
+    }
+
+    function refreshHeat(ctx: CanvasRenderingContext2D) {
+        const heat = dbg?.heat;
+        const img = ctx.createImageData(256, 256);
+        const data = img.data;
+        if (heat) {
+            let max = 1;
+            for (let a = 0; a < 0x10000; a++) max = Math.max(max, heat.exec[a], heat.read[a], heat.write[a]);
+            for (let a = 0; a < 0x10000; a++) {
+                const i = a * 4;
+                data[i] = heatLevel(heat.write[a], max);
+                data[i + 1] = heatLevel(heat.read[a], max);
+                data[i + 2] = heatLevel(heat.exec[a], max);
+                data[i + 3] = 255;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+    }
+
     export function refresh() {
         if (!canvas) return;
+        if (mode === "heat") {
+            const hctx = canvas.getContext("2d");
+            if (hctx) refreshHeat(hctx);
+            return;
+        }
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         const img = ctx.createImageData(256, 256);
@@ -95,10 +145,28 @@
 <div class="mem-map-wrap">
     <div class="label">
         <button type="button" class="refresh" onclick={refresh} title="Обновить карту памяти">Карта памяти</button>
+        {#if dbg}
+            <span class="modes">
+                <button type="button" class="mode" class:active={mode === "values"} onclick={() => setMode("values")} title="Значения байтов">знач.</button>
+                <button
+                    type="button"
+                    class="mode"
+                    class:active={mode === "heat"}
+                    onclick={() => setMode("heat")}
+                    title="Тепловая карта доступа с момента включения: красный — запись, зелёный — чтение, синий — выполнение"
+                >доступ</button>
+                {#if mode === "heat"}
+                    <button type="button" class="mode" onclick={() => { dbg.resetHeatmap(); refresh(); }} title="Обнулить счётчики">⟲</button>
+                {/if}
+            </span>
+        {/if}
         {#if hoverAddr !== null}
             {@const region = regionOf(hoverAddr)}
             {#if region}
                 <span class="region">— {region}</span>
+            {/if}
+            {#if mode === "heat" && dbg?.heat}
+                <span class="counts">в{dbg.heat.exec[hoverAddr]} ч{dbg.heat.read[hoverAddr]} з{dbg.heat.write[hoverAddr]}</span>
             {/if}
         {/if}
     </div>
@@ -167,6 +235,24 @@
     .readout .hl {
         color: #ffcc00;
         font-weight: bold;
+    }
+    .modes {
+        margin-left: 6px;
+    }
+    .mode {
+        all: unset;
+        cursor: pointer;
+        padding: 0 4px;
+        color: #777;
+        border: 1px solid transparent;
+    }
+    .mode.active {
+        color: #fff;
+        border-color: #555;
+    }
+    .counts {
+        color: #fc6;
+        margin-left: 4px;
     }
     .label .region {
         color: #66dd88;

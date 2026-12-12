@@ -5,6 +5,7 @@
     import type { Memory } from "#lib/core/rk86_memory";
     import type Debugger from "#lib/core/rk86_debugger";
     import { evaluate, machineContext } from "#lib/core/rk86_expr";
+    import { assembleAt } from "#lib/core/rk86_search";
     import type { DebugSymbol, Symbols } from "#lib/core/rk86_symbols";
     import { debuggerState } from "./state.svelte";
 
@@ -359,6 +360,48 @@
     let dataInput = $state<HTMLInputElement>();
     let symbolFileInput = $state<HTMLInputElement>();
 
+    // ---- Inline assembler ----------------------------------------------------
+
+    let asmEdit = $state<{ addr: number; text: string; error: string } | null>(null);
+
+    export function startAssemble(addr: number) {
+        const line = codeView.find((l) => l.addr === addr);
+        // Disassembler operands are bare hex; the assembler wants 0F809h.
+        const operand = (arg?: string) =>
+            arg && /^[0-9A-F]{2,4}$/.test(arg) && arg !== "SP" ? `${/^[A-F]/.test(arg) ? "0" : ""}${arg}h` : arg;
+        const current = line && !line.instr.bad
+            ? [line.instr.cmd, [operand(line.instr.arg1), operand(line.instr.arg2)].filter(Boolean).join(", ")].join(" ").trim()
+            : "";
+        cursorAddr = addr;
+        asmEdit = { addr, text: current, error: "" };
+    }
+
+    // Assembles at the edited address, then moves on to the next
+    // instruction (Esc stops).
+    function commitAssemble() {
+        if (!asmEdit) return;
+        try {
+            const bytes = assembleAt(asmEdit.addr, asmEdit.text);
+            bytes.forEach((b, i) => memory.write_raw(asmEdit!.addr + i, b));
+            const next = wrap(asmEdit.addr + bytes.length);
+            revision++;
+            if (lineIndexOf(next) < 0 || lineIndexOf(next) >= codeView.length - 1) codeShift(1, true);
+            startAssemble(next);
+        } catch (e) {
+            asmEdit = { ...asmEdit, error: (e as Error).message };
+        }
+    }
+
+    function onAsmKey(e: KeyboardEvent) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            commitAssemble();
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            asmEdit = null;
+        }
+    }
+
     // ---- Keyboard control of the code pane ---------------------------------
 
     function lineIndexOf(addr: number): number {
@@ -415,6 +458,7 @@
             case "Enter": followCursor(); return true;
             case "Backspace": goBack(); return true;
             case "g": codeInput?.focus(); codeInput?.select(); return true;
+            case "a": startAssemble(cursorAddr ?? pc()); return true;
         }
         return false;
     }
@@ -845,6 +889,20 @@
                     {/if}
                 {/each}
                 <span class="chars">&nbsp;{line.chars}{" ".repeat(3 - line.bytes.length)}&nbsp;</span>
+                {#if asmEdit && asmEdit.addr === line.addr}
+                    <input
+                        class="asm-edit"
+                        class:error={asmEdit.error}
+                        type="text"
+                        bind:value={asmEdit.text}
+                        title={asmEdit.error || "Команда i8080 (несколько — через ;). Enter — записать и к следующей, Esc — выход"}
+                        use:autofocus
+                        oninput={() => asmEdit && (asmEdit.error = "")}
+                        onkeydown={onAsmKey}
+                        onclick={(e) => e.stopPropagation()}
+                    />
+                    {#if asmEdit.error}<span class="asm-error">{asmEdit.error}</span>{/if}
+                {:else}
                 <span class="cmd cmd-{instrGroup(line.instr.cmd)}" class:bad={line.instr.bad}>{line.instr.cmd}</span>
                 <span class="args">
                     {#if line.instr.arg1}
@@ -914,6 +972,7 @@
                     {/if}
                 </span>
                 {#if line.source}<span class="src" title={line.source}>; {line.source}</span>{/if}
+                {/if}
             </div>
         {/each}
     </div>
@@ -1019,6 +1078,7 @@
         <button type="button" onclick={() => { onrunToCursor?.(menu!.addr); closeMenu(); }}>Выполнить до сюда (Ctrl+F10)</button>
         <button type="button" onclick={() => { cpu.pc = menu!.addr; revision++; closeMenu(); }}>Установить PC</button>
         <button type="button" onclick={() => { cursorAddr = menu!.addr; followCursor(); closeMenu(); }}>Перейти по операнду (Enter)</button>
+        <button type="button" onclick={() => { startAssemble(menu!.addr); closeMenu(); }}>Ассемблировать здесь… (A)</button>
     </div>
 {/if}
 
@@ -1218,6 +1278,23 @@
     }
     .toolbar .sym-button.loaded {
         color: #fc6;
+    }
+    .asm-edit {
+        font-family: monospace;
+        font-size: inherit;
+        width: 24ch;
+        background-color: #222;
+        color: #fff;
+        border: 1px solid #4a9;
+        padding: 0 2px;
+        outline: none;
+    }
+    .asm-edit.error {
+        border-color: #f55;
+    }
+    .asm-error {
+        color: #f77;
+        margin-left: 6px;
     }
     .label-line {
         color: #fc6;

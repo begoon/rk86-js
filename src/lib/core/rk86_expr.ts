@@ -7,14 +7,23 @@
 //                                 the name is also hex: A..E, BC, DE)
 //   putc  cursor_addr             symbols
 //   [HL]  [SP+2]                  the 16-bit word at that address
-//   + - ( )                       arithmetic, wraps to 16 bits
+//   {HL}  {7600}                  the byte at that address
+//   + - & | ( )                   arithmetic and bitwise, wraps to 16 bits
+//   == != < > <= >=  && || !      comparisons and logic (1 / 0), for
+//                                 breakpoint conditions
+//   VAL                           in a read/write breakpoint condition: the
+//                                 byte read or written
 //
-// Examples: `HL`, `[SP]`, `putc+3`, `%DE-1`, `[cursor_addr]`.
+// Examples: `HL`, `[SP]`, `putc+3`, `%DE-1`, `[cursor_addr]`,
+// `%A==20 && HL>=76D0`, `VAL!=0`.
 
 export interface ExprContext {
     register(name: string): number | undefined;
     readWord(address: number): number;
     symbol(name: string): number | undefined;
+    readByte?(address: number): number;
+    // Extra names (VAL), checked before symbols.
+    names?: Record<string, number>;
 }
 
 export class ExprError extends Error {}
@@ -24,7 +33,9 @@ const REGISTERS = new Set(["A", "B", "C", "D", "E", "H", "L", "BC", "DE", "HL", 
 const PLAIN_REGISTERS = new Set(["H", "L", "HL", "SP", "PC", "PSW"]);
 
 export function evaluate(text: string, ctx: ExprContext): number {
-    const tokens = text.match(/\s*(\$?[0-9A-Fa-f]+h?\b|0x[0-9A-Fa-f]+|%?[A-Za-z_.?@][\w.?@$]*|[-+()[\]]|\S)/g);
+    const tokens = text.match(
+        /\s*(\$?[0-9A-Fa-f]+h?\b|0x[0-9A-Fa-f]+|%?[A-Za-z_.?@][\w.?@$]*|==|!=|<=|>=|&&|\|\||[-+()[\]{}<>&|!]|\S)/g,
+    );
     if (!tokens) throw new ExprError("пустое выражение");
     const list = tokens.map((t) => t.trim());
     let i = 0;
@@ -36,17 +47,24 @@ export function evaluate(text: string, ctx: ExprContext): number {
         const t = take();
         if (t === undefined) throw new ExprError("неожиданный конец выражения");
         if (t === "(") {
-            const v = sum();
+            const v = or();
             if (take() !== ")") throw new ExprError("нет закрывающей скобки )");
             return v;
         }
         if (t === "[") {
-            const v = sum();
+            const v = or();
             if (take() !== "]") throw new ExprError("нет закрывающей скобки ]");
             return ctx.readWord(v & 0xffff) & 0xffff;
         }
+        if (t === "{") {
+            const v = or();
+            if (take() !== "}") throw new ExprError("нет закрывающей скобки }");
+            const a = v & 0xffff;
+            return ctx.readByte ? ctx.readByte(a) & 0xff : ctx.readWord(a) & 0xff;
+        }
         if (t === "-") return -primary();
         if (t === "+") return primary();
+        if (t === "!") return primary() ? 0 : 1;
         let m = /^(?:0x|\$)([0-9A-Fa-f]+)$/i.exec(t) ?? /^([0-9A-Fa-f]+)h?$/i.exec(t);
         if (m) return parseInt(m[1], 16);
         m = /^%([A-Za-z]+)$/.exec(t);
@@ -61,6 +79,7 @@ export function evaluate(text: string, ctx: ExprContext): number {
             const v = ctx.register(upper);
             if (v !== undefined) return v;
         }
+        if (ctx.names && upper in ctx.names) return ctx.names[upper];
         const s = ctx.symbol(t);
         if (s !== undefined) return s;
         throw new ExprError(`неизвестное имя ${t}`);
@@ -76,7 +95,49 @@ export function evaluate(text: string, ctx: ExprContext): number {
         return v;
     }
 
-    const v = sum();
+    function bits(): number {
+        let v = sum();
+        while (peek() === "&" || peek() === "|") {
+            const op = take();
+            const r = sum();
+            v = op === "&" ? v & r : v | r;
+        }
+        return v;
+    }
+
+    function compare(): number {
+        const v = bits();
+        const op = peek();
+        if (op === "==" || op === "!=" || op === "<" || op === ">" || op === "<=" || op === ">=") {
+            take();
+            const [a, b] = [v & 0xffff, bits() & 0xffff];
+            const r = op === "==" ? a === b : op === "!=" ? a !== b : op === "<" ? a < b : op === ">" ? a > b : op === "<=" ? a <= b : a >= b;
+            return r ? 1 : 0;
+        }
+        return v;
+    }
+
+    function and(): number {
+        let v = compare();
+        while (peek() === "&&") {
+            take();
+            const r = compare();
+            v = v && r ? 1 : 0;
+        }
+        return v;
+    }
+
+    function or(): number {
+        let v = and();
+        while (peek() === "||") {
+            take();
+            const r = and();
+            v = v || r ? 1 : 0;
+        }
+        return v;
+    }
+
+    const v = or();
     if (i < list.length) throw new ExprError(`лишнее: ${list.slice(i).join("")}`);
     return v & 0xffff;
 }
@@ -119,6 +180,7 @@ export function machineContext(
             return undefined;
         },
         readWord: (a) => readByte(a & 0xffff) | (readByte((a + 1) & 0xffff) << 8),
+        readByte: (a) => readByte(a & 0xffff),
         symbol,
     };
 }
