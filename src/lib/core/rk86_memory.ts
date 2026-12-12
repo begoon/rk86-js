@@ -63,7 +63,9 @@ export class Memory {
     // Set by the Debugger when attached. Called from read()/write() on
     // every CPU-driven memory access (not from read_raw/write_raw, so
     // debugger panel edits and snapshot loads do not fire breakpoints).
-    tracer: ((operation: "read" | "write", address: number) => void) | null = null;
+    // For writes `value` is the byte being written (memory still holds the
+    // old one when the tracer runs).
+    tracer: ((operation: "read" | "write", address: number, value?: number) => void) | null = null;
 
     // Профиль оборудования и вычисленные из него адреса регистров
     // периферии (см. set_profile). Сравниваются с адресом после
@@ -305,7 +307,7 @@ export class Memory {
 
         this.last_access_address = addr;
         this.last_access_operation = "write";
-        this.tracer?.("write", addr);
+        this.tracer?.("write", addr, byte);
 
         // CPU-запись бьёт по ОЗУ только ниже profile.rom_start (у классического
         // РК86 — окно 0000-DFFF). E000-FFFF

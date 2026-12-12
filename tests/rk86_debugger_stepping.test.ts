@@ -11,20 +11,26 @@ function buildMachine(program: Record<number, number[]>) {
     for (const [addr, bytes] of Object.entries(program)) buf.set(bytes, Number(addr));
     const memory = {
         buf,
-        tracer: null as ((op: "read" | "write", addr: number) => void) | null,
+        tracer: null as ((op: "read" | "write", addr: number, value?: number) => void) | null,
         read(addr: number) {
             this.tracer?.("read", addr & 0xffff);
             return buf[addr & 0xffff];
         },
         write(addr: number, value: number) {
-            this.tracer?.("write", addr & 0xffff);
+            this.tracer?.("write", addr & 0xffff, value & 0xff);
             buf[addr & 0xffff] = value & 0xff;
         },
         read_raw: (addr: number) => buf[addr & 0xffff],
     };
     const io = { input: () => 0, output: () => {}, interrupt: () => {} };
     const cpu = new I8080({ memory, io } as never);
-    const runner = { paused: true, tracer: null as ((when: string) => void) | null };
+    const runner = {
+        paused: true,
+        tracer: null as ((when: string) => void) | null,
+        total_ticks: 0,
+        total_instructions: 0,
+        FREQ: 1780000,
+    };
     const machine = {
         cpu,
         memory,
@@ -43,7 +49,8 @@ function run(machine: Machine, limit = 10000): number {
     while (!runner.paused && n < limit) {
         runner.tracer!("before");
         if (runner.paused) break;
-        cpu.instruction();
+        runner.total_ticks += cpu.instruction();
+        runner.total_instructions += 1;
         n++;
         runner.tracer!("after");
     }
@@ -222,4 +229,112 @@ test("a temporary breakpoint set by the user is removed on hit", () => {
     run(machine);
     expect(cpu.pc).toBe(0x0002);
     expect(dbg.list()).toHaveLength(0);
+});
+
+test("stop reason: exec breakpoint, with ticks and instructions of the run", () => {
+    // 0000: NOP ; NOP ; NOP (3 × 4 t)
+    const { machine, dbg } = setup({ 0x0000: [0x00, 0x00, 0x00] }, 0);
+    const bp = dbg.add({ type: "exec", address: 0x0002 });
+    dbg.go();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({
+        kind: "breakpoint",
+        pc: 0x0002,
+        breakpoint: { id: bp.id, type: "exec", address: 0x0002 },
+        deltaTicks: 8,
+        deltaInstructions: 2,
+        stopwatch: 8,
+    });
+    expect(dbg.lastStop!.access).toBeUndefined();
+});
+
+test("stop reason: write breakpoint reports value, old value and the writing instruction", () => {
+    // 0000: MVI A,42 ; 0002: STA 7100 ; 0005: NOP
+    const { machine, dbg, memory } = setup({ 0x0000: [0x3e, 0x42, 0x32, 0x00, 0x71, 0x00] }, 0);
+    memory.buf[0x7100] = 0x11;
+    dbg.add({ type: "write", address: 0x7100 });
+    dbg.go();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({
+        kind: "breakpoint",
+        pc: 0x0005,
+        access: { operation: "write", address: 0x7100, value: 0x42, old: 0x11, pc: 0x0002 },
+    });
+});
+
+test("a write breakpoint stop counts the writing instruction's ticks", () => {
+    // 0000: STA 7100 (13 t) ; 0003: NOP (4 t)
+    const { machine, dbg } = setup({ 0x0000: [0x32, 0x00, 0x71, 0x00] }, 0);
+    dbg.add({ type: "write", address: 0x7100 });
+    dbg.go();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ deltaTicks: 13, deltaInstructions: 1, stopwatch: 13 });
+    dbg.resetStopwatch();
+    expect(dbg.lastStop!.stopwatch).toBe(0);
+    dbg.step();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ kind: "step", deltaTicks: 4, deltaInstructions: 1, stopwatch: 4 });
+});
+
+test("a PUSH over a write range stops once and counts one hit", () => {
+    // 0000: PUSH B ; NOP
+    const { machine, cpu, dbg } = setup({ 0x0000: [0xc5, 0x00] }, 0, 0x7002);
+    const bp = dbg.add({ type: "write", address: 0x7000, length: 2, count: 2 });
+    dbg.go();
+    run(machine, 1);
+    expect(dbg.list().find((b) => b.id === bp.id)!.hits).toBe(1);
+    expect(cpu.pc).toBe(0x0001);
+});
+
+test("stop reasons for step, step over, step out and run to cursor", () => {
+    // 0000: CALL 0010 ; 0003: NOP ; NOP ; 0010: NOP ; RET
+    const { machine, dbg } = setup({ 0x0000: [0xcd, 0x10, 0x00, 0x00, 0x00], 0x0010: [0x00, 0xc9] }, 0);
+    dbg.step();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ kind: "step", pc: 0x0010, deltaInstructions: 1, deltaTicks: 17 });
+    dbg.stepOut();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ kind: "step-out", pc: 0x0003 });
+    dbg.runToCursor(0x0004);
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ kind: "run-to-cursor", pc: 0x0004 });
+    machine.cpu.pc = 0;
+    dbg.stepOver();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ kind: "step-over", pc: 0x0003 });
+});
+
+test("a user breakpoint at the step-over target is reported as the breakpoint", () => {
+    const { machine, dbg } = setup({ 0x0000: [0xcd, 0x10, 0x00, 0x00], 0x0010: [0xc9] }, 0);
+    dbg.add({ type: "exec", address: 0x0003 });
+    dbg.stepOver();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ kind: "breakpoint", pc: 0x0003 });
+});
+
+test("stopwatch keeps counting across stops until reset", () => {
+    const { machine, dbg } = setup({ 0x0000: [0x00, 0x00, 0x00, 0x00] }, 0);
+    dbg.step();
+    run(machine);
+    dbg.step();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ deltaTicks: 4, stopwatch: 8 });
+    dbg.resetStopwatch();
+    expect(dbg.lastStop!.stopwatch).toBe(0);
+    dbg.step();
+    run(machine);
+    expect(dbg.lastStop).toMatchObject({ deltaTicks: 4, stopwatch: 4 });
+});
+
+test("recordStop marks a manual pause and cancels a pending step over", () => {
+    const { machine, dbg } = setup({ 0x0000: [0xcd, 0x10, 0x00], 0x0010: [0xc3, 0x10, 0x00] }, 0);
+    const seen: (string | undefined)[] = [];
+    dbg.subscribeStop((stop) => seen.push(stop?.kind));
+    dbg.stepOver();
+    run(machine, 30);
+    machine.pause(true);
+    dbg.recordStop("pause");
+    expect(dbg.list()).toHaveLength(0);
+    expect(dbg.lastStop).toMatchObject({ kind: "pause", pc: 0x0010, deltaInstructions: 30 });
+    expect(seen).toEqual([undefined, "pause"]);
 });
