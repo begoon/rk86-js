@@ -1045,6 +1045,12 @@ function asm(source, opts) {
   }
   return sections;
 }
+function hex4(n) {
+  return n.toString(16).toUpperCase().padStart(4, "0");
+}
+function hex2(n) {
+  return n.toString(16).toUpperCase().padStart(2, "0");
+}
 function isUnknownSymbolErr(e) {
   return e instanceof Error && /^unknown symbol:/.test(e.message);
 }
@@ -1095,7 +1101,316 @@ function resolvePendingEqus(symbols, pending) {
     pending.push(...next);
   }
 }
+function collectSymbols(pp) {
+  let symbols = new Map;
+  const pending = [];
+  let pc = 0;
+  let lastLabel = "";
+  let ended = false;
+  for (let idx = 0;idx < pp.length && !ended; idx++) {
+    let { text: line, orig, file } = pp[idx];
+    try {
+      for (const stmt of splitStatements(line)) {
+        let parts = parseLine(stmt);
+        if (parts.label) {
+          let labelName = parts.label;
+          if (labelName.startsWith("@") || labelName.startsWith(".")) {
+            if (!lastLabel)
+              throw new Error(`local label without preceding normal label: ${labelName}`);
+            labelName = lastLabel + labelName;
+          } else if (!parts.isEqu) {
+            lastLabel = parts.label;
+          }
+          if (parts.isEqu) {
+            tryDefineEqu(symbols, pending, labelName, parts.operands[0], pc, lastLabel, orig, line, file);
+            continue;
+          }
+          ensureSymbolFree(symbols, pending, labelName, orig, line, file);
+          symbols.set(labelName.toUpperCase(), pc);
+        }
+        if (!parts.mnemonic)
+          continue;
+        let m = parts.mnemonic.toUpperCase();
+        if (m === "EQU")
+          continue;
+        if (m === "ORG") {
+          pc = evalExpr(parts.operands[0], symbols, pc, lastLabel);
+          continue;
+        }
+        if (m === "SECTION")
+          continue;
+        if (m === "END") {
+          ended = true;
+          break;
+        }
+        if (m === "DB") {
+          pc += countDb(parts.operands);
+          continue;
+        }
+        if (m === "DW") {
+          pc += parts.operands.length * 2;
+          continue;
+        }
+        if (m === "DS") {
+          pc += countDs(parts.operands, symbols, pc, lastLabel);
+          continue;
+        }
+        pc += instrSize(m);
+      }
+    } catch (e) {
+      if (e instanceof AsmError)
+        throw e;
+      throw new AsmError(e.message, orig, line, firstNonSpaceCol(line), file);
+    }
+  }
+  resolvePendingEqus(symbols, pending);
+  return symbols;
+}
+function symbolTable(source, opts) {
+  let symbols = collectSymbols(preprocess(source, opts));
+  let out = [];
+  let sorted = [...symbols.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  for (let [name, val] of sorted) {
+    out.push(`${name.padEnd(24)} ${hex4(val)}`);
+  }
+  return out.join(`
+`);
+}
+function charOf(b) {
+  return b >= 32 && b < 127 ? String.fromCharCode(b) : ".";
+}
+function charsOf(bytes) {
+  return bytes.map(charOf);
+}
+function argType(m, idx) {
+  if (m === "MOV")
+    return "reg";
+  if (m === "MVI")
+    return idx === 0 ? "reg" : "imm8";
+  if (m === "INR" || m === "DCR")
+    return "reg";
+  if (m in ALU_REG)
+    return "reg";
+  if (m in ALU_IMM)
+    return "imm8";
+  if (m in ADDR16)
+    return "addr16";
+  if (m === "LXI")
+    return idx === 0 ? "regpair" : "imm16";
+  if (m === "DAD" || m === "INX" || m === "DCX")
+    return "regpair";
+  if (m === "PUSH" || m === "POP")
+    return "regpair";
+  if (m === "LDAX" || m === "STAX")
+    return "regpair";
+  if (m === "IN" || m === "OUT")
+    return "port8";
+  if (m === "RST")
+    return "rst";
+  if (m === "ORG" || m === "EQU")
+    return "imm16";
+  if (m === "SECTION")
+    return "name";
+  return "imm16";
+}
+function buildArg(m, idx, text, symbols, pc, lastLabel) {
+  const type = argType(m, idx);
+  const arg = { text, type };
+  if (type === "reg") {
+    arg.value = REG8[text.toUpperCase()];
+  } else if (type === "regpair") {
+    const up = text.toUpperCase();
+    arg.value = up === "PSW" ? 3 : REG_PAIR[up] ?? REG_PAIR_PUSH[up];
+  } else if (type !== "name") {
+    const v = evalExpr(text, symbols, pc, lastLabel);
+    const mask = type === "imm16" || type === "addr16" ? 65535 : 255;
+    arg.value = v & mask;
+  }
+  return arg;
+}
+function dbPart(text, symbols, pc, lastLabel) {
+  const quoted = text.startsWith('"') && text.endsWith('"') && text.length >= 2 || text.startsWith("'") && text.endsWith("'") && text.length >= 2;
+  const bytes = [];
+  if (quoted) {
+    for (const b of decodeString(text))
+      bytes.push(b);
+  } else {
+    bytes.push(evalExpr(text, symbols, pc, lastLabel) & 255);
+  }
+  return {
+    text,
+    bytes: bytes.map(hex2),
+    values: bytes.slice(),
+    chars: bytes.map(charOf)
+  };
+}
+function dwPart(text, symbols, pc, lastLabel) {
+  const v = evalExpr(text, symbols, pc, lastLabel) & 65535;
+  const lo = v & 255;
+  const hi = v >> 8 & 255;
+  return {
+    text,
+    bytes: [hex2(lo), hex2(hi)],
+    values: [v],
+    chars: [charOf(lo), charOf(hi)]
+  };
+}
+function dsData(operands, symbols, pc, lastLabel) {
+  if (operands.length !== 1)
+    throw new Error("DS takes one operand: count [(fill)]");
+  const m = operands[0].match(/^(.+?)\s+\((.+)\)\s*$/);
+  const countText = m ? m[1] : operands[0];
+  const size = evalExpr(countText, symbols, pc, lastLabel);
+  const out = {
+    kind: "ds",
+    size
+  };
+  if (m)
+    out.fill = evalExpr(m[2], symbols, pc, lastLabel) & 255;
+  return out;
+}
+function extractComment(line) {
+  let inQ = false;
+  let qc = "";
+  for (let i = 0;i < line.length; i++) {
+    const c = line[i];
+    if (inQ) {
+      if (c === qc)
+        inQ = false;
+    } else if (c === '"' || c === "'") {
+      inQ = true;
+      qc = c;
+    } else if (c === ";")
+      return line.slice(i).trimEnd();
+  }
+  return;
+}
 var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
+function lineJson(source, opts) {
+  const pp = preprocess(source, opts);
+  const symbols = collectSymbols(pp);
+  const out = [];
+  let pc = 0;
+  let lastLabel = "";
+  let done = false;
+  for (let idx = 0;idx < pp.length && !done; idx++) {
+    const { text: line, orig, file } = pp[idx];
+    try {
+      const statements = splitStatements(line);
+      for (let si = 0;si < statements.length; si++) {
+        const stmt = statements[si];
+        const parts = parseLine(stmt);
+        const comment = si === statements.length - 1 ? extractComment(line) : undefined;
+        if (parts.label && !parts.label.startsWith("@") && !parts.label.startsWith(".") && !parts.isEqu) {
+          lastLabel = parts.label;
+        }
+        const entry = { line: orig };
+        if (parts.label)
+          entry.label = parts.label;
+        if (parts.isEqu) {
+          const val = evalExpr(parts.operands[0], symbols, pc, lastLabel);
+          entry.op = "equ";
+          entry.arg1 = {
+            text: parts.operands[0],
+            type: "imm16",
+            value: val & 65535
+          };
+          entry.addr = hex4(val);
+          if (comment)
+            entry.comment = comment;
+          out.push(entry);
+          continue;
+        }
+        if (!parts.mnemonic) {
+          if (parts.label)
+            entry.addr = hex4(pc);
+          if (comment)
+            entry.comment = comment;
+          if (parts.label || comment)
+            out.push(entry);
+          continue;
+        }
+        const m = parts.mnemonic.toUpperCase();
+        entry.op = parts.mnemonic.toLowerCase();
+        if (m === "ORG") {
+          pc = evalExpr(parts.operands[0], symbols, pc, lastLabel);
+          entry.addr = hex4(pc);
+          if (parts.operands[0]) {
+            entry.arg1 = buildArg(m, 0, parts.operands[0], symbols, pc, lastLabel);
+          }
+          if (comment)
+            entry.comment = comment;
+          out.push(entry);
+          continue;
+        }
+        if (m === "SECTION") {
+          if (parts.operands[0]) {
+            entry.arg1 = buildArg(m, 0, parts.operands[0], symbols, pc, lastLabel);
+          }
+          if (comment)
+            entry.comment = comment;
+          out.push(entry);
+          continue;
+        }
+        if (m === "END") {
+          if (comment)
+            entry.comment = comment;
+          out.push(entry);
+          done = true;
+          break;
+        }
+        entry.addr = hex4(pc);
+        if (m === "DS") {
+          const data = dsData(parts.operands, symbols, pc, lastLabel);
+          entry.length = data.size;
+          entry.data = data;
+          if (comment)
+            entry.comment = comment;
+          out.push(entry);
+          pc += data.size;
+          continue;
+        }
+        const bytes = m === "DB" ? dbBytes(parts.operands, symbols, pc, lastLabel) : m === "DW" ? dwBytes(parts.operands, symbols, pc, lastLabel) : encode(m, parts.operands, symbols, pc, lastLabel);
+        if (bytes.length) {
+          entry.length = bytes.length;
+          entry.bytes = bytes.map(hex2);
+          entry.chars = charsOf(bytes);
+        }
+        if (m === "DB") {
+          const dbParts = [];
+          let addr = pc;
+          for (const t of parts.operands) {
+            const part = dbPart(t, symbols, addr, lastLabel);
+            dbParts.push(part);
+            addr += part.values.length;
+          }
+          entry.data = { kind: "db", parts: dbParts };
+        } else if (m === "DW") {
+          entry.data = {
+            kind: "dw",
+            parts: parts.operands.map((t, i) => dwPart(t, symbols, pc + i * 2, lastLabel))
+          };
+        } else {
+          if (parts.operands[0]) {
+            entry.arg1 = buildArg(m, 0, parts.operands[0], symbols, pc, lastLabel);
+          }
+          if (parts.operands[1]) {
+            entry.arg2 = buildArg(m, 1, parts.operands[1], symbols, pc, lastLabel);
+          }
+        }
+        if (comment)
+          entry.comment = comment;
+        out.push(entry);
+        pc += bytes.length;
+      }
+    } catch (e) {
+      if (e instanceof AsmError)
+        throw e;
+      throw new AsmError(e.message, orig, line, firstNonSpaceCol(line), file);
+    }
+  }
+  return out;
+}
 function rk86CheckSum(v) {
   let sum = 0;
   let j = 0;
@@ -1138,7 +1453,7 @@ import { basename } from "path";
 // packages/rk86/package.json
 var package_default = {
   name: "rk86",
-  version: "2.0.35",
+  version: "2.0.36",
   description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
@@ -2606,6 +2921,12 @@ class Memory {
   dma_ch0_address = 0;
   dma_ch0_count = 0;
   dma_mode = 0;
+  dma_ch3_address = 0;
+  dma_ch3_count = 0;
+  dma_mode_value = 164;
+  dma_reload_base = 0;
+  dma_reload_size = 0;
+  dma_reload_size_buf = 0;
   constructor(machine, profile = RK86_CLASSIC) {
     this.machine = machine;
     this.set_profile(profile);
@@ -2628,6 +2949,8 @@ class Memory {
     this.dma_ch0_address = profile.dma_base | 4;
     this.dma_ch0_count = profile.dma_base | 5;
     this.dma_mode = profile.dma_base | 8;
+    this.dma_ch3_address = profile.dma_base | 6;
+    this.dma_ch3_count = profile.dma_base | 7;
     this.on_profile_changed?.(profile);
   }
   init() {
@@ -2646,6 +2969,9 @@ class Memory {
     this.video_memory_size_buf = 0;
     this.video_memory_base = 0;
     this.video_memory_size = 0;
+    this.dma_mode_value = 164;
+    this.dma_reload_base = 0;
+    this.dma_reload_size = 0;
     this.video_screen_size_x = 0;
     this.video_screen_size_y = 0;
     this.video_screen_cursor_x = 0;
@@ -2675,6 +3001,9 @@ class Memory {
       video_memory_size_buf: h16(this.video_memory_size_buf),
       video_memory_base: h16(this.video_memory_base),
       video_memory_size: h16(this.video_memory_size),
+      dma_reload_base: h16(this.dma_reload_base),
+      dma_reload_size: h16(this.dma_reload_size),
+      dma_mode: this.dma_mode_value,
       video_screen_size_x: this.video_screen_size_x,
       video_screen_size_y: this.video_screen_size_y,
       video_screen_cursor_x: this.video_screen_cursor_x,
@@ -2700,6 +3029,9 @@ class Memory {
     this.video_memory_size_buf = h(snapshot.video_memory_size_buf);
     this.video_memory_base = h(snapshot.video_memory_base);
     this.video_memory_size = h(snapshot.video_memory_size);
+    this.dma_reload_base = h(snapshot.dma_reload_base ?? snapshot.video_memory_base);
+    this.dma_reload_size = h(snapshot.dma_reload_size ?? snapshot.video_memory_size);
+    this.dma_mode_value = snapshot.dma_mode ?? 164;
     this.video_screen_size_x = snapshot.video_screen_size_x;
     this.video_screen_size_y = snapshot.video_screen_size_y;
     this.video_screen_cursor_x = snapshot.video_screen_cursor_x;
@@ -2738,11 +3070,8 @@ class Memory {
       return ch;
     }
     if (vg75_reg === this.crtc_command) {
-      const ticks = this.machine.runner.total_ticks;
-      const FRAME = 35600;
-      const VRTC_ON = 3560;
-      const vrtc = ticks % FRAME >= FRAME - VRTC_ON ? 32 : 0;
-      return vrtc | (this.machine.screen.light_pen_active ? 16 : 0);
+      const ir = this.machine.screen.read_ir() ? 32 : 0;
+      return ir | (this.machine.screen.light_pen_active ? 16 : 0);
     }
     if (vg75_reg === this.crtc_parameter) {
       if (this.vg75_c001_60_cmd === 1) {
@@ -2767,7 +3096,7 @@ class Memory {
     const byte = value8 & 255;
     this.last_access_address = addr;
     this.last_access_operation = "write";
-    this.tracer?.("write", addr);
+    this.tracer?.("write", addr, byte);
     if (addr < this.profile.rom_start)
       this.buf[addr] = byte;
     const ppi_reg = addr & this.ppi_mask;
@@ -2840,9 +3169,15 @@ class Memory {
       this.machine.screen.hrtc_chars = ((byte & 15) + 1) * 2;
       return;
     }
+    const dma_register = vt57_reg === this.dma_mode || vt57_reg === this.dma_ch0_address || vt57_reg === this.dma_ch0_count || vt57_reg === this.dma_ch3_address || vt57_reg === this.dma_ch3_count;
+    if (dma_register)
+      this.machine.screen.before_dma_access();
+    if (vt57_reg === this.dma_mode) {
+      this.dma_mode_value = byte;
+      this.ik57_ff = 0;
+    }
     if (vt57_reg === this.dma_mode && byte === 128) {
       this.ik57_e008_80_cmd = 1;
-      this.ik57_ff = 0;
       this.tape_8002_as_output = 1;
       return;
     }
@@ -2866,13 +3201,19 @@ class Memory {
       this.ik57_e008_80_cmd = 0;
       this.video_memory_base = this.video_memory_base_buf;
       this.video_memory_size = this.video_memory_size_buf;
+      this.dma_reload_base = this.video_memory_base;
+      this.dma_reload_size = this.video_memory_size;
       this.machine.screen.set_video_memory(this.video_memory_base);
+      this.machine.screen.dma_programmed();
       return;
     }
     if (vt57_reg === this.dma_mode && byte === 164) {
       this.tape_8002_as_output = 0;
       return;
     }
+    if (vt57_reg === this.dma_mode)
+      return;
+    const autoload = (this.dma_mode_value & 128) !== 0;
     if (vt57_reg === this.dma_ch0_address && this.ik57_e008_80_cmd === 0) {
       if (this.ik57_ff === 0) {
         this.video_memory_base_buf = this.video_memory_base & 65280 | byte;
@@ -2880,7 +3221,10 @@ class Memory {
       } else {
         this.video_memory_base = this.video_memory_base_buf & 255 | byte << 8;
         this.video_memory_base_buf = this.video_memory_base;
+        if (autoload)
+          this.dma_reload_base = this.video_memory_base;
         this.machine.screen.set_video_memory(this.video_memory_base);
+        this.machine.screen.dma_programmed();
         this.ik57_ff = 0;
       }
       return;
@@ -2892,8 +3236,27 @@ class Memory {
       } else {
         this.video_memory_size = ((this.video_memory_size_buf | byte << 8) & 16383) + 1;
         this.video_memory_size_buf = this.video_memory_size;
+        if (autoload)
+          this.dma_reload_size = this.video_memory_size;
+        this.machine.screen.dma_programmed();
         this.ik57_ff = 0;
       }
+      return;
+    }
+    if (vt57_reg === this.dma_ch3_address && this.ik57_e008_80_cmd === 0) {
+      if (this.ik57_ff === 0)
+        this.dma_reload_base = this.dma_reload_base & 65280 | byte;
+      else
+        this.dma_reload_base = this.dma_reload_base & 255 | byte << 8;
+      this.ik57_ff ^= 1;
+      return;
+    }
+    if (vt57_reg === this.dma_ch3_count && this.ik57_e008_80_cmd === 0) {
+      if (this.ik57_ff === 0)
+        this.dma_reload_size_buf = byte;
+      else
+        this.dma_reload_size = ((this.dma_reload_size_buf | byte << 8) & 16383) + 1;
+      this.ik57_ff ^= 1;
       return;
     }
     if (ppi_reg === this.ppi_port_c) {
@@ -2924,24 +3287,30 @@ function vg75_ends_screen(code) {
 function vg75_stops_dma(code) {
   return (code & 1) !== 0;
 }
-function dma_ring_size(machine) {
+function live_dma(machine) {
   const { memory, screen } = machine;
-  return memory.video_memory_size || screen.width * screen.height;
+  const size = memory.video_memory_size || screen.width * screen.height;
+  return {
+    base: screen.video_memory_base,
+    size,
+    offset: screen.dma_offset,
+    reload_base: memory.dma_reload_size ? memory.dma_reload_base : screen.video_memory_base,
+    reload_size: memory.dma_reload_size || size
+  };
 }
-function decode_frame(machine, start_offset, build = true) {
+function decode_frame(machine, dma, build = true) {
   const { screen, memory } = machine;
   const width = screen.width;
-  const base = screen.video_memory_base;
-  const size = dma_ring_size(machine);
+  let { base, size, offset } = dma;
   const transparent = screen.transparent_attr;
-  let offset = start_offset % size;
-  let fetched = 0;
   const fetch2 = () => {
-    if (fetched === size)
-      return -1;
-    fetched++;
+    if (offset >= size) {
+      base = dma.reload_base;
+      size = dma.reload_size;
+      offset = 0;
+    }
     const value = memory.read_raw(base + offset & 65535);
-    offset = offset + 1 === size ? 0 : offset + 1;
+    offset++;
     return value;
   };
   let latchedAttrs = 0;
@@ -2958,10 +3327,7 @@ function decode_frame(machine, start_offset, build = true) {
       let isFA = false;
       if (!stop) {
         const raw = fetch2();
-        if (raw < 0) {
-          stop = 4;
-          blanked = 2;
-        } else if (raw >= 240) {
+        if (raw >= 240) {
           stop = vg75_stops_dma(raw) ? raw & 3 : 0;
           blanked = vg75_ends_screen(raw) ? 2 : 1;
           if (x === width - 1)
@@ -2972,12 +3338,12 @@ function decode_frame(machine, start_offset, build = true) {
           isFA = true;
           if (transparent) {
             let next = fetch2();
-            while (next >= 128 && next < 192) {
+            for (let run = 1;next >= 128 && next < 192 && run < width; ++run) {
               latchedAttrs = next;
               blink = (next & 2) !== 0;
               next = fetch2();
             }
-            ch = next < 0 ? 0 : next & 127;
+            ch = next & 127;
           }
         } else {
           ch = raw;
@@ -2991,10 +3357,10 @@ function decode_frame(machine, start_offset, build = true) {
     if (build)
       rows.push(cells);
   }
-  return { rows, end_offset: offset, dma_stopped: (stop & 2) !== 0 };
+  return { rows, end_offset: offset, end_base: base, end_size: size };
 }
 function decode_screen(machine) {
-  return decode_frame(machine, machine.screen.dma_offset).rows;
+  return decode_frame(machine, machine.screen.frame_dma).rows;
 }
 
 // src/lib/core/rk86_screen.ts
@@ -3026,6 +3392,8 @@ class Screen {
   vrtc_rows = 1;
   render_mode = "vg75";
   dma_offset = 0;
+  frame_dma = { base: 0, size: 0, offset: 0, reload_base: 0, reload_size: 0 };
+  ir = false;
   renderer;
   render_timer;
   render_frame;
@@ -3082,7 +3450,7 @@ class Screen {
     this.set_geometry(this.width, this.height);
     this.set_video_memory(this.video_memory_base);
     this.dma_offset = this.imported_dma_offset;
-    this.frame_ticks = -1;
+    this.restart_frame(-1);
   }
   start(renderer) {
     this.stop();
@@ -3122,23 +3490,72 @@ class Screen {
   tick_blink(total_ticks, ticks_per_phase) {
     this.blink_off = !this.machine.runner.turbo && Math.floor(total_ticks / ticks_per_phase) % 2 === 1;
   }
+  vrtc_ticks(ticks_per_ms) {
+    const chars = (this.width + this.hrtc_chars) * this.vrtc_rows * this.char_height;
+    return 1000 * chars / Screen.CHAR_CLOCK_HZ * ticks_per_ms;
+  }
   frame_ticks = -1;
-  tick_frame(total_ticks, ticks_per_ms) {
-    if (!this.ready || this.frame_ticks < 0 || total_ticks < this.frame_ticks) {
-      this.frame_ticks = total_ticks;
+  in_vrtc = false;
+  dma_reprogrammed = false;
+  tick_frame(total_ticks, ticks_per_ms = this.machine.runner.TICKS_PER_WALL_MS) {
+    if (this.last_width === -1 || this.frame_ticks < 0 || total_ticks < this.frame_ticks) {
+      this.restart_frame(total_ticks);
       return;
     }
     const period = this.frame_period_ms() * ticks_per_ms;
+    const vrtc_start = period - this.vrtc_ticks(ticks_per_ms);
     let frames = 0;
-    while (total_ticks - this.frame_ticks >= period) {
-      const frame = decode_frame(this.machine, this.dma_offset, false);
-      this.dma_offset = frame.dma_stopped ? frame.end_offset : 0;
+    for (;; ) {
+      if (!this.in_vrtc) {
+        if (total_ticks < this.frame_ticks + vrtc_start)
+          break;
+        if (this.ready && !this.dma_reprogrammed)
+          this.end_frame_fetches();
+        this.in_vrtc = true;
+        this.ir = true;
+      }
+      if (total_ticks < this.frame_ticks + period)
+        break;
       this.frame_ticks += period;
+      this.in_vrtc = false;
+      this.dma_reprogrammed = false;
+      this.frame_dma = live_dma(this.machine);
       if (++frames === 8) {
-        this.frame_ticks = total_ticks;
+        this.restart_frame(total_ticks);
         break;
       }
     }
+  }
+  end_frame_fetches() {
+    const frame = decode_frame(this.machine, this.frame_dma, false);
+    this.dma_offset = frame.end_offset;
+    this.machine.memory.video_memory_size = frame.end_size;
+    if (frame.end_base !== this.video_memory_base) {
+      this.video_memory_base = frame.end_base;
+      this.machine.memory.video_memory_base = frame.end_base;
+      this.machine.ui.update_video_memory_address(frame.end_base);
+    }
+  }
+  restart_frame(total_ticks) {
+    this.frame_ticks = total_ticks;
+    this.in_vrtc = false;
+    this.dma_reprogrammed = false;
+    this.frame_dma = live_dma(this.machine);
+  }
+  before_dma_access() {
+    this.tick_frame(this.machine.runner.total_ticks);
+  }
+  dma_programmed() {
+    if (!this.in_vrtc)
+      this.dma_reprogrammed = true;
+    if (this.frame_ticks < 0 || !this.ready)
+      this.frame_dma = live_dma(this.machine);
+  }
+  read_ir() {
+    this.tick_frame(this.machine.runner.total_ticks);
+    const ir = this.ir;
+    this.ir = false;
+    return ir;
   }
   render_loop = () => {
     this.render_timer = undefined;
@@ -3165,13 +3582,17 @@ class Screen {
     this.height = height;
     this.video_memory_size = width * height;
     this.machine.ui.update_screen_geometry(this.width, this.height, this.char_height);
+    if (this.frame_ticks < 0 || !this.ready)
+      this.frame_dma = live_dma(this.machine);
     if (this.last_width === this.width && this.last_height === this.height)
       return;
     this.machine.log(`\u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D \u0440\u0430\u0437\u043C\u0435\u0440 \u044D\u043A\u0440\u0430\u043D\u0430: ${width} x ${height}`);
     this.last_width = this.width;
     this.last_height = this.height;
-    if (this.last_video_memory_base !== -1)
+    if (this.last_video_memory_base !== -1 && !this.ready) {
       this.ready = true;
+      this.frame_dma = live_dma(this.machine);
+    }
   }
   set_char_height(char_height) {
     if (this.char_height === char_height)
@@ -3188,8 +3609,10 @@ class Screen {
       return;
     this.machine.log(`\u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430 \u0432\u0438\u0434\u0435\u043E\u043F\u0430\u043C\u044F\u0442\u044C \u0441 \u0430\u0434\u0440\u0435\u0441\u0430`, `${hex16(this.video_memory_base)}`, `\u0440\u0430\u0437\u043C\u0435\u0440\u043E\u043C ${hex16(this.video_memory_size)}`);
     this.last_video_memory_base = this.video_memory_base;
-    if (this.last_width !== -1)
+    if (this.last_width !== -1 && !this.ready) {
       this.ready = true;
+      this.frame_dma = live_dma(this.machine);
+    }
   }
   set_cursor(x, y) {
     this.cursor_x = x;
@@ -3552,6 +3975,1421 @@ function asm_to_rk(source) {
   return { rk: wrapRk86File(payload, start, end, "rk"), start, end, entry: sections[0].start };
 }
 
+// src/lib/terminal/terminal_debug.ts
+import { closeSync, openSync, writeSync } from "fs";
+
+// src/lib/core/i8080_disasm.ts
+function i8080_opcode(opcode, byte2 = 0, byte3 = 0) {
+  const imm8_ = byte2 & 255;
+  const imm16_ = imm8_ | (byte3 & 255) << 8;
+  const imm8 = hex8(imm8_);
+  const imm16 = hex16(imm16_);
+  const opcodes = {
+    0: { cmd: "NOP", length: 1 },
+    1: { cmd: "LXI", length: 3, arg1: "B", arg2: imm16, data2: true },
+    2: { cmd: "STAX", length: 1, arg1: "B" },
+    3: { cmd: "INX", length: 1, arg1: "B" },
+    4: { cmd: "INR", length: 1, arg1: "B" },
+    5: { cmd: "DCR", length: 1, arg1: "B" },
+    6: { cmd: "MVI", length: 2, arg1: "B", arg2: imm8 },
+    7: { cmd: "RLC", length: 1 },
+    8: { cmd: "NOP?", length: 1, bad: true },
+    9: { cmd: "DAD", length: 1, arg1: "B" },
+    10: { cmd: "LDAX", length: 1, arg1: "B" },
+    11: { cmd: "DCX", length: 1, arg1: "B" },
+    12: { cmd: "INR", length: 1, arg1: "C" },
+    13: { cmd: "DCR", length: 1, arg1: "C" },
+    14: { cmd: "MVI", length: 2, arg1: "C", arg2: imm8 },
+    15: { cmd: "RRC", length: 1 },
+    16: { cmd: "NOP?", length: 1, bad: true },
+    17: { cmd: "LXI", length: 3, arg1: "D", arg2: imm16, data2: true },
+    18: { cmd: "STAX", length: 1, arg1: "D" },
+    19: { cmd: "INX", length: 1, arg1: "D" },
+    20: { cmd: "INR", length: 1, arg1: "D" },
+    21: { cmd: "DCR", length: 1, arg1: "D" },
+    22: { cmd: "MVI", length: 2, arg1: "D", arg2: imm8 },
+    23: { cmd: "RAL", length: 1 },
+    24: { cmd: "NOP?", length: 1, bad: true },
+    25: { cmd: "DAD", length: 1, arg1: "D" },
+    26: { cmd: "LDAX", length: 1, arg1: "D" },
+    27: { cmd: "DCX", length: 1, arg1: "D" },
+    28: { cmd: "INR", length: 1, arg1: "E" },
+    29: { cmd: "DCR", length: 1, arg1: "E" },
+    30: { cmd: "MVI", length: 2, arg1: "E", arg2: imm8 },
+    31: { cmd: "RAR", length: 1 },
+    32: { cmd: "NOP?", length: 1, bad: true },
+    33: { cmd: "LXI", length: 3, arg1: "H", arg2: imm16, data2: true },
+    34: { cmd: "SHLD", length: 3, arg1: imm16, data1: true },
+    35: { cmd: "INX", length: 1, arg1: "H" },
+    36: { cmd: "INR", length: 1, arg1: "H" },
+    37: { cmd: "DCR", length: 1, arg1: "H" },
+    38: { cmd: "MVI", length: 2, arg1: "H", arg2: imm8 },
+    39: { cmd: "DAA", length: 1 },
+    40: { cmd: "NOP?", length: 1, bad: true },
+    41: { cmd: "DAD", length: 1, arg1: "H" },
+    42: { cmd: "LHLD", length: 3, arg1: imm16, data1: true },
+    43: { cmd: "DCX", length: 1, arg1: "H" },
+    44: { cmd: "INR", length: 1, arg1: "L" },
+    45: { cmd: "DCR", length: 1, arg1: "L" },
+    46: { cmd: "MVI", length: 2, arg1: "L", arg2: imm8 },
+    47: { cmd: "CMA", length: 1 },
+    48: { cmd: "NOP?", length: 1, bad: true },
+    49: { cmd: "LXI", length: 3, arg1: "SP", arg2: imm16, data2: true },
+    50: { cmd: "STA", length: 3, arg1: imm16, data1: true },
+    51: { cmd: "INX", length: 1, arg1: "SP" },
+    52: { cmd: "INR", length: 1, arg1: "M" },
+    53: { cmd: "DCR", length: 1, arg1: "M" },
+    54: { cmd: "MVI", length: 2, arg1: "M", arg2: imm8 },
+    55: { cmd: "STC", length: 1 },
+    56: { cmd: "NOP?", length: 1, bad: true },
+    57: { cmd: "DAD", length: 1, arg1: "SP" },
+    58: { cmd: "LDA", length: 3, arg1: imm16, data1: true },
+    59: { cmd: "DCX", length: 1, arg1: "SP" },
+    60: { cmd: "INR", length: 1, arg1: "A" },
+    61: { cmd: "DCR", length: 1, arg1: "A" },
+    62: { cmd: "MVI", length: 2, arg1: "A", arg2: imm8 },
+    63: { cmd: "CMC", length: 1 },
+    64: { cmd: "MOV", length: 1, arg1: "B", arg2: "B" },
+    65: { cmd: "MOV", length: 1, arg1: "B", arg2: "C" },
+    66: { cmd: "MOV", length: 1, arg1: "B", arg2: "D" },
+    67: { cmd: "MOV", length: 1, arg1: "B", arg2: "E" },
+    68: { cmd: "MOV", length: 1, arg1: "B", arg2: "H" },
+    69: { cmd: "MOV", length: 1, arg1: "B", arg2: "L" },
+    70: { cmd: "MOV", length: 1, arg1: "B", arg2: "M" },
+    71: { cmd: "MOV", length: 1, arg1: "B", arg2: "A" },
+    72: { cmd: "MOV", length: 1, arg1: "C", arg2: "B" },
+    73: { cmd: "MOV", length: 1, arg1: "C", arg2: "C" },
+    74: { cmd: "MOV", length: 1, arg1: "C", arg2: "D" },
+    75: { cmd: "MOV", length: 1, arg1: "C", arg2: "E" },
+    76: { cmd: "MOV", length: 1, arg1: "C", arg2: "H" },
+    77: { cmd: "MOV", length: 1, arg1: "C", arg2: "L" },
+    78: { cmd: "MOV", length: 1, arg1: "C", arg2: "M" },
+    79: { cmd: "MOV", length: 1, arg1: "C", arg2: "A" },
+    80: { cmd: "MOV", length: 1, arg1: "D", arg2: "B" },
+    81: { cmd: "MOV", length: 1, arg1: "D", arg2: "C" },
+    82: { cmd: "MOV", length: 1, arg1: "D", arg2: "D" },
+    83: { cmd: "MOV", length: 1, arg1: "D", arg2: "E" },
+    84: { cmd: "MOV", length: 1, arg1: "D", arg2: "H" },
+    85: { cmd: "MOV", length: 1, arg1: "D", arg2: "L" },
+    86: { cmd: "MOV", length: 1, arg1: "D", arg2: "M" },
+    87: { cmd: "MOV", length: 1, arg1: "D", arg2: "A" },
+    88: { cmd: "MOV", length: 1, arg1: "E", arg2: "B" },
+    89: { cmd: "MOV", length: 1, arg1: "E", arg2: "C" },
+    90: { cmd: "MOV", length: 1, arg1: "E", arg2: "D" },
+    91: { cmd: "MOV", length: 1, arg1: "E", arg2: "E" },
+    92: { cmd: "MOV", length: 1, arg1: "E", arg2: "H" },
+    93: { cmd: "MOV", length: 1, arg1: "E", arg2: "L" },
+    94: { cmd: "MOV", length: 1, arg1: "E", arg2: "M" },
+    95: { cmd: "MOV", length: 1, arg1: "E", arg2: "A" },
+    96: { cmd: "MOV", length: 1, arg1: "H", arg2: "B" },
+    97: { cmd: "MOV", length: 1, arg1: "H", arg2: "C" },
+    98: { cmd: "MOV", length: 1, arg1: "H", arg2: "D" },
+    99: { cmd: "MOV", length: 1, arg1: "H", arg2: "E" },
+    100: { cmd: "MOV", length: 1, arg1: "H", arg2: "H" },
+    101: { cmd: "MOV", length: 1, arg1: "H", arg2: "L" },
+    102: { cmd: "MOV", length: 1, arg1: "H", arg2: "M" },
+    103: { cmd: "MOV", length: 1, arg1: "H", arg2: "A" },
+    104: { cmd: "MOV", length: 1, arg1: "L", arg2: "B" },
+    105: { cmd: "MOV", length: 1, arg1: "L", arg2: "C" },
+    106: { cmd: "MOV", length: 1, arg1: "L", arg2: "D" },
+    107: { cmd: "MOV", length: 1, arg1: "L", arg2: "E" },
+    108: { cmd: "MOV", length: 1, arg1: "L", arg2: "H" },
+    109: { cmd: "MOV", length: 1, arg1: "L", arg2: "L" },
+    110: { cmd: "MOV", length: 1, arg1: "L", arg2: "M" },
+    111: { cmd: "MOV", length: 1, arg1: "L", arg2: "A" },
+    112: { cmd: "MOV", length: 1, arg1: "M", arg2: "B" },
+    113: { cmd: "MOV", length: 1, arg1: "M", arg2: "C" },
+    114: { cmd: "MOV", length: 1, arg1: "M", arg2: "D" },
+    115: { cmd: "MOV", length: 1, arg1: "M", arg2: "E" },
+    116: { cmd: "MOV", length: 1, arg1: "M", arg2: "H" },
+    117: { cmd: "MOV", length: 1, arg1: "M", arg2: "L" },
+    118: { cmd: "HLT", length: 1 },
+    119: { cmd: "MOV", length: 1, arg1: "M", arg2: "A" },
+    120: { cmd: "MOV", length: 1, arg1: "A", arg2: "B" },
+    121: { cmd: "MOV", length: 1, arg1: "A", arg2: "C" },
+    122: { cmd: "MOV", length: 1, arg1: "A", arg2: "D" },
+    123: { cmd: "MOV", length: 1, arg1: "A", arg2: "E" },
+    124: { cmd: "MOV", length: 1, arg1: "A", arg2: "H" },
+    125: { cmd: "MOV", length: 1, arg1: "A", arg2: "L" },
+    126: { cmd: "MOV", length: 1, arg1: "A", arg2: "M" },
+    127: { cmd: "MOV", length: 1, arg1: "A", arg2: "A" },
+    128: { cmd: "ADD", length: 1, arg1: "B" },
+    129: { cmd: "ADD", length: 1, arg1: "C" },
+    130: { cmd: "ADD", length: 1, arg1: "D" },
+    131: { cmd: "ADD", length: 1, arg1: "E" },
+    132: { cmd: "ADD", length: 1, arg1: "H" },
+    133: { cmd: "ADD", length: 1, arg1: "L" },
+    134: { cmd: "ADD", length: 1, arg1: "M" },
+    135: { cmd: "ADD", length: 1, arg1: "A" },
+    136: { cmd: "ADC", length: 1, arg1: "B" },
+    137: { cmd: "ADC", length: 1, arg1: "C" },
+    138: { cmd: "ADC", length: 1, arg1: "D" },
+    139: { cmd: "ADC", length: 1, arg1: "E" },
+    140: { cmd: "ADC", length: 1, arg1: "H" },
+    141: { cmd: "ADC", length: 1, arg1: "L" },
+    142: { cmd: "ADC", length: 1, arg1: "M" },
+    143: { cmd: "ADC", length: 1, arg1: "A" },
+    144: { cmd: "SUB", length: 1, arg1: "B" },
+    145: { cmd: "SUB", length: 1, arg1: "C" },
+    146: { cmd: "SUB", length: 1, arg1: "D" },
+    147: { cmd: "SUB", length: 1, arg1: "E" },
+    148: { cmd: "SUB", length: 1, arg1: "H" },
+    149: { cmd: "SUB", length: 1, arg1: "L" },
+    150: { cmd: "SUB", length: 1, arg1: "M" },
+    151: { cmd: "SUB", length: 1, arg1: "A" },
+    152: { cmd: "SBB", length: 1, arg1: "B" },
+    153: { cmd: "SBB", length: 1, arg1: "C" },
+    154: { cmd: "SBB", length: 1, arg1: "D" },
+    155: { cmd: "SBB", length: 1, arg1: "E" },
+    156: { cmd: "SBB", length: 1, arg1: "H" },
+    157: { cmd: "SBB", length: 1, arg1: "L" },
+    158: { cmd: "SBB", length: 1, arg1: "M" },
+    159: { cmd: "SBB", length: 1, arg1: "A" },
+    160: { cmd: "ANA", length: 1, arg1: "B" },
+    161: { cmd: "ANA", length: 1, arg1: "C" },
+    162: { cmd: "ANA", length: 1, arg1: "D" },
+    163: { cmd: "ANA", length: 1, arg1: "E" },
+    164: { cmd: "ANA", length: 1, arg1: "H" },
+    165: { cmd: "ANA", length: 1, arg1: "L" },
+    166: { cmd: "ANA", length: 1, arg1: "M" },
+    167: { cmd: "ANA", length: 1, arg1: "A" },
+    168: { cmd: "XRA", length: 1, arg1: "B" },
+    169: { cmd: "XRA", length: 1, arg1: "C" },
+    170: { cmd: "XRA", length: 1, arg1: "D" },
+    171: { cmd: "XRA", length: 1, arg1: "E" },
+    172: { cmd: "XRA", length: 1, arg1: "H" },
+    173: { cmd: "XRA", length: 1, arg1: "L" },
+    174: { cmd: "XRA", length: 1, arg1: "M" },
+    175: { cmd: "XRA", length: 1, arg1: "A" },
+    176: { cmd: "ORA", length: 1, arg1: "B" },
+    177: { cmd: "ORA", length: 1, arg1: "C" },
+    178: { cmd: "ORA", length: 1, arg1: "D" },
+    179: { cmd: "ORA", length: 1, arg1: "E" },
+    180: { cmd: "ORA", length: 1, arg1: "H" },
+    181: { cmd: "ORA", length: 1, arg1: "L" },
+    182: { cmd: "ORA", length: 1, arg1: "M" },
+    183: { cmd: "ORA", length: 1, arg1: "A" },
+    184: { cmd: "CMP", length: 1, arg1: "B" },
+    185: { cmd: "CMP", length: 1, arg1: "C" },
+    186: { cmd: "CMP", length: 1, arg1: "D" },
+    187: { cmd: "CMP", length: 1, arg1: "E" },
+    188: { cmd: "CMP", length: 1, arg1: "H" },
+    189: { cmd: "CMP", length: 1, arg1: "L" },
+    190: { cmd: "CMP", length: 1, arg1: "M" },
+    191: { cmd: "CMP", length: 1, arg1: "A" },
+    192: { cmd: "RNZ", length: 1 },
+    193: { cmd: "POP", length: 1, arg1: "B" },
+    194: { cmd: "JNZ", length: 3, arg1: imm16, code: true },
+    195: { cmd: "JMP", length: 3, arg1: imm16, code: true },
+    196: { cmd: "CNZ", length: 3, arg1: imm16, code: true },
+    197: { cmd: "PUSH", length: 1, arg1: "B" },
+    198: { cmd: "ADI", length: 2, arg1: imm8 },
+    199: { cmd: "RST", length: 1, arg1: "0" },
+    200: { cmd: "RZ", length: 1 },
+    201: { cmd: "RET", length: 1 },
+    202: { cmd: "JZ", length: 3, arg1: imm16, code: true },
+    203: { cmd: "JMP?", length: 3, arg1: imm16, code: true, bad: true },
+    204: { cmd: "CZ", length: 3, arg1: imm16, code: true },
+    205: { cmd: "CALL", length: 3, arg1: imm16, code: true },
+    206: { cmd: "ACI", length: 2, arg1: imm8 },
+    207: { cmd: "RST", length: 1, arg1: "1" },
+    208: { cmd: "RNC", length: 1 },
+    209: { cmd: "POP", length: 1, arg1: "D" },
+    210: { cmd: "JNC", length: 3, arg1: imm16, code: true },
+    211: { cmd: "OUT", length: 2, arg1: imm8 },
+    212: { cmd: "CNC", length: 3, arg1: imm16, code: true },
+    213: { cmd: "PUSH", length: 1, arg1: "D" },
+    214: { cmd: "SUI", length: 2, arg1: imm8 },
+    215: { cmd: "RST", length: 1, arg1: "2" },
+    216: { cmd: "RC", length: 1 },
+    217: { cmd: "RET?", length: 1, bad: true },
+    218: { cmd: "JC", length: 3, arg1: imm16, code: true },
+    219: { cmd: "IN", length: 2, arg1: imm8 },
+    220: { cmd: "CC", length: 3, arg1: imm16, code: true },
+    221: { cmd: "CALL?", length: 3, arg1: imm16, code: true, bad: true },
+    222: { cmd: "SBI", length: 2, arg1: imm8 },
+    223: { cmd: "RST", length: 1, arg1: "3" },
+    224: { cmd: "RPO", length: 1 },
+    225: { cmd: "POP", length: 1, arg1: "H" },
+    226: { cmd: "JPO", length: 3, arg1: imm16, code: true },
+    227: { cmd: "XTHL", length: 1 },
+    228: { cmd: "CPO", length: 3, arg1: imm16, code: true },
+    229: { cmd: "PUSH", length: 1, arg1: "H" },
+    230: { cmd: "ANI", length: 2, arg1: imm8 },
+    231: { cmd: "RST", length: 1, arg1: "4" },
+    232: { cmd: "RPE", length: 1 },
+    233: { cmd: "PCHL", length: 1 },
+    234: { cmd: "JPE", length: 3, arg1: imm16, code: true },
+    235: { cmd: "XCHG", length: 1 },
+    236: { cmd: "CPE", length: 3, arg1: imm16, code: true },
+    237: { cmd: "CALL?", length: 3, arg1: imm16, code: true, bad: true },
+    238: { cmd: "XRI", length: 2, arg1: imm8 },
+    239: { cmd: "RST", length: 1, arg1: "5" },
+    240: { cmd: "RP", length: 1 },
+    241: { cmd: "POP", length: 1, arg1: "PSW" },
+    242: { cmd: "JP", length: 3, arg1: imm16, code: true },
+    243: { cmd: "DI", length: 1 },
+    244: { cmd: "CP", length: 3, arg1: imm16, code: true },
+    245: { cmd: "PUSH", length: 1, arg1: "PSW" },
+    246: { cmd: "ORI", length: 2, arg1: imm8 },
+    247: { cmd: "RST", length: 1, arg1: "6" },
+    248: { cmd: "RM", length: 1 },
+    249: { cmd: "SPHL", length: 1 },
+    250: { cmd: "JM", length: 3, arg1: imm16, code: true },
+    251: { cmd: "EI", length: 1 },
+    253: { cmd: "CALL?", length: 3, arg1: imm16, code: true, bad: true },
+    252: { cmd: "CM", length: 3, arg1: imm16, code: true },
+    254: { cmd: "CPI", length: 2, arg1: imm8 },
+    255: { cmd: "RST", length: 1, arg1: "7" }
+  };
+  const instr = opcodes[opcode];
+  const { cmd, arg1, arg2 } = instr;
+  instr.instr = cmd.padEnd(5, " ");
+  if (arg1)
+    instr.instr += " " + arg1;
+  if (arg2)
+    instr.instr += ", " + arg2;
+  instr.instr = instr.instr.trim();
+  return instr;
+}
+
+// src/lib/core/rk86_expr.ts
+class ExprError extends Error {
+}
+var REGISTERS = new Set(["A", "B", "C", "D", "E", "H", "L", "BC", "DE", "HL", "SP", "PC", "PSW", "F"]);
+var PLAIN_REGISTERS = new Set(["H", "L", "HL", "SP", "PC", "PSW"]);
+function evaluate(text, ctx) {
+  const tokens = text.match(/\s*(\$?[0-9A-Fa-f]+h?\b|0x[0-9A-Fa-f]+|%?[A-Za-z_.?@][\w.?@$]*|==|!=|<=|>=|&&|\|\||[-+()[\]{}<>&|!]|\S)/g);
+  if (!tokens)
+    throw new ExprError("\u043F\u0443\u0441\u0442\u043E\u0435 \u0432\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u0435");
+  const list = tokens.map((t) => t.trim());
+  let i = 0;
+  const peek = () => list[i];
+  const take = () => list[i++];
+  function primary() {
+    const t = take();
+    if (t === undefined)
+      throw new ExprError("\u043D\u0435\u043E\u0436\u0438\u0434\u0430\u043D\u043D\u044B\u0439 \u043A\u043E\u043D\u0435\u0446 \u0432\u044B\u0440\u0430\u0436\u0435\u043D\u0438\u044F");
+    if (t === "(") {
+      const v = or();
+      if (take() !== ")")
+        throw new ExprError("\u043D\u0435\u0442 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u044E\u0449\u0435\u0439 \u0441\u043A\u043E\u0431\u043A\u0438 )");
+      return v;
+    }
+    if (t === "[") {
+      const v = or();
+      if (take() !== "]")
+        throw new ExprError("\u043D\u0435\u0442 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u044E\u0449\u0435\u0439 \u0441\u043A\u043E\u0431\u043A\u0438 ]");
+      return ctx.readWord(v & 65535) & 65535;
+    }
+    if (t === "{") {
+      const v = or();
+      if (take() !== "}")
+        throw new ExprError("\u043D\u0435\u0442 \u0437\u0430\u043A\u0440\u044B\u0432\u0430\u044E\u0449\u0435\u0439 \u0441\u043A\u043E\u0431\u043A\u0438 }");
+      const a = v & 65535;
+      return ctx.readByte ? ctx.readByte(a) & 255 : ctx.readWord(a) & 255;
+    }
+    if (t === "-")
+      return -primary();
+    if (t === "+")
+      return primary();
+    if (t === "!")
+      return primary() ? 0 : 1;
+    let m = /^(?:0x|\$)([0-9A-Fa-f]+)$/i.exec(t) ?? /^([0-9A-Fa-f]+)h?$/i.exec(t);
+    if (m)
+      return parseInt(m[1], 16);
+    m = /^%([A-Za-z]+)$/.exec(t);
+    if (m) {
+      const r = m[1].toUpperCase();
+      const v = REGISTERS.has(r) ? ctx.register(r) : undefined;
+      if (v === undefined)
+        throw new ExprError(`\u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B\u0439 \u0440\u0435\u0433\u0438\u0441\u0442\u0440 ${m[1]}`);
+      return v;
+    }
+    const upper = t.toUpperCase();
+    if (PLAIN_REGISTERS.has(upper)) {
+      const v = ctx.register(upper);
+      if (v !== undefined)
+        return v;
+    }
+    if (ctx.names && upper in ctx.names)
+      return ctx.names[upper];
+    const s = ctx.symbol(t);
+    if (s !== undefined)
+      return s;
+    throw new ExprError(`\u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u043E\u0435 \u0438\u043C\u044F ${t}`);
+  }
+  function sum() {
+    let v = primary();
+    while (peek() === "+" || peek() === "-") {
+      const op = take();
+      const r = primary();
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  }
+  function bits() {
+    let v = sum();
+    while (peek() === "&" || peek() === "|") {
+      const op = take();
+      const r = sum();
+      v = op === "&" ? v & r : v | r;
+    }
+    return v;
+  }
+  function compare() {
+    const v = bits();
+    const op = peek();
+    if (op === "==" || op === "!=" || op === "<" || op === ">" || op === "<=" || op === ">=") {
+      take();
+      const [a, b] = [v & 65535, bits() & 65535];
+      const r = op === "==" ? a === b : op === "!=" ? a !== b : op === "<" ? a < b : op === ">" ? a > b : op === "<=" ? a <= b : a >= b;
+      return r ? 1 : 0;
+    }
+    return v;
+  }
+  function and() {
+    let v = compare();
+    while (peek() === "&&") {
+      take();
+      const r = compare();
+      v = v && r ? 1 : 0;
+    }
+    return v;
+  }
+  function or() {
+    let v = and();
+    while (peek() === "||") {
+      take();
+      const r = and();
+      v = v || r ? 1 : 0;
+    }
+    return v;
+  }
+  const v = or();
+  if (i < list.length)
+    throw new ExprError(`\u043B\u0438\u0448\u043D\u0435\u0435: ${list.slice(i).join("")}`);
+  return v & 65535;
+}
+function machineContext(cpu, readByte, symbol) {
+  return {
+    register(name) {
+      const r = cpu.regs;
+      const f = cpu.sf << 7 | cpu.zf << 6 | cpu.hf << 4 | cpu.pf << 2 | 2 | cpu.cf;
+      switch (name) {
+        case "A":
+          return r[7];
+        case "B":
+          return r[0];
+        case "C":
+          return r[1];
+        case "D":
+          return r[2];
+        case "E":
+          return r[3];
+        case "H":
+          return r[4];
+        case "L":
+          return r[5];
+        case "F":
+          return f;
+        case "BC":
+          return r[0] << 8 | r[1];
+        case "DE":
+          return r[2] << 8 | r[3];
+        case "HL":
+          return r[4] << 8 | r[5];
+        case "PSW":
+          return r[7] << 8 | f;
+        case "SP":
+          return cpu.sp;
+        case "PC":
+          return cpu.pc;
+      }
+      return;
+    },
+    readWord: (a) => readByte(a & 65535) | readByte(a + 1 & 65535) << 8,
+    readByte: (a) => readByte(a & 65535),
+    symbol
+  };
+}
+
+// src/lib/core/rk86_history.ts
+class History {
+  capacity;
+  size = 0;
+  head = 0;
+  recorded = 0;
+  pc;
+  sp;
+  regs;
+  flags;
+  bytes;
+  ticks;
+  writeCount;
+  writeAddress;
+  writeOld;
+  open = false;
+  openTicks = 0;
+  constructor(capacity = 50000) {
+    this.capacity = capacity;
+    this.pc = new Uint16Array(capacity);
+    this.sp = new Uint16Array(capacity);
+    this.regs = new Uint8Array(capacity * 8);
+    this.flags = new Uint8Array(capacity);
+    this.bytes = new Uint8Array(capacity * 3);
+    this.ticks = new Uint32Array(capacity);
+    this.writeCount = new Uint8Array(capacity);
+    this.writeAddress = new Uint16Array(capacity * 2);
+    this.writeOld = new Uint8Array(capacity * 2);
+  }
+  clear() {
+    this.size = 0;
+    this.head = 0;
+    this.recorded = 0;
+    this.open = false;
+  }
+  begin(cpu, readByte, totalTicks) {
+    const i = this.head;
+    this.pc[i] = cpu.pc;
+    this.sp[i] = cpu.sp;
+    this.regs.set(cpu.regs.slice(0, 8), i * 8);
+    this.flags[i] = cpu.sf << 7 | cpu.zf << 6 | cpu.hf << 4 | cpu.pf << 2 | cpu.iff << 1 | cpu.cf;
+    for (let j = 0;j < 3; j++)
+      this.bytes[i * 3 + j] = readByte(cpu.pc + j & 65535);
+    this.writeCount[i] = 0;
+    this.openTicks = totalTicks;
+    this.open = true;
+  }
+  write(address, old) {
+    if (!this.open)
+      return;
+    const i = this.head;
+    const n = this.writeCount[i];
+    if (n >= 2)
+      return;
+    this.writeAddress[i * 2 + n] = address;
+    this.writeOld[i * 2 + n] = old;
+    this.writeCount[i] = n + 1;
+  }
+  commit(totalTicks) {
+    if (!this.open)
+      return;
+    this.ticks[this.head] = totalTicks - this.openTicks;
+    this.open = false;
+    this.head = (this.head + 1) % this.capacity;
+    if (this.size < this.capacity)
+      this.size++;
+    this.recorded++;
+  }
+  discard() {
+    this.open = false;
+  }
+  get(n) {
+    if (n < 0 || n >= this.size)
+      return;
+    const i = (this.head - 1 - n + this.capacity) % this.capacity;
+    const f = this.flags[i];
+    const writes = [];
+    for (let k = 0;k < this.writeCount[i]; k++) {
+      writes.push({ address: this.writeAddress[i * 2 + k], old: this.writeOld[i * 2 + k] });
+    }
+    return {
+      pc: this.pc[i],
+      sp: this.sp[i],
+      regs: [...this.regs.subarray(i * 8, i * 8 + 8)],
+      sf: f >> 7 & 1,
+      zf: f >> 6 & 1,
+      hf: f >> 4 & 1,
+      pf: f >> 2 & 1,
+      iff: f >> 1 & 1,
+      cf: f & 1,
+      bytes: [this.bytes[i * 3], this.bytes[i * 3 + 1], this.bytes[i * 3 + 2]],
+      ticks: this.ticks[i],
+      writes
+    };
+  }
+  pop() {
+    const e = this.get(0);
+    if (!e)
+      return;
+    this.head = (this.head - 1 + this.capacity) % this.capacity;
+    this.size--;
+    this.recorded--;
+    return e;
+  }
+}
+
+// src/lib/core/rk86_debugger.ts
+var STORAGE_KEY = "rk86:debugger:breakpoints";
+var STORAGE_VERSION = 1;
+
+class Debugger {
+  machine;
+  breaks = [];
+  nextId = 1;
+  listeners = new Set;
+  hasActiveExec = false;
+  hasActiveOpcode = false;
+  hasActiveReadWrite = false;
+  resumeGuard = -1;
+  stepping = false;
+  stepOutSP = null;
+  pendingIds = new Map;
+  symbolLookup = () => {
+    return;
+  };
+  heat = null;
+  history = null;
+  program = "";
+  lastStop = null;
+  stopListeners = new Set;
+  stopwatchOrigin = 0;
+  lastStopTicks = 0;
+  lastStopInstructions = 0;
+  fetchStart = 0;
+  fetchLength = 0;
+  opcodeBefore = 0;
+  spBefore = 0;
+  accessHits = new Set;
+  accessStop = null;
+  constructor(machine) {
+    this.machine = machine;
+    this.load();
+    this.recomputeFlags();
+  }
+  list() {
+    return this.breaks;
+  }
+  subscribe(listener) {
+    this.listeners.add(listener);
+    listener(this.breaks);
+    return () => this.listeners.delete(listener);
+  }
+  notify() {
+    for (const l of this.listeners)
+      l(this.breaks);
+  }
+  add(input) {
+    const bp = {
+      id: this.nextId++,
+      type: input.type,
+      address: input.address & 65535,
+      length: this.normalizeLength(input.type, input.length ?? 1),
+      count: input.count ?? 0,
+      hits: 0,
+      temp: input.temp ?? false,
+      active: input.active ?? true
+    };
+    if (input.sp !== undefined)
+      bp.sp = input.sp & 65535;
+    if (input.condition?.trim())
+      bp.condition = input.condition.trim();
+    if (input.type === "opcode")
+      bp.address &= 255;
+    this.breaks.push(bp);
+    this.afterMutation();
+    return bp;
+  }
+  update(id, patch) {
+    const bp = this.breaks.find((b) => b.id === id);
+    if (!bp)
+      return;
+    if (patch.type !== undefined)
+      bp.type = patch.type;
+    if (patch.address !== undefined) {
+      bp.address = bp.type === "opcode" ? patch.address & 255 : patch.address & 65535;
+    }
+    if (patch.length !== undefined)
+      bp.length = this.normalizeLength(bp.type, patch.length);
+    if (patch.count !== undefined) {
+      bp.count = patch.count;
+      bp.hits = 0;
+    }
+    if (patch.temp !== undefined)
+      bp.temp = patch.temp;
+    if (patch.active !== undefined)
+      bp.active = patch.active;
+    if (patch.condition !== undefined) {
+      if (patch.condition.trim())
+        bp.condition = patch.condition.trim();
+      else
+        delete bp.condition;
+    }
+    bp.length = this.normalizeLength(bp.type, bp.length);
+    if (bp.type === "opcode")
+      bp.address &= 255;
+    else
+      bp.address &= 65535;
+    this.afterMutation();
+  }
+  remove(id) {
+    const i = this.breaks.findIndex((b) => b.id === id);
+    if (i < 0)
+      return;
+    this.breaks.splice(i, 1);
+    this.afterMutation();
+  }
+  resetHits() {
+    for (const b of this.breaks)
+      b.hits = 0;
+    this.notify();
+  }
+  normalizeLength(type, length) {
+    if (type === "exec" || type === "opcode")
+      return 1;
+    return Math.max(1, Math.min(65536, length | 0));
+  }
+  afterMutation() {
+    this.recomputeFlags();
+    this.save();
+    this.notify();
+  }
+  recomputeFlags() {
+    this.hasActiveExec = false;
+    this.hasActiveOpcode = false;
+    this.hasActiveReadWrite = false;
+    for (const b of this.breaks) {
+      if (!b.active)
+        continue;
+      if (b.type === "exec")
+        this.hasActiveExec = true;
+      else if (b.type === "opcode")
+        this.hasActiveOpcode = true;
+      else
+        this.hasActiveReadWrite = true;
+    }
+  }
+  save() {
+    if (typeof localStorage === "undefined")
+      return;
+    const persistable = this.breaks.filter((b) => !b.temp).map(({ hits: _hits, ...rest }) => rest);
+    try {
+      localStorage.setItem(this.storageKey(), JSON.stringify({ version: STORAGE_VERSION, breakpoints: persistable }));
+    } catch {}
+  }
+  load() {
+    if (typeof localStorage === "undefined")
+      return;
+    const raw = localStorage.getItem(this.storageKey());
+    if (!raw)
+      return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed.version !== STORAGE_VERSION || !Array.isArray(parsed.breakpoints))
+        return;
+      for (const b of parsed.breakpoints) {
+        this.breaks.push({
+          id: this.nextId++,
+          type: b.type,
+          address: b.address & 65535,
+          length: this.normalizeLength(b.type, b.length ?? 1),
+          count: b.count ?? 0,
+          hits: 0,
+          temp: false,
+          active: b.active ?? true,
+          ...typeof b.condition === "string" && b.condition ? { condition: b.condition } : {}
+        });
+      }
+    } catch {
+      localStorage.removeItem(this.storageKey());
+    }
+  }
+  onInstruction(when) {
+    const { cpu, memory } = this.machine;
+    if (when === "before") {
+      const op = memory.read_raw(cpu.pc);
+      this.opcodeBefore = op;
+      if (this.heat)
+        this.heat.exec[cpu.pc]++;
+      this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.total_ticks);
+      this.spBefore = cpu.sp;
+      this.fetchStart = cpu.pc;
+      this.fetchLength = i8080_opcode(op, 0, 0).length;
+      if (this.accessHits.size)
+        this.accessHits.clear();
+      const guarded = this.resumeGuard === cpu.pc;
+      this.resumeGuard = -1;
+      if (guarded)
+        return;
+      let hits = null;
+      if (this.hasActiveExec) {
+        for (const bp of this.breaks) {
+          if (!bp.active || bp.type !== "exec" || bp.address !== cpu.pc)
+            continue;
+          if (bp.sp !== undefined && bp.sp !== cpu.sp)
+            continue;
+          if (bp.condition && !this.conditionHolds(bp))
+            continue;
+          (hits ??= []).push(bp);
+        }
+      }
+      if (this.hasActiveOpcode) {
+        for (const bp of this.breaks) {
+          if (!bp.active || bp.type !== "opcode" || bp.address !== op)
+            continue;
+          if (bp.condition && !this.conditionHolds(bp))
+            continue;
+          (hits ??= []).push(bp);
+        }
+      }
+      if (hits && this.fireAll(hits)) {
+        this.resumeGuard = cpu.pc;
+        this.history?.discard();
+      }
+      return;
+    }
+    this.fetchLength = 0;
+    this.history?.commit(this.machine.runner.total_ticks);
+    if (this.accessStop) {
+      const reason = this.accessStop;
+      this.accessStop = null;
+      this.stop(reason);
+      return;
+    }
+    if (this.stepping) {
+      this.stop({ kind: "step" });
+      this.resumeGuard = cpu.pc;
+      return;
+    }
+    if (this.stepOutSP !== null && isReturn(this.opcodeBefore)) {
+      const taken = cpu.sp === (this.spBefore + 2 & 65535);
+      if (taken && this.spBefore >= this.stepOutSP) {
+        this.stop({ kind: "step-out" });
+        this.resumeGuard = cpu.pc;
+      }
+    }
+  }
+  onMemoryAccess(operation, address, value) {
+    const addr = address & 65535;
+    if (operation === "read" && (addr - this.fetchStart & 65535) < this.fetchLength)
+      return;
+    if (this.heat)
+      this.heat[operation][addr]++;
+    if (operation === "write" && this.history)
+      this.history.write(addr, this.machine.memory.read_raw(addr));
+    if (!this.hasActiveReadWrite || this.machine.runner.paused)
+      return;
+    let hits = null;
+    for (const bp of this.breaks) {
+      if (!bp.active || bp.type !== operation)
+        continue;
+      if (addr < bp.address || addr >= bp.address + bp.length || this.accessHits.has(bp.id))
+        continue;
+      if (bp.condition && !this.conditionHolds(bp, operation === "write" ? value ?? 0 : this.machine.memory.read_raw(addr))) {
+        continue;
+      }
+      this.accessHits.add(bp.id);
+      (hits ??= []).push(bp);
+    }
+    if (!hits)
+      return;
+    const old = this.machine.memory.read_raw(addr);
+    const access = operation === "write" ? { operation, address: addr, value: (value ?? old) & 255, old, pc: this.fetchStart } : { operation, address: addr, value: old, pc: this.fetchStart };
+    this.fireAll(hits, access);
+  }
+  conditionErrors = new Map;
+  conditionHolds(bp, value) {
+    const { cpu, memory } = this.machine;
+    try {
+      const ctx = machineContext(cpu, (a) => memory.read_raw(a), this.symbolLookup);
+      if (value !== undefined)
+        ctx.names = { VAL: value };
+      const ok = evaluate(bp.condition, ctx) !== 0;
+      if (this.conditionErrors.delete(bp.id))
+        this.notify();
+      return ok;
+    } catch (e) {
+      this.conditionErrors.set(bp.id, e.message);
+      return true;
+    }
+  }
+  setRecording(on, capacity = 50000) {
+    this.history = on ? new History(capacity) : null;
+    this.notifyStop();
+  }
+  stepBack() {
+    const e = this.history?.pop();
+    if (!e)
+      return false;
+    const { cpu, memory, runner } = this.machine;
+    if (!runner.paused)
+      this.machine.pause(true);
+    for (let k = e.writes.length - 1;k >= 0; k--)
+      memory.write_raw(e.writes[k].address, e.writes[k].old);
+    for (let r = 0;r < 8; r++)
+      cpu.regs[r] = e.regs[r];
+    cpu.sp = e.sp;
+    cpu.pc = e.pc;
+    cpu.sf = e.sf;
+    cpu.zf = e.zf;
+    cpu.hf = e.hf;
+    cpu.pf = e.pf;
+    cpu.cf = e.cf;
+    cpu.iff = e.iff;
+    runner.total_ticks -= e.ticks;
+    runner.total_instructions -= 1;
+    this.clearPending();
+    this.resumeGuard = cpu.pc;
+    this.record({ kind: "step-back" });
+    this.machine.ui.refreshDebugger?.();
+    this.notify();
+    return true;
+  }
+  setProgram(name) {
+    if (name === this.program)
+      return;
+    this.clearPending();
+    this.program = name;
+    this.breaks = [];
+    this.load();
+    this.recomputeFlags();
+    this.notify();
+  }
+  storageKey() {
+    return this.program ? `${STORAGE_KEY}:${this.program}` : STORAGE_KEY;
+  }
+  setHeatmap(on) {
+    this.heat = on ? { exec: new Uint32Array(65536), read: new Uint32Array(65536), write: new Uint32Array(65536) } : null;
+  }
+  resetHeatmap() {
+    if (this.heat)
+      this.setHeatmap(true);
+  }
+  fireAll(hits, access) {
+    let stop = false;
+    let reason = null;
+    for (const bp of hits) {
+      if (bp.count > 0) {
+        bp.hits += 1;
+        if (bp.hits < bp.count)
+          continue;
+        bp.hits = 0;
+      }
+      stop = true;
+      const pending = this.pendingIds.get(bp.id);
+      if (!reason || reason.kind !== "breakpoint" && !pending) {
+        reason = pending ? { kind: pending } : {
+          kind: "breakpoint",
+          breakpoint: { id: bp.id, type: bp.type, address: bp.address, length: bp.length },
+          access
+        };
+      }
+      if (bp.temp) {
+        const i = this.breaks.indexOf(bp);
+        if (i >= 0)
+          this.breaks.splice(i, 1);
+        this.pendingIds.delete(bp.id);
+        this.recomputeFlags();
+        this.save();
+      }
+    }
+    if (!reason)
+      this.notify();
+    else if (access) {
+      this.accessStop = reason;
+      if (!this.machine.runner.paused)
+        this.machine.pause(true);
+    } else
+      this.stop(reason);
+    return stop;
+  }
+  stop(reason) {
+    this.clearPending();
+    this.record(reason);
+    if (!this.machine.runner.paused)
+      this.machine.pause(true);
+    this.machine.ui.refreshDebugger?.();
+    this.notify();
+  }
+  record(reason) {
+    const { cpu, runner } = this.machine;
+    const ticks = runner.total_ticks;
+    const instructions = runner.total_instructions;
+    this.lastStop = {
+      ...reason,
+      pc: cpu.pc,
+      ticks,
+      instructions,
+      deltaTicks: ticks - this.lastStopTicks,
+      deltaInstructions: instructions - this.lastStopInstructions,
+      stopwatch: ticks - this.stopwatchOrigin
+    };
+    this.lastStopTicks = ticks;
+    this.lastStopInstructions = instructions;
+    this.notifyStop();
+  }
+  recordStop(kind) {
+    this.cancel();
+    this.record({ kind });
+  }
+  resetStopwatch() {
+    this.stopwatchOrigin = this.machine.runner.total_ticks;
+    if (this.lastStop)
+      this.lastStop = { ...this.lastStop, stopwatch: this.lastStop.ticks - this.stopwatchOrigin };
+    this.notifyStop();
+  }
+  subscribeStop(listener) {
+    this.stopListeners.add(listener);
+    listener(this.lastStop);
+    return () => this.stopListeners.delete(listener);
+  }
+  notifyStop() {
+    for (const l of this.stopListeners)
+      l(this.lastStop);
+  }
+  clearPending() {
+    this.stepping = false;
+    this.stepOutSP = null;
+    if (this.pendingIds.size === 0)
+      return;
+    this.breaks = this.breaks.filter((b) => !this.pendingIds.has(b.id));
+    this.pendingIds.clear();
+    this.recomputeFlags();
+  }
+  cancel() {
+    const before = this.breaks.length;
+    this.clearPending();
+    if (this.breaks.length !== before)
+      this.notify();
+  }
+  attach() {
+    this.machine.runner.tracer = (when) => this.onInstruction(when);
+    this.machine.memory.tracer = (op, addr, value) => this.onMemoryAccess(op, addr, value);
+  }
+  detach() {
+    this.machine.runner.tracer = null;
+    this.machine.memory.tracer = null;
+    this.cancel();
+    this.resumeGuard = -1;
+    this.accessStop = null;
+  }
+  step() {
+    this.clearPending();
+    this.stepping = true;
+    this.resume();
+  }
+  stepOver() {
+    const { cpu, memory } = this.machine;
+    const op = memory.read_raw(cpu.pc);
+    if (!isCall(op)) {
+      this.step();
+      return;
+    }
+    this.clearPending();
+    const next = cpu.pc + i8080_opcode(op, 0, 0).length & 65535;
+    this.pendingIds.set(this.add({ type: "exec", address: next, temp: true, sp: cpu.sp }).id, "step-over");
+    this.resume();
+  }
+  stepOut() {
+    this.clearPending();
+    this.stepOutSP = this.machine.cpu.sp;
+    this.resume();
+  }
+  runToCursor(addr) {
+    this.clearPending();
+    this.pendingIds.set(this.add({ type: "exec", address: addr & 65535, temp: true }).id, "run-to-cursor");
+    this.resume();
+  }
+  go() {
+    this.clearPending();
+    this.resume();
+  }
+  resume() {
+    this.notify();
+    this.machine.pause(false);
+  }
+  toggleExecAt(addr) {
+    const a = addr & 65535;
+    const existing = this.breaks.find((b) => b.type === "exec" && b.address === a && !b.temp);
+    if (existing) {
+      this.remove(existing.id);
+    } else {
+      this.add({ type: "exec", address: a });
+    }
+  }
+}
+function isCall(op) {
+  return op === 205 || op === 221 || op === 237 || op === 253 || (op & 199) === 196 || (op & 199) === 199;
+}
+function isReturn(op) {
+  return op === 201 || op === 217 || (op & 199) === 192;
+}
+
+// src/lib/core/rk86_callstack.ts
+function callStack(readByte, sp, { maxWords = 64, top = 65536 } = {}) {
+  const frames = [];
+  for (let n = 0;n < maxWords; n++) {
+    const slot = sp + n * 2 & 65535;
+    if (slot + 1 >= top)
+      break;
+    const ret = readByte(slot) | readByte(slot + 1 & 65535) << 8;
+    const call3 = ret - 3 & 65535;
+    const op3 = readByte(call3);
+    if (ret >= 3 && isCall(op3) && (op3 & 199) !== 199) {
+      const target = readByte(call3 + 1 & 65535) | readByte(call3 + 2 & 65535) << 8;
+      frames.push({ slot, returnAddress: ret, callAddress: call3, target });
+      continue;
+    }
+    const call1 = ret - 1 & 65535;
+    const op1 = readByte(call1);
+    if (ret >= 1 && (op1 & 199) === 199) {
+      frames.push({ slot, returnAddress: ret, callAddress: call1, target: op1 & 56 });
+    }
+  }
+  return frames;
+}
+// src/lib/hexview/8080-monitor.json
+var _8080_monitor_default = {
+  F803: { comment: "\u0432\u0432\u043E\u0434 \u0441\u0438\u043C\u0432\u043E\u043B\u0430 \u0441 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B (\u0432\u044B\u0445\u043E\u0434: A - \u0441\u0438\u043C\u0432\u043E\u043B)", anchor: "FE63" },
+  F806: { comment: "\u0432\u0432\u043E\u0434 \u0431\u0430\u0439\u0442\u0430 \u0441 \u043C\u0430\u0433\u043D\u0438\u0442\u043E\u0444\u043E\u043D\u0430 (A = 08h - \u0431\u0435\u0437 \u043F\u043E\u0438\u0441\u043A\u0430 \u0441\u0438\u043D\u0445\u0440\u043E\u0431\u0430\u0439\u0442\u0430, A = 80h..FFh - \u0441 \u043F\u043E\u0438\u0441\u043A\u043E\u043C, \u0432\u044B\u0445\u043E\u0434: A - \u0431\u0430\u0439\u0442)", anchor: "FB98" },
+  F809: { comment: "\u0432\u044B\u0432\u043E\u0434 \u0441\u0438\u043C\u0432\u043E\u043B\u0430 \u043D\u0430 \u044D\u043A\u0440\u0430\u043D (C - \u0441\u0438\u043C\u0432\u043E\u043B)", anchor: "FCBA" },
+  F80C: { comment: "\u0432\u044B\u0432\u043E\u0434 \u0431\u0430\u0439\u0442\u0430 \u043D\u0430 \u043C\u0430\u0433\u043D\u0438\u0442\u043E\u0444\u043E\u043D (C - \u0431\u0430\u0439\u0442)", anchor: "FC46" },
+  F80F: { comment: "\u0440\u0435\u0437\u0435\u0440\u0432 (\u0434\u0443\u0431\u043B\u0438\u0440\u0443\u0435\u0442 putc) (C - \u0441\u0438\u043C\u0432\u043E\u043B)", anchor: "FCBA" },
+  F812: { comment: "\u043E\u043F\u0440\u043E\u0441 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B (\u0432\u044B\u0445\u043E\u0434: A = FFh - \u043A\u043B\u0430\u0432\u0438\u0448\u0430 \u043D\u0430\u0436\u0430\u0442\u0430, A = 00h - \u043D\u0435\u0442)", anchor: "FE01" },
+  F815: { comment: "\u0432\u044B\u0432\u043E\u0434 \u0431\u0430\u0439\u0442\u0430 \u0432 hex \u043D\u0430 \u044D\u043A\u0440\u0430\u043D (A - \u0431\u0430\u0439\u0442)", anchor: "FCA5" },
+  F818: { comment: "\u0432\u044B\u0432\u043E\u0434 \u0441\u0442\u0440\u043E\u043A\u0438 \u043D\u0430 \u044D\u043A\u0440\u0430\u043D (HL - \u0430\u0434\u0440\u0435\u0441 \u0441\u0442\u0440\u043E\u043A\u0438 \u0441 \u043D\u0443\u043B\u0451\u043C \u0432 \u043A\u043E\u043D\u0446\u0435, \u0432\u044B\u0445\u043E\u0434: HL - \u0430\u0434\u0440\u0435\u0441 \u0437\u0430\u0432\u0435\u0440\u0448\u0430\u044E\u0449\u0435\u0433\u043E \u043D\u0443\u043B\u044F)", anchor: "F922" },
+  F81B: { comment: "\u0441\u043A\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B (\u0432\u044B\u0445\u043E\u0434: A - \u043A\u043E\u0434 \u0441\u0438\u043C\u0432\u043E\u043B\u0430, FEh - \u0420\u0423\u0421/\u041B\u0410\u0422, FFh - \u043D\u0435\u0442 \u043D\u0430\u0436\u0430\u0442\u0438\u044F)", anchor: "FE72" },
+  F81E: { comment: "\u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043A\u043E\u043E\u0440\u0434\u0438\u043D\u0430\u0442\u044B \u043A\u0443\u0440\u0441\u043E\u0440\u0430 (\u0432\u044B\u0445\u043E\u0434: H - \u0441\u0442\u0440\u043E\u043A\u0430, L - \u0441\u0442\u043E\u043B\u0431\u0435\u0446)", anchor: "FA7B" },
+  F821: { comment: "\u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0441\u0438\u043C\u0432\u043E\u043B \u043F\u043E\u0434 \u043A\u0443\u0440\u0441\u043E\u0440\u043E\u043C (\u0432\u044B\u0445\u043E\u0434: A - \u0441\u0438\u043C\u0432\u043E\u043B)", anchor: "FA7F" },
+  F824: { comment: "\u0432\u0432\u043E\u0434 \u0431\u043B\u043E\u043A\u0430 \u0441 \u043C\u0430\u0433\u043D\u0438\u0442\u043E\u0444\u043E\u043D\u0430 (HL - \u0441\u043C\u0435\u0449\u0435\u043D\u0438\u0435, \u0432\u044B\u0445\u043E\u0434: HL - \u043D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0439 \u0430\u0434\u0440\u0435\u0441, DE - \u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0439 \u0430\u0434\u0440\u0435\u0441, BC - \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430 \u0441 \u043B\u0435\u043D\u0442\u044B)", anchor: "FAB6" },
+  F827: { comment: "\u0432\u044B\u0432\u043E\u0434 \u0431\u043B\u043E\u043A\u0430 \u043D\u0430 \u043C\u0430\u0433\u043D\u0438\u0442\u043E\u0444\u043E\u043D (HL - \u043D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0439 \u0430\u0434\u0440\u0435\u0441, DE - \u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0439 \u0430\u0434\u0440\u0435\u0441, BC - \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430)", anchor: "FB49" },
+  F82A: { comment: "\u043F\u043E\u0434\u0441\u0447\u0435\u0442 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u043E\u0439 \u0441\u0443\u043C\u043C\u044B (HL - \u043D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0439 \u0430\u0434\u0440\u0435\u0441, DE - \u043A\u043E\u043D\u0435\u0447\u043D\u044B\u0439 \u0430\u0434\u0440\u0435\u0441, \u0432\u044B\u0445\u043E\u0434: BC - \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044C\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430)", anchor: "FB16" },
+  F82D: { comment: "\u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0432\u0438\u0434\u0435\u043E\u043A\u043E\u043D\u0442\u0440\u043E\u043B\u043B\u0435\u0440\u0430 (\u0431\u0435\u0437 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432)", anchor: "FACE" },
+  F830: { comment: "\u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u0433\u0440\u0430\u043D\u0438\u0446\u0443 \u043F\u0430\u043C\u044F\u0442\u0438 (\u0432\u044B\u0445\u043E\u0434: HL - \u0432\u0435\u0440\u0445\u043D\u044F\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u0430 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u0439 \u043F\u0430\u043C\u044F\u0442\u0438)", anchor: "FF52" },
+  F833: { comment: "\u0443\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C \u0433\u0440\u0430\u043D\u0438\u0446\u0443 \u043F\u0430\u043C\u044F\u0442\u0438 (HL - \u0432\u0435\u0440\u0445\u043D\u044F\u044F \u0433\u0440\u0430\u043D\u0438\u0446\u0430 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u0439 \u043F\u0430\u043C\u044F\u0442\u0438)", anchor: "FF56" }
+};
+
+// src/lib/core/rk86_symbols.ts
+var JUMP_TABLE = [
+  [63488, "start"],
+  [63491, "getc"],
+  [63494, "inpb"],
+  [63497, "putc"],
+  [63500, "outb"],
+  [63503, "putc2"],
+  [63506, "kbhit"],
+  [63509, "hexb"],
+  [63512, "puts"],
+  [63515, "scan_kbd"],
+  [63518, "getxy"],
+  [63521, "curc"],
+  [63524, "inpblock"],
+  [63527, "outblock"],
+  [63530, "chksum"],
+  [63533, "video"],
+  [63536, "getlim"],
+  [63539, "setlim"]
+];
+var MONITOR_EXTRA = [
+  [63542, "entry_start", "\u0445\u043E\u043B\u043E\u0434\u043D\u044B\u0439 \u0441\u0442\u0430\u0440\u0442 (\u0431\u0430\u043D\u043D\u0435\u0440 + \u043F\u0440\u0438\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u0435)"],
+  [63596, "prompt_loop", "\u0432\u043E\u0437\u0432\u0440\u0430\u0442 \u043A \u043F\u0440\u0438\u0433\u043B\u0430\u0448\u0435\u043D\u0438\u044E \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430"],
+  [30208, "cursor_addr", "\u0430\u0434\u0440\u0435\u0441 \u044F\u0447\u0435\u0439\u043A\u0438 \u043A\u0443\u0440\u0441\u043E\u0440\u0430 \u0432 \u0432\u0438\u0434\u0435\u043E-\u041E\u0417\u0423"],
+  [30210, "cursor_xy", "H = \u0441\u0442\u0440\u043E\u043A\u0430, L = \u043A\u043E\u043B\u043E\u043D\u043A\u0430"],
+  [30212, "ap2_seq", "\u0438\u043D\u0434\u0435\u043A\u0441 \u0431\u0430\u0439\u0442\u0430 \u0432 \u0410\u04202 escape-\u043F\u043E\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438"],
+  [30213, "pressed_key", "FFh = \u043A\u043B\u0430\u0432\u0438\u0448\u0430 \u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F, 00h = \u043E\u0442\u043F\u0443\u0449\u0435\u043D\u0430"],
+  [30214, "ruslat_flag", "00h = LAT, FFh = RUS"],
+  [30217, "keyboard_repeat", "L = \u043A\u043E\u0434 \u043A\u043B\u0430\u0432\u0438\u0448\u0438, H = \u0441\u0447\u0451\u0442\u0447\u0438\u043A \u0430\u0432\u0442\u043E\u043F\u043E\u0432\u0442\u043E\u0440\u0430"],
+  [30221, "temp_sp", "\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0439 \u0441\u043B\u043E\u0442 SP"],
+  [30228, "pc_storage", "\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0439 PC (G / \u0442\u043E\u0447\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u0430)"],
+  [30230, "hl_storage"],
+  [30232, "bc_storage"],
+  [30234, "de_storage"],
+  [30236, "sp_storage"],
+  [30238, "af_storage"],
+  [30243, "stop_addr", "\u0430\u0434\u0440\u0435\u0441 \u0442\u043E\u0447\u043A\u0438 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u0430 \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430"],
+  [30245, "stop_addr_value", "\u0431\u0430\u0439\u0442, \u0437\u0430\u043C\u0435\u043D\u0451\u043D\u043D\u044B\u0439 \u0442\u043E\u0447\u043A\u043E\u0439 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u0430"],
+  [30246, "jump_to_go", "\u0442\u0440\u0430\u043C\u043F\u043B\u0438\u043D C3 xx xx \u043A\u043E\u043C\u0430\u043D\u0434\u044B G"],
+  [30247, "cmd_param_1"],
+  [30249, "cmd_param_2"],
+  [30251, "cmd_param_3"],
+  [30253, "param_2_present"],
+  [30254, "tape_polarity"],
+  [30255, "tape_read_const"],
+  [30256, "tape_write_const"],
+  [30257, "memory_limit", "\u0432\u0435\u0440\u0445 \u041E\u0417\u0423, \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u043C\u044B\u0439 getlim"],
+  [30259, "kbd_buf", "\u043A\u043E\u043B\u044C\u0446\u0435\u0432\u043E\u0439 \u0431\u0443\u0444\u0435\u0440 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B (32 \u0431\u0430\u0439\u0442\u0430)"],
+  [30415, "stack_bottom", "SP \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430"],
+  [30416, "video_ram", "\u0432\u0438\u0434\u0435\u043E\u043F\u0430\u043C\u044F\u0442\u044C 78\xD730"]
+];
+function monitorSymbols() {
+  const comments = _8080_monitor_default;
+  const out = [];
+  for (const [address, name] of JUMP_TABLE) {
+    const entry = comments[address.toString(16).toUpperCase()];
+    out.push({ address, name, comment: entry?.comment, origin: "monitor" });
+    if (entry && name !== "putc2") {
+      out.push({ address: parseInt(entry.anchor, 16), name: `${name}_impl`, origin: "monitor" });
+    }
+  }
+  for (const [address, name, comment] of MONITOR_EXTRA)
+    out.push({ address, name, comment, origin: "monitor" });
+  return out;
+}
+function hardwareSymbols(profile) {
+  const s = (address, name, comment) => ({
+    address,
+    name,
+    comment,
+    origin: "hardware"
+  });
+  const ppi = profile.keyboard_ppi_base;
+  const crtc = profile.crtc_base;
+  const dma = profile.dma_base;
+  return [
+    s(ppi, "ppi_a", "\u041F\u041F\u0418 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B, \u043F\u043E\u0440\u0442 A (\u0441\u043A\u0430\u043D\u0438\u0440\u0443\u0435\u043C\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430)"),
+    s(ppi + 1, "ppi_b", "\u041F\u041F\u0418 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B, \u043F\u043E\u0440\u0442 B (\u0441\u0442\u043E\u043B\u0431\u0446\u044B)"),
+    s(ppi + 2, "ppi_c", "\u041F\u041F\u0418 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B, \u043F\u043E\u0440\u0442 C (\u043C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u044B, \u043B\u0435\u043D\u0442\u0430)"),
+    s(ppi + 3, "ppi_ctl", "\u041F\u041F\u0418 \u043A\u043B\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044B, \u0443\u043F\u0440\u0430\u0432\u043B\u044F\u044E\u0449\u0438\u0439 \u0440\u0435\u0433\u0438\u0441\u0442\u0440"),
+    s(crtc, "vg75_data", "\u0412\u041375, \u0440\u0435\u0433\u0438\u0441\u0442\u0440 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u043E\u0432"),
+    s(crtc + 1, "vg75_cmd", "\u0412\u041375, \u0440\u0435\u0433\u0438\u0441\u0442\u0440 \u043A\u043E\u043C\u0430\u043D\u0434 / \u0441\u0442\u0430\u0442\u0443\u0441\u0430"),
+    s(dma + 4, "dma_ch2_addr", "\u0412\u042257, \u043A\u0430\u043D\u0430\u043B 2 (\u0432\u0438\u0434\u0435\u043E): \u0430\u0434\u0440\u0435\u0441"),
+    s(dma + 5, "dma_ch2_count", "\u0412\u042257, \u043A\u0430\u043D\u0430\u043B 2 (\u0432\u0438\u0434\u0435\u043E): \u0441\u0447\u0451\u0442\u0447\u0438\u043A"),
+    s(dma + 6, "dma_ch3_addr", "\u0412\u042257, \u043A\u0430\u043D\u0430\u043B 3 (\u0430\u0432\u0442\u043E\u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430): \u0430\u0434\u0440\u0435\u0441"),
+    s(dma + 7, "dma_ch3_count", "\u0412\u042257, \u043A\u0430\u043D\u0430\u043B 3 (\u0430\u0432\u0442\u043E\u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430): \u0441\u0447\u0451\u0442\u0447\u0438\u043A"),
+    s(dma + 8, "dma_mode", "\u0412\u042257, \u0440\u0435\u0433\u0438\u0441\u0442\u0440 \u0440\u0435\u0436\u0438\u043C\u0430")
+  ];
+}
+var NAME = /^[A-Za-z_.?@$][\w.?@$]*$/;
+function parseSymbolList(text) {
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/[;#].*$/, "").trim();
+    if (!line)
+      continue;
+    const parts = line.split(/\s*(?:\s|=|:|\bequ\b)\s*/i).filter(Boolean);
+    if (parts.length !== 2)
+      continue;
+    const [a, b] = parts;
+    const asNumber = (t) => {
+      const m = /^(?:0x|\$)?([0-9a-f]{1,4})h?$/i.exec(t);
+      return m ? parseInt(m[1], 16) : null;
+    };
+    let name = null;
+    let address = null;
+    if (NAME.test(a) && asNumber(b) !== null)
+      [name, address] = [a, asNumber(b)];
+    else if (asNumber(a) !== null && NAME.test(b))
+      [name, address] = [b, asNumber(a)];
+    if (name !== null && address !== null)
+      out.push({ address, name, origin: "user" });
+  }
+  return out;
+}
+function parseAsmSource(source) {
+  const symbols = parseSymbolList(symbolTable(source));
+  const text = source.split(/\r?\n/);
+  const lines = new Map;
+  const comments = new Map;
+  for (const l of lineJson(source)) {
+    if (l.addr === undefined || !l.length)
+      continue;
+    const address = parseInt(l.addr, 16);
+    if (!lines.has(address))
+      lines.set(address, (text[l.line - 1] ?? "").trim());
+    if (l.label && l.comment)
+      comments.set(address, l.comment.replace(/^;\s*/, ""));
+  }
+  for (const s of symbols) {
+    const c = comments.get(s.address);
+    if (c)
+      s.comment = c;
+  }
+  return { symbols, lines };
+}
+
+class Symbols {
+  byAddress = new Map;
+  byName = new Map;
+  builtin = [];
+  user = [];
+  lines = new Map;
+  userFile = "";
+  revision = 0;
+  showBuiltin = true;
+  constructor(profile) {
+    this.setProfile(profile);
+  }
+  setProfile(profile) {
+    this.builtin = [...hardwareSymbols(profile), ...monitorSymbols()];
+    this.rebuild();
+  }
+  load(fileName, text) {
+    if (/\.(asm|a80|s)$/i.test(fileName)) {
+      const info = parseAsmSource(text);
+      this.user = info.symbols;
+      this.lines = info.lines;
+    } else {
+      this.user = parseSymbolList(text);
+      this.lines = new Map;
+    }
+    this.userFile = fileName;
+    this.rebuild();
+    return this.user.length;
+  }
+  clearUser() {
+    this.user = [];
+    this.lines = new Map;
+    this.userFile = "";
+    this.rebuild();
+  }
+  get builtinShown() {
+    return this.showBuiltin;
+  }
+  setBuiltinShown(on) {
+    if (on === this.showBuiltin)
+      return;
+    this.showBuiltin = on;
+    this.rebuild();
+  }
+  rebuild() {
+    this.byAddress.clear();
+    this.byName.clear();
+    for (const s of [...this.builtin, ...this.user]) {
+      if (s.origin === "user" || this.showBuiltin)
+        this.byAddress.set(s.address & 65535, s);
+      this.byName.set(s.name.toLowerCase(), s);
+    }
+    this.revision++;
+  }
+  at(address) {
+    return this.byAddress.get(address & 65535);
+  }
+  lookup(name) {
+    return this.byName.get(name.toLowerCase())?.address;
+  }
+  all() {
+    return [...this.byAddress.values()].sort((a, b) => a.address - b.address);
+  }
+  nearest(address, range = 256) {
+    let best;
+    for (const s of this.byAddress.values()) {
+      if (s.address <= address && address - s.address < range && (!best || s.address > best.address))
+        best = s;
+    }
+    return best ? { symbol: best, offset: address - best.address } : undefined;
+  }
+  describe(address) {
+    const n = this.nearest(address);
+    if (!n)
+      return "";
+    return n.offset ? `${n.symbol.name}+${n.offset.toString(16).toUpperCase()}` : n.symbol.name;
+  }
+}
+
+// src/lib/terminal/terminal_debug.ts
+var h2 = (v) => v.toString(16).toUpperCase().padStart(2, "0");
+var h4 = (v) => v.toString(16).toUpperCase().padStart(4, "0");
+function terminalDebugWanted(o) {
+  return Boolean(o.breaks || o.watches || o.trace);
+}
+function instruction(machine, symbols, pc) {
+  const b = [0, 1, 2].map((k) => machine.memory.read_raw(pc + k & 65535));
+  const d = i8080_opcode(b[0], b[1], b[2]);
+  const ops = [d.arg1, d.arg2].filter(Boolean).join(", ");
+  const target = d.arg1 && (d.code || d.data1) ? symbols.at(parseInt(d.arg1, 16))?.name : undefined;
+  return `${h4(pc)}  ${b.slice(0, d.length).map(h2).join(" ").padEnd(8)}  ${d.cmd} ${ops}${target ? ` (${target})` : ""}`.trimEnd();
+}
+function registers(machine) {
+  const c = machine.cpu;
+  const r = c.regs;
+  const f = c.sf << 7 | c.zf << 6 | c.hf << 4 | c.pf << 2 | 2 | c.cf;
+  return `A=${h2(r[7])} F=${h2(f)} BC=${h4(r[0] << 8 | r[1])} DE=${h4(r[2] << 8 | r[3])} ` + `HL=${h4(r[4] << 8 | r[5])} SP=${h4(c.sp)} PC=${h4(c.pc)}`;
+}
+function reason(stop, symbols) {
+  const where = symbols.describe(stop.pc);
+  const at = `${h4(stop.pc)}${where ? ` (${where})` : ""}`;
+  const a = stop.access;
+  if (a?.operation === "write") {
+    return `\u0437\u0430\u043F\u0438\u0441\u044C ${h4(a.address)} \u2190 ${h2(a.value)} (\u0431\u044B\u043B\u043E ${h2(a.old ?? 0)}) \u043A\u043E\u043C\u0430\u043D\u0434\u043E\u0439 \u043D\u0430 ${h4(a.pc)}, PC=${at}`;
+  }
+  if (a?.operation === "read")
+    return `\u0447\u0442\u0435\u043D\u0438\u0435 ${h4(a.address)} \u2192 ${h2(a.value)} \u043A\u043E\u043C\u0430\u043D\u0434\u043E\u0439 \u043D\u0430 ${h4(a.pc)}, PC=${at}`;
+  return `\u0442\u043E\u0447\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u0430 \u043D\u0430 ${at}`;
+}
+function setupTerminalDebug(machine, o, onStop) {
+  machine.pause ??= (value) => {
+    machine.runner.paused = value;
+  };
+  const symbols = new Symbols(RK86_CLASSIC);
+  if (o.asmSource)
+    symbols.load(o.asmSource.name, o.asmSource.text);
+  const dbg = new Debugger(machine);
+  dbg.symbolLookup = (n) => symbols.lookup(n);
+  const ctx = () => machineContext(machine.cpu, (a) => machine.memory.read_raw(a), (n) => symbols.lookup(n));
+  const parseList = (text) => (text ?? "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
+    try {
+      return evaluate(s, ctx());
+    } catch (e) {
+      throw new Error(`\u0430\u0434\u0440\u0435\u0441 \xAB${s}\xBB: ${e.message}`);
+    }
+  });
+  for (const address of parseList(o.breaks))
+    dbg.add({ type: "exec", address });
+  for (const address of parseList(o.watches))
+    dbg.add({ type: "write", address });
+  dbg.attach();
+  machine.ui.refreshDebugger = () => {
+    const stop = dbg.lastStop;
+    if (!stop)
+      return;
+    const frames = callStack((a) => machine.memory.read_raw(a), machine.cpu.sp, { maxWords: 16 });
+    const lines = [
+      `\u043E\u0441\u0442\u0430\u043D\u043E\u0432: ${reason(stop, symbols)}`,
+      registers(machine),
+      instruction(machine, symbols, machine.cpu.pc),
+      `\u0442\u0430\u043A\u0442 ${stop.ticks}, \u043A\u043E\u043C\u0430\u043D\u0434 ${stop.instructions}`
+    ];
+    if (frames.length) {
+      lines.push("\u0441\u0442\u0435\u043A \u0432\u044B\u0437\u043E\u0432\u043E\u0432: " + frames.map((f) => `${h4(f.returnAddress)}${symbols.describe(f.returnAddress) ? ` (${symbols.describe(f.returnAddress)})` : ""}`).join(" \u2190 "));
+    }
+    flushTrace();
+    onStop(lines.join(`
+`));
+  };
+  let fd = null;
+  let buffer = "";
+  let written = 0;
+  const limit = o.traceLimit ?? 1e6;
+  const flushTrace = () => {
+    if (fd === null)
+      return;
+    if (buffer)
+      writeSync(fd, buffer);
+    buffer = "";
+  };
+  if (o.trace) {
+    fd = openSync(o.trace, "w");
+    let active = o.traceFrom === undefined;
+    const from = o.traceFrom === undefined ? -1 : evaluate(o.traceFrom, ctx());
+    const inner = machine.runner.tracer;
+    machine.runner.tracer = (when) => {
+      if (when === "before" && fd !== null) {
+        if (!active && machine.cpu.pc === from)
+          active = true;
+        if (active) {
+          buffer += `${instruction(machine, symbols, machine.cpu.pc).padEnd(34)} ${registers(machine)}
+`;
+          if (buffer.length > 1 << 16)
+            flushTrace();
+          if (++written >= limit) {
+            flushTrace();
+            closeSync(fd);
+            fd = null;
+          }
+        }
+      }
+      inner?.(when);
+    };
+    process.on("exit", () => {
+      if (fd !== null) {
+        flushTrace();
+        closeSync(fd);
+      }
+    });
+  }
+}
+
 // src/lib/terminal/rk86_terminal.ts
 var UPLOAD_SERVER = "https://rk86.vercel.app";
 
@@ -3797,6 +5635,14 @@ function printHelp() {
   --memory-to <\u0430\u0434\u0440\u0435\u0441>      \u043A\u043E\u043D\u0435\u0446 \u043E\u0431\u043B\u0430\u0441\u0442\u0438 \u0434\u0430\u043C\u043F\u0430 \u043F\u0430\u043C\u044F\u0442\u0438 \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435\u043B\u044C\u043D\u043E (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E: 0xFFFF)
   --screen <\u0444\u0430\u0439\u043B>          \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u044D\u043A\u0440\u0430\u043D 78x30 \u043A\u0430\u043A \u0442\u0435\u043A\u0441\u0442 \u043F\u0440\u0438 \u0432\u044B\u0445\u043E\u0434\u0435
   --snapshot <\u0444\u0430\u0439\u043B>        \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u043D\u0438\u043C\u043E\u043A \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F (JSON) \u043F\u0440\u0438 \u0432\u044B\u0445\u043E\u0434\u0435
+  --break <\u0430\u0434\u0440\u0435\u0441\u0430>         \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C\u0441\u044F \u043D\u0430 \u0430\u0434\u0440\u0435\u0441\u0430\u0445 (\u0447\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E; hex,
+                           \u0441\u0438\u043C\u0432\u043E\u043B\u044B \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430 putc/prompt_loop, \u043C\u0435\u0442\u043A\u0438 .asm),
+                           \u043D\u0430\u043F\u0435\u0447\u0430\u0442\u0430\u0442\u044C \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u044B \u0438 \u0441\u0442\u0435\u043A \u0432\u044B\u0437\u043E\u0432\u043E\u0432 \u0438 \u0432\u044B\u0439\u0442\u0438
+  --watch <\u0430\u0434\u0440\u0435\u0441\u0430>         \u0442\u043E \u0436\u0435 \u043F\u0440\u0438 \u0437\u0430\u043F\u0438\u0441\u0438 \u0432 \u044D\u0442\u0438 \u0430\u0434\u0440\u0435\u0441\u0430
+  --trace <\u0444\u0430\u0439\u043B>           \u0442\u0440\u0430\u0441\u0441\u0430: \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043A\u0430\u0436\u0434\u0443\u044E \u043A\u043E\u043C\u0430\u043D\u0434\u0443 (\u0430\u0434\u0440\u0435\u0441, \u0431\u0430\u0439\u0442\u044B,
+                           \u043A\u043E\u043C\u0430\u043D\u0434\u0430, \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u044B)
+  --trace-from <\u0430\u0434\u0440\u0435\u0441>     \u043D\u0430\u0447\u0430\u0442\u044C \u0442\u0440\u0430\u0441\u0441\u0443, \u043A\u043E\u0433\u0434\u0430 PC \u0432\u043F\u0435\u0440\u0432\u044B\u0435 \u0434\u043E\u0439\u0434\u0451\u0442 \u0434\u043E \u0430\u0434\u0440\u0435\u0441\u0430
+  --trace-limit <n>        \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 n \u0441\u0442\u0440\u043E\u043A \u0442\u0440\u0430\u0441\u0441\u044B (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E 1000000)
   --input <seq>            \u0438\u043D\u044A\u0435\u043A\u0446\u0438\u044F \u043A\u043B\u0430\u0432\u0438\u0448 (\u0447\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E): KeyA,Digit1,Enter,...
                            \u0442\u043E\u043A\u0435\u043D *N \u0437\u0430\u0434\u0430\u0451\u0442 \u043F\u0430\u0443\u0437\u0443 N \u043C\u0441 (\u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 *200)
   --color <0|1|2|3>        \u0440\u0435\u0436\u0438\u043C \u0446\u0432\u0435\u0442\u0430: 0=\u0447/\u0431 (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E), 1=\u0422\u043E\u043B\u043A\u0430\u043B\u0438\u043D,
@@ -3930,6 +5776,13 @@ async function main() {
     const gSeq = ["KeyG", ...keys, "Enter"].join(",");
     inputSeq = inputSeq ? `${inputSeq},${gSeq}` : gSeq;
   }
+  const debugOptions = {
+    breaks: arg(args, "--break"),
+    watches: arg(args, "--watch"),
+    trace: arg(args, "--trace"),
+    traceFrom: arg(args, "--trace-from"),
+    traceLimit: arg(args, "--trace-limit", undefined, /^\d+$/, (v) => parseInt(v, 10))
+  };
   const programFile = args[0];
   const keyboard = new Keyboard;
   const io = new IO;
@@ -3959,6 +5812,7 @@ async function main() {
     const ext = file_ext(programFile).toLowerCase();
     if (ext === "asm") {
       const source = await readFile(programFile, "utf-8");
+      debugOptions.asmSource = { name: programFile, text: source };
       const sections = asm(source);
       if (sections.length === 0) {
         console.error("\u043E\u0448\u0438\u0431\u043A\u0430: \u0430\u0441\u0441\u0435\u043C\u0431\u043B\u0435\u0440 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u0441\u0435\u043A\u0446\u0438\u0439");
@@ -4057,6 +5911,24 @@ async function main() {
       t += keyDownMs * TICKS_PER_MS;
       tickEvents.push({ at_ticks: t, action: () => keyboard.onkeyup(code) });
       t += keyGapMs * TICKS_PER_MS;
+    }
+  }
+  if (terminalDebugWanted(debugOptions)) {
+    try {
+      setupTerminalDebug(machine, debugOptions, (report) => {
+        if (headless) {
+          console.log(report);
+          doExit(null);
+        } else {
+          renderer.update();
+          doExit(report);
+        }
+      });
+    } catch (e) {
+      if (!headless)
+        process.stdout.write("\x1B[?25h");
+      console.error(`\u043E\u0448\u0438\u0431\u043A\u0430: ${e.message}`);
+      process.exit(1);
     }
   }
   machine.runner.execute({
