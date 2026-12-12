@@ -25,16 +25,18 @@ export function callStack(
         const slot = (sp + n * 2) & 0xffff;
         if (slot + 1 >= top) break;
         const ret = readByte(slot) | (readByte((slot + 1) & 0xffff) << 8);
+        // A call can't wrap past FFFF: zero words above the stack would
+        // otherwise read as returns from an RST 7 (FF) at FFFF.
         const call3 = (ret - 3) & 0xffff;
         const op3 = readByte(call3);
-        if (isCall(op3) && (op3 & 0xc7) !== 0xc7) {
+        if (ret >= 3 && isCall(op3) && (op3 & 0xc7) !== 0xc7) {
             const target = readByte((call3 + 1) & 0xffff) | (readByte((call3 + 2) & 0xffff) << 8);
             frames.push({ slot, returnAddress: ret, callAddress: call3, target });
             continue;
         }
         const call1 = (ret - 1) & 0xffff;
         const op1 = readByte(call1);
-        if ((op1 & 0xc7) === 0xc7) {
+        if (ret >= 1 && (op1 & 0xc7) === 0xc7) {
             frames.push({ slot, returnAddress: ret, callAddress: call1, target: op1 & 0x38 });
         }
     }

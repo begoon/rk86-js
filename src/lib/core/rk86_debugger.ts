@@ -1,5 +1,6 @@
 import { i8080_opcode } from "./i8080_disasm.js";
 import { evaluate, machineContext } from "./rk86_expr.js";
+import { History } from "./rk86_history.js";
 import type { Machine } from "./rk86_machine.js";
 
 export type BreakpointType = "exec" | "read" | "write" | "opcode";
@@ -36,7 +37,15 @@ export interface BreakpointInput {
 
 export type BreakpointsListener = (breakpoints: Breakpoint[]) => void;
 
-export type StopKind = "breakpoint" | "step" | "step-over" | "step-out" | "run-to-cursor" | "pause" | "halt";
+export type StopKind =
+    | "breakpoint"
+    | "step"
+    | "step-over"
+    | "step-out"
+    | "run-to-cursor"
+    | "step-back"
+    | "pause"
+    | "halt";
 
 // Why and when the machine last stopped under the debugger.
 export interface StopInfo {
@@ -97,6 +106,12 @@ export default class Debugger {
     // Access heatmap: per-address counts of executed opcodes, data reads and
     // writes while enabled (and the tracer is attached).
     heat: { exec: Uint32Array; read: Uint32Array; write: Uint32Array } | null = null;
+
+    // Execution history (trace and reverse step) while recording.
+    history: History | null = null;
+
+    // Breakpoints are kept per program: "" = no program loaded.
+    program = "";
 
     lastStop: StopInfo | null = null;
     private stopListeners = new Set<StopListener>();
@@ -227,7 +242,7 @@ export default class Debugger {
             .map(({ hits: _hits, ...rest }) => rest);
         try {
             localStorage.setItem(
-                STORAGE_KEY,
+                this.storageKey(),
                 JSON.stringify({ version: STORAGE_VERSION, breakpoints: persistable }),
             );
         } catch {
@@ -237,7 +252,7 @@ export default class Debugger {
 
     private load(): void {
         if (typeof localStorage === "undefined") return;
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(this.storageKey());
         if (!raw) return;
         try {
             const parsed = JSON.parse(raw) as { version: number; breakpoints: Omit<Breakpoint, "hits">[] };
@@ -257,7 +272,7 @@ export default class Debugger {
             }
         } catch {
             // Corrupt storage — drop it.
-            localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem(this.storageKey());
         }
     }
 
@@ -270,6 +285,7 @@ export default class Debugger {
             const op = memory.read_raw(cpu.pc);
             this.opcodeBefore = op;
             if (this.heat) this.heat.exec[cpu.pc]++;
+            this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.total_ticks);
             this.spBefore = cpu.sp;
             this.fetchStart = cpu.pc;
             this.fetchLength = i8080_opcode(op, 0, 0).length;
@@ -294,11 +310,15 @@ export default class Debugger {
                     (hits ??= []).push(bp);
                 }
             }
-            if (hits && this.fireAll(hits)) this.resumeGuard = cpu.pc;
+            if (hits && this.fireAll(hits)) {
+                this.resumeGuard = cpu.pc;
+                this.history?.discard();
+            }
             return;
         }
 
         this.fetchLength = 0;
+        this.history?.commit(this.machine.runner.total_ticks);
         if (this.accessStop) {
             const reason = this.accessStop;
             this.accessStop = null;
@@ -331,6 +351,7 @@ export default class Debugger {
         const addr = address & 0xffff;
         if (operation === "read" && ((addr - this.fetchStart) & 0xffff) < this.fetchLength) return;
         if (this.heat) this.heat[operation][addr]++;
+        if (operation === "write" && this.history) this.history.write(addr, this.machine.memory.read_raw(addr));
         if (!this.hasActiveReadWrite || this.machine.runner.paused) return;
         let hits: Breakpoint[] | null = null;
         for (const bp of this.breaks) {
@@ -367,6 +388,55 @@ export default class Debugger {
             this.conditionErrors.set(bp.id, (e as Error).message);
             return true;
         }
+    }
+
+    // Recording on/off; turning it on starts an empty history.
+    setRecording(on: boolean, capacity = 50000): void {
+        this.history = on ? new History(capacity) : null;
+        this.notifyStop();
+    }
+
+    // Undoes the last recorded instruction: registers, flags, PC, SP, IFF,
+    // the bytes it wrote and its ticks. Returns false with no history.
+    stepBack(): boolean {
+        const e = this.history?.pop();
+        if (!e) return false;
+        const { cpu, memory, runner } = this.machine;
+        if (!runner.paused) this.machine.pause(true);
+        for (let k = e.writes.length - 1; k >= 0; k--) memory.write_raw(e.writes[k].address, e.writes[k].old);
+        for (let r = 0; r < 8; r++) cpu.regs[r] = e.regs[r];
+        cpu.sp = e.sp;
+        cpu.pc = e.pc;
+        cpu.sf = e.sf;
+        cpu.zf = e.zf;
+        cpu.hf = e.hf;
+        cpu.pf = e.pf;
+        cpu.cf = e.cf;
+        cpu.iff = e.iff;
+        runner.total_ticks -= e.ticks;
+        runner.total_instructions -= 1;
+        this.clearPending();
+        this.resumeGuard = cpu.pc;
+        this.record({ kind: "step-back" });
+        this.machine.ui.refreshDebugger?.();
+        this.notify();
+        return true;
+    }
+
+    // Switches the breakpoint set to another program's (kept separately in
+    // localStorage). Temporary breakpoints are dropped.
+    setProgram(name: string): void {
+        if (name === this.program) return;
+        this.clearPending();
+        this.program = name;
+        this.breaks = [];
+        this.load();
+        this.recomputeFlags();
+        this.notify();
+    }
+
+    private storageKey(): string {
+        return this.program ? `${STORAGE_KEY}:${this.program}` : STORAGE_KEY;
     }
 
     // Heatmap on/off; turning it on starts from zero.

@@ -382,6 +382,7 @@
         if (!asmEdit) return;
         try {
             const bytes = assembleAt(asmEdit.addr, asmEdit.text);
+            pushUndo(saveBytes(asmEdit.addr, bytes.length));
             bytes.forEach((b, i) => memory.write_raw(asmEdit!.addr + i, b));
             const next = wrap(asmEdit.addr + bytes.length);
             revision++;
@@ -442,6 +443,10 @@
         if (e.altKey && e.key === "ArrowLeft") return goBack(), true;
         if (e.altKey && e.key === "ArrowRight") return goForward(), true;
         if (e.ctrlKey || e.metaKey || e.altKey) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+                undo();
+                return true;
+            }
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g") {
                 codeInput?.focus();
                 codeInput?.select();
@@ -578,10 +583,42 @@
         // Focus + select happens in the on:introend handler below via autofocus action.
     }
 
+    // ---- Undo of edits (Ctrl/Cmd+Z) ----------------------------------------
+
+    let undoStack: (() => void)[] = [];
+
+    function pushUndo(restore: () => void) {
+        undoStack.push(restore);
+        if (undoStack.length > 200) undoStack.shift();
+    }
+
+    function saveBytes(addr: number, n: number): () => void {
+        const old = Array.from({ length: n }, (_, i) => memory.read_raw(wrap(addr + i)));
+        return () => old.forEach((b, i) => memory.write_raw(wrap(addr + i), b));
+    }
+
+    function saveCpu(): () => void {
+        const regs = [...cpu.regs];
+        const { sp, pc: savedPC, sf, zf, hf, pf, cf, iff } = cpu;
+        return () => {
+            regs.forEach((v, i) => (cpu.regs[i] = v));
+            Object.assign(cpu, { sp, pc: savedPC, sf, zf, hf, pf, cf, iff });
+        };
+    }
+
+    export function undo(): boolean {
+        const restore = undoStack.pop();
+        if (!restore) return false;
+        restore();
+        revision++;
+        return true;
+    }
+
     function commitEditValue(addr: number): void {
         const v = parseInt(editingValue, 16);
         const key = editingCell!;
         if (!isNaN(v) && v >= 0 && v <= 0xff) {
+            if (memory.read_raw(addr) !== v) pushUndo(saveBytes(addr, 1));
             memory.write_raw(addr, v);
             const after = memory.read_raw(addr);
             editFlash = { key, ok: after === v };
@@ -651,6 +688,7 @@
     function commitRegEdit(name: string) {
         const v = parseInt(editingRegValue, 16);
         if (!isNaN(v)) {
+            pushUndo(saveCpu());
             switch (name) {
                 case "A": cpu.set_a(v & 0xff); break;
                 case "B": cpu.regs[0] = v & 0xff; break;
@@ -681,6 +719,7 @@
     }
 
     function toggleFlag(name: "sf" | "zf" | "hf" | "pf" | "cf" | "iff") {
+        pushUndo(saveCpu());
         cpu[name] = cpu[name] ? 0 : 1;
         revision++;
     }
@@ -1076,7 +1115,7 @@
             {execBpAt(menu.addr) ? "Удалить точку останова" : "Поставить точку останова"} (F9)
         </button>
         <button type="button" onclick={() => { onrunToCursor?.(menu!.addr); closeMenu(); }}>Выполнить до сюда (Ctrl+F10)</button>
-        <button type="button" onclick={() => { cpu.pc = menu!.addr; revision++; closeMenu(); }}>Установить PC</button>
+        <button type="button" onclick={() => { pushUndo(saveCpu()); cpu.pc = menu!.addr; revision++; closeMenu(); }}>Установить PC</button>
         <button type="button" onclick={() => { cursorAddr = menu!.addr; followCursor(); closeMenu(); }}>Перейти по операнду (Enter)</button>
         <button type="button" onclick={() => { startAssemble(menu!.addr); closeMenu(); }}>Ассемблировать здесь… (A)</button>
     </div>

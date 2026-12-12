@@ -107,7 +107,8 @@ test("call stack keeps only words that follow a CALL or RST", () => {
     push(sp, 0x0204); // innermost: RST 1 at 0203
     push(sp + 2, 0x1234); // a pushed register, not a return address
     push(sp + 4, 0x0103); // CALL 0200 at 0100
-    const frames = callStack((a) => mem[a], sp, { maxWords: 3 });
+    mem[0xffff] = 0xff; // ROM end: RST 7; zero words must not read as its returns
+    const frames = callStack((a) => mem[a], sp, { maxWords: 6 });
     expect(frames).toEqual([
         { slot: 0x7000, returnAddress: 0x0204, callAddress: 0x0203, target: 0x0008 },
         { slot: 0x7004, returnAddress: 0x0103, callAddress: 0x0100, target: 0x0200 },
