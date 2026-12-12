@@ -1,6 +1,6 @@
 <script lang="ts">
     import type Debugger from "#lib/core/rk86_debugger";
-    import type { Breakpoint, BreakpointType } from "#lib/core/rk86_debugger";
+    import type { Breakpoint, BreakpointType, StopInfo } from "#lib/core/rk86_debugger";
     import { debuggerState } from "./state.svelte";
 
     let {
@@ -76,6 +76,55 @@
     function remove(bp: Breakpoint) {
         dbg.remove(bp.id);
     }
+
+    // ---- Stop reason and stopwatch ----------------------------------------
+
+    const TYPE_NAMES: Record<BreakpointType, string> = {
+        exec: "выполнение",
+        read: "чтение",
+        write: "запись",
+        opcode: "опкод",
+    };
+
+    const KIND_NAMES: Record<Exclude<StopInfo["kind"], "breakpoint">, string> = {
+        step: "Шаг",
+        "step-over": "Шаг через",
+        "step-out": "Выход из подпрограммы",
+        "run-to-cursor": "Выполнено до курсора",
+        pause: "Пауза",
+        halt: "HLT",
+    };
+
+    function stopReason(stop: StopInfo): string {
+        if (stop.kind !== "breakpoint" || !stop.breakpoint) return KIND_NAMES[stop.kind as keyof typeof KIND_NAMES];
+        const bp = stop.breakpoint;
+        const n = debuggerState.breakpoints.findIndex((b) => b.id === bp.id);
+        const label = n >= 0 ? `Точка останова ${n + 1}` : "Точка останова";
+        const a = stop.access;
+        if (a?.operation === "write") {
+            return `${label}: запись ${hex(a.address, 4)} ← ${hex(a.value, 2)} (было ${hex(a.old ?? 0, 2)}), команда ${hex(a.pc, 4)}`;
+        }
+        if (a?.operation === "read") {
+            return `${label}: чтение ${hex(a.address, 4)} → ${hex(a.value, 2)}, команда ${hex(a.pc, 4)}`;
+        }
+        return `${label}: ${TYPE_NAMES[bp.type]} ${hex(bp.address, bp.type === "opcode" ? 2 : 4)}`;
+    }
+
+    // Digit groups split by a thin space: 13 407 078.
+    function num(n: number): string {
+        return n.toLocaleString("ru-RU").replace(/\s/g, "\u2009");
+    }
+
+    // T-states → milliseconds of emulated time at the CPU clock.
+    function ms(ticks: number): string {
+        return ((ticks * 1000) / dbg.machine.runner.FREQ).toLocaleString("ru-RU", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        }).replace(/\s/g, "\u2009");
+    }
+
+    const stop = $derived(debuggerState.stop);
+    const hitId = $derived(paused && stop?.kind === "breakpoint" ? stop.breakpoint?.id : undefined);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -93,6 +142,22 @@
         <button type="button" onclick={addNew}>+ Точка останова</button>
     </div>
 
+    <div class="status" class:running={!paused}>
+        {#if !paused}
+            <span class="reason">▶ Выполняется…</span>
+        {:else if stop}
+            <span class="reason" class:hit={stop.kind === "breakpoint"}>■ {stopReason(stop)}</span>
+            <span class="timing">
+                <span data-text="Тактов с предыдущей остановки">+{num(stop.deltaTicks)} т ({ms(stop.deltaTicks)} мс)</span>
+                <span data-text="Команд с предыдущей остановки">+{num(stop.deltaInstructions)} ком.</span>
+                <span class="stopwatch" data-text="Секундомер: тактов с последнего сброса">⏱ {num(stop.stopwatch)} т ({ms(stop.stopwatch)} мс)</span>
+                <button type="button" class="reset" data-text="Сбросить секундомер" onclick={() => dbg.resetStopwatch()}>⟲</button>
+            </span>
+        {:else}
+            <span class="reason">■ Пауза</span>
+        {/if}
+    </div>
+
     <div class="header">
         <span class="col-active">Вкл</span>
         <span class="col-type">Тип</span>
@@ -106,7 +171,7 @@
 
     <div class="rows">
         {#each debuggerState.breakpoints as bp (bp.id)}
-            <div class="row" class:inactive={!bp.active}>
+            <div class="row" class:inactive={!bp.active} class:hit={bp.id === hitId}>
                 <span class="col-active">
                     <input type="checkbox" checked={bp.active} onchange={() => toggleActive(bp)} />
                 </span>
@@ -218,6 +283,53 @@
     }
     .row.inactive {
         opacity: 0.5;
+    }
+    .row.hit {
+        background-color: #4a1a1a;
+        box-shadow: inset 3px 0 0 #f55;
+    }
+    .status {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        align-items: center;
+        padding: 3px 6px;
+        border-bottom: 1px solid #333;
+        color: #ccc;
+        min-height: 1.4em;
+    }
+    .status.running {
+        color: #6c6;
+    }
+    .status .reason.hit {
+        color: #f77;
+    }
+    .status .reason {
+        flex-basis: 100%;
+    }
+    .status .timing {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 12px;
+        align-items: center;
+        color: #999;
+    }
+    .status .timing > span {
+        white-space: nowrap;
+    }
+    .status .stopwatch {
+        color: #fc6;
+    }
+    .status button.reset {
+        font-family: monospace;
+        background: transparent;
+        color: #fc6;
+        border: 1px solid #554;
+        cursor: pointer;
+        padding: 0 4px;
+    }
+    .status button.reset:hover {
+        background-color: #554;
     }
     .rows {
         overflow: auto;

@@ -31,6 +31,29 @@ export interface BreakpointInput {
 
 export type BreakpointsListener = (breakpoints: Breakpoint[]) => void;
 
+export type StopKind = "breakpoint" | "step" | "step-over" | "step-out" | "run-to-cursor" | "pause" | "halt";
+
+// Why and when the machine last stopped under the debugger.
+export interface StopInfo {
+    kind: StopKind;
+    pc: number;
+    // The user breakpoint that stopped it (kind "breakpoint").
+    breakpoint?: { id: number; type: BreakpointType; address: number; length: number };
+    // For read/write breakpoints: the access and the instruction that made
+    // it (PC has already moved past that instruction).
+    access?: { operation: "read" | "write"; address: number; value: number; old?: number; pc: number };
+    // Runner totals at the stop.
+    ticks: number;
+    instructions: number;
+    // Since the previous stop (the length of the last run).
+    deltaTicks: number;
+    deltaInstructions: number;
+    // Ticks since the stopwatch was last reset.
+    stopwatch: number;
+}
+
+export type StopListener = (stop: StopInfo | null) => void;
+
 const STORAGE_KEY = "rk86:debugger:breakpoints";
 const STORAGE_VERSION = 1;
 
@@ -61,7 +84,13 @@ export default class Debugger {
     private stepOutSP: number | null = null;
     // Temporary breakpoints added by step over / run to cursor (not the
     // ones the user marked temporary in the editor).
-    private pendingIds = new Set<number>();
+    private pendingIds = new Map<number, "step-over" | "run-to-cursor">();
+
+    lastStop: StopInfo | null = null;
+    private stopListeners = new Set<StopListener>();
+    private stopwatchOrigin = 0;
+    private lastStopTicks = 0;
+    private lastStopInstructions = 0;
 
     // The instruction being executed: its opcode fetch range (reads there are
     // instruction fetch, not data reads) and SP before it ran.
@@ -69,6 +98,12 @@ export default class Debugger {
     private fetchLength = 0;
     private opcodeBefore = 0;
     private spBefore = 0;
+    // Read/write breakpoints already counted during this instruction, so a
+    // two-byte access (PUSH, SHLD, ...) counts as one hit.
+    private accessHits = new Set<number>();
+    // A read/write breakpoint stop, recorded in the "after" hook once the
+    // instruction has finished (so its ticks count in the stop totals).
+    private accessStop: Parameters<Debugger["stop"]>[0] | null = null;
 
     constructor(machine: Machine) {
         this.machine = machine;
@@ -219,6 +254,7 @@ export default class Debugger {
             this.spBefore = cpu.sp;
             this.fetchStart = cpu.pc;
             this.fetchLength = i8080_opcode(op, 0, 0).length;
+            if (this.accessHits.size) this.accessHits.clear();
 
             const guarded = this.resumeGuard === cpu.pc;
             this.resumeGuard = -1;
@@ -241,8 +277,14 @@ export default class Debugger {
         }
 
         this.fetchLength = 0;
+        if (this.accessStop) {
+            const reason = this.accessStop;
+            this.accessStop = null;
+            this.stop(reason);
+            return;
+        }
         if (this.stepping) {
-            this.stop();
+            this.stop({ kind: "step" });
             this.resumeGuard = cpu.pc;
             return;
         }
@@ -251,7 +293,7 @@ export default class Debugger {
             // step out started in has returned.
             const taken = cpu.sp === ((this.spBefore + 2) & 0xffff);
             if (taken && this.spBefore >= this.stepOutSP) {
-                this.stop();
+                this.stop({ kind: "step-out" });
                 this.resumeGuard = cpu.pc;
             }
         }
@@ -261,22 +303,34 @@ export default class Debugger {
     // the current instruction's own bytes are instruction fetch and do not
     // trip read breakpoints (exec breakpoints cover execution). A hit pauses
     // the runner, which stops after the current instruction completes.
-    onMemoryAccess(operation: "read" | "write", address: number): void {
-        if (!this.hasActiveReadWrite) return;
+    onMemoryAccess(operation: "read" | "write", address: number, value?: number): void {
+        // Already stopped by an earlier access of this instruction (PUSH,
+        // SHLD and others touch two bytes): one stop, one count.
+        if (!this.hasActiveReadWrite || this.machine.runner.paused) return;
         const addr = address & 0xffff;
         if (operation === "read" && ((addr - this.fetchStart) & 0xffff) < this.fetchLength) return;
         let hits: Breakpoint[] | null = null;
         for (const bp of this.breaks) {
             if (!bp.active || bp.type !== operation) continue;
-            if (addr >= bp.address && addr < bp.address + bp.length) (hits ??= []).push(bp);
+            if (addr < bp.address || addr >= bp.address + bp.length || this.accessHits.has(bp.id)) continue;
+            this.accessHits.add(bp.id);
+            (hits ??= []).push(bp);
         }
-        if (hits) this.fireAll(hits);
+        if (!hits) return;
+        const old = this.machine.memory.read_raw(addr);
+        const access =
+            operation === "write"
+                ? { operation, address: addr, value: (value ?? old) & 0xff, old, pc: this.fetchStart }
+                : { operation, address: addr, value: old, pc: this.fetchStart };
+        this.fireAll(hits, access);
     }
 
     // Counts a hit on each breakpoint; stops if any of them reached its
     // count. Returns true if it stopped.
-    private fireAll(hits: Breakpoint[]): boolean {
+    private fireAll(hits: Breakpoint[], access?: StopInfo["access"]): boolean {
         let stop = false;
+        let reason: Omit<StopInfo, "pc" | "ticks" | "instructions" | "deltaTicks" | "deltaInstructions" | "stopwatch"> | null =
+            null;
         for (const bp of hits) {
             if (bp.count > 0) {
                 bp.hits += 1;
@@ -284,6 +338,18 @@ export default class Debugger {
                 bp.hits = 0;
             }
             stop = true;
+            const pending = this.pendingIds.get(bp.id);
+            if (!reason || (reason.kind !== "breakpoint" && !pending)) {
+                // A user breakpoint wins over a step-over / run-to-cursor
+                // temporary at the same place.
+                reason = pending
+                    ? { kind: pending }
+                    : {
+                          kind: "breakpoint",
+                          breakpoint: { id: bp.id, type: bp.type, address: bp.address, length: bp.length },
+                          access,
+                      };
+            }
             if (bp.temp) {
                 const i = this.breaks.indexOf(bp);
                 if (i >= 0) this.breaks.splice(i, 1);
@@ -292,19 +358,67 @@ export default class Debugger {
                 this.save();
             }
         }
-        if (stop) this.stop();
-        else this.notify();
+        if (!reason) this.notify();
+        else if (access) {
+            // Mid-instruction: pause now, so the runner stops after this
+            // instruction, and record the stop when it has finished.
+            this.accessStop = reason;
+            if (!this.machine.runner.paused) this.machine.pause(true);
+        } else this.stop(reason);
         return stop;
     }
 
     // Stops the machine and cancels every pending run command, including
     // temporary breakpoints left by step over / step out / run to cursor
     // when something else stopped first.
-    private stop(): void {
+    private stop(reason: Pick<StopInfo, "kind" | "breakpoint" | "access">): void {
         this.clearPending();
+        this.record(reason);
         if (!this.machine.runner.paused) this.machine.pause(true);
         this.machine.ui.refreshDebugger?.();
         this.notify();
+    }
+
+    private record(reason: Pick<StopInfo, "kind" | "breakpoint" | "access">): void {
+        const { cpu, runner } = this.machine;
+        const ticks = runner.total_ticks;
+        const instructions = runner.total_instructions;
+        this.lastStop = {
+            ...reason,
+            pc: cpu.pc,
+            ticks,
+            instructions,
+            deltaTicks: ticks - this.lastStopTicks,
+            deltaInstructions: instructions - this.lastStopInstructions,
+            stopwatch: ticks - this.stopwatchOrigin,
+        };
+        this.lastStopTicks = ticks;
+        this.lastStopInstructions = instructions;
+        this.notifyStop();
+    }
+
+    // Records a stop the debugger did not cause: a manual pause or a HLT
+    // trap. Cancels pending step / step over / step out / run to cursor.
+    recordStop(kind: "pause" | "halt"): void {
+        this.cancel();
+        this.record({ kind });
+    }
+
+    // Restarts the stopwatch from the current tick.
+    resetStopwatch(): void {
+        this.stopwatchOrigin = this.machine.runner.total_ticks;
+        if (this.lastStop) this.lastStop = { ...this.lastStop, stopwatch: this.lastStop.ticks - this.stopwatchOrigin };
+        this.notifyStop();
+    }
+
+    subscribeStop(listener: StopListener): () => void {
+        this.stopListeners.add(listener);
+        listener(this.lastStop);
+        return () => this.stopListeners.delete(listener);
+    }
+
+    private notifyStop(): void {
+        for (const l of this.stopListeners) l(this.lastStop);
     }
 
     private clearPending(): void {
@@ -332,7 +446,7 @@ export default class Debugger {
     // hasActiveReadWrite is true.
     attach(): void {
         this.machine.runner.tracer = (when) => this.onInstruction(when as "before" | "after");
-        this.machine.memory.tracer = (op, addr) => this.onMemoryAccess(op, addr);
+        this.machine.memory.tracer = (op, addr, value) => this.onMemoryAccess(op, addr, value);
     }
 
     detach(): void {
@@ -340,6 +454,7 @@ export default class Debugger {
         this.machine.memory.tracer = null;
         this.cancel();
         this.resumeGuard = -1;
+        this.accessStop = null;
     }
 
     // ---- Stepping ------------------------------------------------------
@@ -362,7 +477,7 @@ export default class Debugger {
         }
         this.clearPending();
         const next = (cpu.pc + i8080_opcode(op, 0, 0).length) & 0xffff;
-        this.pendingIds.add(this.add({ type: "exec", address: next, temp: true, sp: cpu.sp }).id);
+        this.pendingIds.set(this.add({ type: "exec", address: next, temp: true, sp: cpu.sp }).id, "step-over");
         this.resume();
     }
 
@@ -377,7 +492,7 @@ export default class Debugger {
 
     runToCursor(addr: number): void {
         this.clearPending();
-        this.pendingIds.add(this.add({ type: "exec", address: addr & 0xffff, temp: true }).id);
+        this.pendingIds.set(this.add({ type: "exec", address: addr & 0xffff, temp: true }).id, "run-to-cursor");
         this.resume();
     }
 

@@ -253,7 +253,19 @@ on every build/dev.
   the debugger's own temp bps. After a stop *before* an
   instruction, resume runs that instruction once without checks
   (guard keyed on PC). Read bps ignore the current instruction's
-  own fetch bytes. Persisted in `localStorage` under
+  own fetch bytes, and a read/write bp counts at most once per
+  instruction. Stop reason: `lastStop` (`StopInfo`: kind
+  breakpoint|step|step-over|step-out|run-to-cursor|pause|halt, the
+  bp, for read/write the access with value/old value and the PC of
+  the accessing instruction, tick/instruction deltas since the
+  previous stop, stopwatch ticks), pushed through
+  `subscribeStop()` into `debuggerState.stop` and shown as the
+  status line of `BreakpointEditor.svelte` (the hit bp row is
+  highlighted). Read/write stops are recorded in the "after" hook,
+  once the instruction finished. `recordStop("pause"|"halt")` is
+  called by the page on a manual pause and by the HLT trap
+  (`ui.openDebugger`); `resetStopwatch()` restarts the stopwatch.
+  Persisted in `localStorage` under
   `rk86:debugger:breakpoints` (schema-versioned; `temp` and
   `hits` excluded).
 - Tracer attaches only while the debugger panel is visible —
