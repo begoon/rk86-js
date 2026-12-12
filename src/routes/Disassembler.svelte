@@ -1320,11 +1320,16 @@
     }
     .toolbar {
         padding: 2px 4px;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        white-space: nowrap;
     }
     .toolbar button {
         font-family: monospace;
         font-size: 1.1em;
-        width: 1.8em;
+        width: 1.4em;
+        padding: 0;
     }
     .toolbar input.addr-input {
         width: calc(9ch + 4px);
@@ -1539,7 +1544,7 @@
         color: #555;
     }
     .names-toggle {
-        margin-left: 8px;
+        margin-left: 6px;
         font-family: monospace;
         color: #ccc;
         display: inline-flex;
@@ -1548,8 +1553,9 @@
         cursor: pointer;
         user-select: none;
     }
-    .names-toggle input {
+    .toolbar .names-toggle input {
         margin: 0;
+        padding: 0;
         cursor: pointer;
     }
     .pc-jump {
