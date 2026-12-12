@@ -369,7 +369,11 @@ on every build/dev.
 - Disassembler code+data row counts autosize via ResizeObserver
   (pane `clientHeight / line height`), with the regs row pinned
   in the middle by flexbox (`.disasm` flex column, panes
-  `flex: 1 1 0`). Data view shows 16 bytes per row.
+  `flex: 1 1 0`). Data view shows 16 bytes per row. The code pane
+  has fixed column widths (chars 5ch, operands 24ch = "D, FFFF" + the
+  longest Monitor name, hints 17ch) and a fixed width up to the end of
+  the hint column (73ch, shrinking on narrow windows through the
+  `minmax(0, max-content)` grid track); longer lines scroll sideways.
 - Frozen states live in IndexedDB (`rk86` db, `freezes` store)
   via `src/lib/web/freeze_store.ts` — not localStorage,
   because each freeze (snapshot JSON + PNG thumbnail) easily

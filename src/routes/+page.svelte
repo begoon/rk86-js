@@ -1508,7 +1508,7 @@
         flex: 1;
         min-height: 0;
         display: grid;
-        grid-template-columns: 1fr auto auto;
+        grid-template-columns: 1fr auto minmax(0, max-content);
         grid-template-rows: auto auto 1fr;
         gap: 0;
         width: 100%;

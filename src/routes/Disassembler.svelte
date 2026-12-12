@@ -1214,10 +1214,16 @@
         min-height: 0;
         border-left: 1px solid #333;
     }
+    /* Fixed width up to the end of the comment column, whatever the
+       code on screen; longer lines (source text, long hints) scroll. */
     .disasm-code {
         grid-row: 1 / 4;
         grid-column: 3;
         padding-right: 12px;
+        width: calc(73ch + 12px);
+        max-width: 100%;
+        box-sizing: border-box;
+        min-width: 0;
     }
     .disasm-regs-data {
         grid-row: 3;
@@ -1228,6 +1234,15 @@
         flex: 1 1 0;
         min-height: 0;
         overflow: hidden;
+    }
+    .code.pane {
+        overflow-x: auto;
+    }
+    .code.pane .code-line,
+    .code.pane .label-line {
+        width: max-content;
+        min-width: 100%;
+        box-sizing: border-box;
     }
     .registers {
         padding: 2px 4px;
@@ -1472,6 +1487,11 @@
     .chars {
         color: #aaa;
         white-space: pre;
+        /* " xyz ": some byte glyphs are not exactly 1ch wide. */
+        display: inline-block;
+        width: 5ch;
+        overflow: hidden;
+        vertical-align: bottom;
     }
     .cmd {
         color: white;
@@ -1503,11 +1523,17 @@
     .arg-code:hover, .arg-data:hover {
         text-decoration: underline;
     }
+    /* Fixed column widths, so the hint and source columns line up on
+       every line; a longer operand only pushes its own line, and the
+       code pane scrolls sideways. 24ch fits "D, FFFF" or "FFFF" plus a
+       Monitor name; 17ch fits "[FFFF] ↓ 11t/5t". */
     .args {
         display: inline-block;
-        min-width: 9ch;
+        min-width: 24ch;
     }
     .hint {
+        display: inline-block;
+        min-width: 17ch;
         margin-left: 6px;
     }
     .hint::before {
