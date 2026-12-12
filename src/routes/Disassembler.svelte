@@ -314,6 +314,27 @@
         debuggerState.symbolsVersion++;
     }
 
+    // Tooltips for the F register bits (and IFF).
+    const FLAG_INFO: Record<string, string> = {
+        S: "S — знак, бит 7 (80h): копия старшего бита результата; 1 — результат отрицательный. Условия P / M (JP, JM, CP, CM, RP, RM)",
+        Z: "Z — ноль, бит 6 (40h): 1, если результат равен нулю. Условия NZ / Z (JNZ, JZ, CNZ, CZ, RNZ, RZ)",
+        H: "H — полуперенос (AC), бит 4 (10h): перенос из бита 3 в бит 4. Нужен только для DAA",
+        P: "P — чётность, бит 2 (04h): 1, если в результате чётное число единиц. Условия PO / PE (JPO, JPE, CPO, CPE, RPO, RPE)",
+        C: "C — перенос, бит 0 (01h): перенос из бита 7 при сложении, заём при вычитании и сравнении, выдвинутый бит при сдвигах. Условия NC / C (JNC, JC, CNC, CC, RNC, RC)",
+        I: "I — разрешение прерываний (IFF): EI ставит, DI сбрасывает. Не входит в F. На РК86 этот выход управляет звуком",
+        "0": "Бит 5 или бит 3 регистра F: всегда 0",
+        "1": "Бит 1 регистра F: всегда 1",
+    };
+
+    function flagByteTitle(f: number): string {
+        const bits = ["S", "Z", "0", "H", "0", "P", "1", "C"];
+        const rows = bits.map((name, i) => {
+            const bit = 7 - i;
+            return `бит ${bit}  ${name}  ${(f >> bit) & 1}`;
+        });
+        return [`F = ${hex8(f)}h = ${f.toString(2).padStart(8, "0")}b`, ...rows, "Заглавная буква — флаг установлен, строчная — сброшен"].join("\n");
+    }
+
     const exprContext = () => machineContext(cpu, (a) => memory.read_raw(a), (n) => symbols.lookup(n));
 
     let codeInputError = $state("");
@@ -1045,9 +1066,9 @@
         {@render reg8("A", regsView.a, changes.a)}
         <span class="reg-binary">[{regsView.a.toString(2).padStart(8, "0")}]</span>
         <span class="flags">
-            <span class="reg-label" class:changed={changes.f}>F</span>:{@render flag("S", regsView.sf, () => toggleFlag("sf"))}{@render flag("Z", regsView.zf, () => toggleFlag("zf"))}<span class="flag-unused">0</span>{@render flag("H", regsView.hf, () => toggleFlag("hf"))}<span class="flag-unused">0</span>{@render flag("P", regsView.pf, () => toggleFlag("pf"))}<span class="flag-unused">1</span>{@render flag("C", regsView.cf, () => toggleFlag("cf"))}
-            <span class="reg-binary">[{hex8(regsView.fByte)}]</span>
-            <span class="psw"><span class="reg-label" class:changed={changes.psw}>PSW</span>:{hex16(regsView.psw)}</span>
+            <span class="reg-label" class:changed={changes.f}>F</span>:{@render flag("S", regsView.sf, () => toggleFlag("sf"))}{@render flag("Z", regsView.zf, () => toggleFlag("zf"))}<span class="flag-unused" title={FLAG_INFO["0"]}>0</span>{@render flag("H", regsView.hf, () => toggleFlag("hf"))}<span class="flag-unused" title={FLAG_INFO["0"]}>0</span>{@render flag("P", regsView.pf, () => toggleFlag("pf"))}<span class="flag-unused" title={FLAG_INFO["1"]}>1</span>{@render flag("C", regsView.cf, () => toggleFlag("cf"))}
+            <span class="reg-binary" title={flagByteTitle(regsView.fByte)}>[{hex8(regsView.fByte)}]</span>
+            <span class="psw" title="PSW — пара A:F (A старший байт, F младший); её кладёт в стек PUSH PSW и снимает POP PSW"><span class="reg-label" class:changed={changes.psw}>PSW</span>:{hex16(regsView.psw)}</span>
             <span class="iff">{@render flag("I", regsView.iff, () => toggleFlag("iff"))}</span>
         </span>
         <br />
@@ -1197,7 +1218,13 @@
 {#snippet flag(ch: string, bit: number, toggle: () => void)}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <span class="flag-bit" class:flag-set={bit} class:flag-unset={!bit} onclick={toggle}>{bit ? ch : ch.toLowerCase()}</span>
+    <span
+        class="flag-bit"
+        class:flag-set={bit}
+        class:flag-unset={!bit}
+        title={`${FLAG_INFO[ch]}\nСейчас ${bit} (${bit ? "заглавная" : "строчная"} буква). Клик — переключить.`}
+        onclick={toggle}>{bit ? ch : ch.toLowerCase()}</span
+    >
 {/snippet}
 
 <style>
