@@ -4,6 +4,8 @@
     import { evaluate, machineContext } from "#lib/core/rk86_expr";
     import type { Symbols } from "#lib/core/rk86_symbols";
     import CallStack from "./CallStack.svelte";
+    import MemorySearch from "./MemorySearch.svelte";
+    import Peripherals from "./Peripherals.svelte";
     import { debuggerState } from "./state.svelte";
 
     let {
@@ -79,8 +81,16 @@
         dbg.update(bp.id, { address: v });
     }
 
-    type Tab = "bp" | "stack";
+    type Tab = "bp" | "stack" | "search" | "periph";
     let tab = $state<Tab>("bp");
+
+    // Breakpoints whose condition line is open (always open when set).
+    let conditionOpen = $state<Record<number, boolean>>({});
+
+    function commitCondition(bp: Breakpoint, raw: string) {
+        dbg.update(bp.id, { condition: raw });
+        dbg.conditionErrors.delete(bp.id);
+    }
 
     function commitLength(bp: Breakpoint, raw: string) {
         const n = parseInt(raw, 10);
@@ -190,10 +200,16 @@
     <div class="tabs">
         <button type="button" class:active={tab === "bp"} onclick={() => (tab = "bp")}>Точки останова ({debuggerState.breakpoints.length})</button>
         <button type="button" class:active={tab === "stack"} onclick={() => (tab = "stack")}>Стек вызовов</button>
+        <button type="button" class:active={tab === "search"} onclick={() => (tab = "search")}>Поиск</button>
+        <button type="button" class:active={tab === "periph"} onclick={() => (tab = "periph")}>Периферия</button>
     </div>
 
     {#if tab === "stack"}
         <CallStack memory={dbg.machine.memory} cpu={dbg.machine.cpu} {symbols} {paused} {ongotocode} {ongotodata} />
+    {:else if tab === "search"}
+        <MemorySearch {dbg} {symbols} {paused} {ongotodata} {ongotocode} />
+    {:else if tab === "periph"}
+        <Peripherals machine={dbg.machine} {paused} {ongotodata} />
     {:else}
     <div class="header">
         <span class="col-active">Вкл</span>
@@ -204,6 +220,7 @@
         <span class="col-hits">Попад.</span>
         <span class="col-temp">Врем.</span>
         <span class="col-del"></span>
+        <span class="col-cond"></span>
     </div>
 
     <div class="rows">
@@ -258,7 +275,30 @@
                 <span class="col-del">
                     <button type="button" class="del" onclick={() => remove(bp)} data-text="Удалить">×</button>
                 </span>
+                <span class="col-cond">
+                    <button
+                        type="button"
+                        class="cond-toggle"
+                        class:set={bp.condition}
+                        title={bp.condition ? `Условие: ${bp.condition}` : "Добавить условие"}
+                        onclick={() => (conditionOpen = { ...conditionOpen, [bp.id]: !conditionOpen[bp.id] })}
+                    >?</button>
+                </span>
             </div>
+            {#if bp.condition || conditionOpen[bp.id]}
+                {@const err = debuggerState.breakpoints && dbg.conditionErrors.get(bp.id)}
+                <div class="cond-row" class:inactive={!bp.active}>
+                    <span class="dim">если</span>
+                    <input
+                        type="text"
+                        class:error={err}
+                        value={bp.condition ?? ""}
+                        placeholder={bp.type === "read" || bp.type === "write" ? "VAL==0 && %A>10" : "%A==20 && HL>=76D0"}
+                        title={err ?? "Условие (выражение): ==, !=, <, >, &&, ||, !, [слово], {байт}, %регистр; VAL — прочитанный/записанный байт. Пусто — всегда."}
+                        onchange={(e) => commitCondition(bp, e.currentTarget.value)}
+                    />
+                </div>
+            {/if}
         {/each}
         {#if debuggerState.breakpoints.length === 0}
             <div class="empty">Нет точек останова. Нажмите «+ Точка останова» или F9 в окне кода.</div>
@@ -309,8 +349,8 @@
     .header,
     .row {
         display: grid;
-        /* active | type | addr/opcode | len | count | hits | temp | del */
-        grid-template-columns: 32px 80px 80px 50px 50px 60px 50px 28px;
+        /* active | type | addr/opcode | len | count | hits | temp | del | cond */
+        grid-template-columns: 32px 74px 72px 50px 50px 48px 44px 28px 24px;
         gap: 4px;
         align-items: center;
         padding: 2px 4px;
@@ -348,6 +388,37 @@
     .row input.error {
         border-color: #f55;
         background-color: #422;
+    }
+    .cond-row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 0 4px 3px 40px;
+    }
+    .cond-row input {
+        flex: 1;
+        font-family: monospace;
+        background-color: #111;
+        color: #fc6;
+        border: 1px solid #333;
+        padding: 1px 3px;
+    }
+    .cond-row input.error {
+        border-color: #f55;
+    }
+    .cond-row.inactive {
+        opacity: 0.5;
+    }
+    button.cond-toggle {
+        background: transparent;
+        color: #777;
+        border: 1px solid #444;
+        cursor: pointer;
+        padding: 0 4px;
+    }
+    button.cond-toggle.set {
+        color: #fc6;
+        border-color: #a83;
     }
     .row.hit {
         background-color: #4a1a1a;

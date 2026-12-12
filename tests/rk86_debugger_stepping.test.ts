@@ -338,3 +338,43 @@ test("recordStop marks a manual pause and cancels a pending step over", () => {
     expect(dbg.lastStop).toMatchObject({ kind: "pause", pc: 0x0010, deltaInstructions: 30 });
     expect(seen).toEqual([undefined, "pause"]);
 });
+
+test("conditional breakpoints: exec with registers, write with VAL", () => {
+    // 0000: INR A ; JMP 0000
+    const { machine, cpu, dbg } = setup({ 0x0000: [0x3c, 0xc3, 0x00, 0x00] }, 0);
+    dbg.add({ type: "exec", address: 0x0000, condition: "%A==3" });
+    dbg.go();
+    run(machine);
+    expect(cpu.a()).toBe(3);
+    for (const bp of dbg.list().slice()) dbg.remove(bp.id);
+
+    // 0100: INR A ; STA 7100 ; JMP 0100
+    const m2 = setup({ 0x0100: [0x3c, 0x32, 0x00, 0x71, 0xc3, 0x00, 0x01] }, 0x100);
+    m2.dbg.add({ type: "write", address: 0x7100, condition: "VAL==7" });
+    m2.dbg.go();
+    run(m2.machine);
+    expect(m2.memory.buf[0x7100]).toBe(7);
+    expect(m2.dbg.lastStop).toMatchObject({ access: { value: 7 } });
+});
+
+test("a broken condition stops and reports the error", () => {
+    const { machine, dbg } = setup({ 0x0000: [0x00, 0x00] }, 0);
+    const bp = dbg.add({ type: "exec", address: 0x0001, condition: "nosuch==1" });
+    dbg.go();
+    run(machine);
+    expect(machine.cpu.pc).toBe(1);
+    expect(dbg.conditionErrors.get(bp.id)).toContain("nosuch");
+});
+
+test("heatmap counts executed opcodes, data reads and writes (not fetch)", () => {
+    // 0000: LDA 0010 ; STA 0011 ; NOP
+    const { machine, dbg } = setup({ 0x0000: [0x3a, 0x10, 0x00, 0x32, 0x11, 0x00, 0x00] }, 0);
+    dbg.setHeatmap(true);
+    dbg.add({ type: "exec", address: 0x0006 });
+    dbg.go();
+    run(machine);
+    const h = dbg.heat!;
+    expect([h.exec[0], h.exec[3], h.exec[1]]).toEqual([1, 1, 0]);
+    expect([h.read[0x10], h.read[0], h.read[1]]).toEqual([1, 0, 0]);
+    expect(h.write[0x11]).toBe(1);
+});

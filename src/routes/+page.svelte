@@ -310,6 +310,8 @@
                 debuggerState.stop = stop;
             });
             symbols = new Symbols(machine.memory.profile);
+            const symbolTable = symbols;
+            dbg.symbolLookup = (name) => symbolTable.lookup(name);
             const saved = loadSymbolFile();
             if (saved) {
                 try {
@@ -989,6 +991,7 @@
                 <MemoryMap
                     bind:this={memoryMapRef}
                     memory={machine.memory}
+                    {dbg}
                     ongotodata={(addr) => disassemblerRef?.gotoDataCentered(addr)}
                     ongotocode={(addr) => disassemblerRef?.navigateCode(addr)}
                 />
