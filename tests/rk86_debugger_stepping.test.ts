@@ -21,6 +21,7 @@ function buildMachine(program: Record<number, number[]>) {
             buf[addr & 0xffff] = value & 0xff;
         },
         read_raw: (addr: number) => buf[addr & 0xffff],
+        write_raw: (addr: number, value: number) => void (buf[addr & 0xffff] = value & 0xff),
     };
     const io = { input: () => 0, output: () => {}, interrupt: () => {} };
     const cpu = new I8080({ memory, io } as never);
@@ -377,4 +378,82 @@ test("heatmap counts executed opcodes, data reads and writes (not fetch)", () =>
     expect([h.exec[0], h.exec[3], h.exec[1]]).toEqual([1, 1, 0]);
     expect([h.read[0x10], h.read[0], h.read[1]]).toEqual([1, 0, 0]);
     expect(h.write[0x11]).toBe(1);
+});
+
+test("history records instructions and step back undoes registers, memory and ticks", () => {
+    // 0000: MVI A,42 ; STA 7100 ; PUSH B ; NOP
+    const { machine, cpu, dbg, memory, runner } = setup({ 0x0000: [0x3e, 0x42, 0x32, 0x00, 0x71, 0xc5, 0x00] }, 0);
+    memory.buf[0x7100] = 0x11;
+    cpu.set_b(0xab);
+    cpu.set_c(0xcd);
+    dbg.setRecording(true, 100);
+    dbg.add({ type: "exec", address: 0x0006 });
+    dbg.go();
+    run(machine);
+    expect(cpu.pc).toBe(6);
+    expect(dbg.history!.size).toBe(3);
+    expect(dbg.history!.get(0)).toMatchObject({ pc: 0x0005, bytes: [0xc5, 0x00, 0x00], writes: [{ address: 0x6fff, old: 0 }, { address: 0x6ffe, old: 0 }] });
+    const ticks = runner.total_ticks;
+
+    expect(dbg.stepBack()).toBe(true); // undo PUSH B
+    expect(cpu.pc).toBe(5);
+    expect(cpu.sp).toBe(0x7000);
+    expect(runner.total_ticks).toBe(ticks - 11);
+    expect(dbg.stepBack()).toBe(true); // undo STA
+    expect(memory.buf[0x7100]).toBe(0x11);
+    expect(dbg.stepBack()).toBe(true); // undo MVI
+    expect(cpu.a()).toBe(0);
+    expect(cpu.pc).toBe(0);
+    expect(dbg.lastStop?.kind).toBe("step-back");
+    expect(dbg.stepBack()).toBe(false);
+
+    // Running forward again replays the same instructions.
+    dbg.go();
+    run(machine);
+    expect(cpu.pc).toBe(6);
+    expect(memory.buf[0x7100]).toBe(0x42);
+});
+
+test("history does not record an instruction a breakpoint stopped before", () => {
+    const { machine, dbg } = setup({ 0x0000: [0x00, 0x00, 0x00] }, 0);
+    dbg.setRecording(true, 10);
+    dbg.add({ type: "exec", address: 0x0002 });
+    dbg.go();
+    run(machine);
+    expect(dbg.history!.size).toBe(2);
+    expect(dbg.history!.get(0)!.pc).toBe(1);
+});
+
+test("history ring keeps the newest entries", () => {
+    // Endless NOPs.
+    const { machine, dbg } = setup({}, 0);
+    dbg.setRecording(true, 4);
+    dbg.go();
+    run(machine, 10);
+    expect(dbg.history!.size).toBe(4);
+    expect([0, 1, 2, 3].map((n) => dbg.history!.get(n)!.pc)).toEqual([9, 8, 7, 6]);
+});
+
+test("breakpoints are kept per program", () => {
+    const store = new Map<string, string>();
+    const saved = globalThis.localStorage;
+    globalThis.localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+        removeItem: (k: string) => void store.delete(k),
+    } as Storage;
+    try {
+        const { dbg } = setup({}, 0);
+        dbg.add({ type: "exec", address: 0x1111 });
+        dbg.setProgram("GAME.RK");
+        expect(dbg.list()).toHaveLength(0);
+        dbg.add({ type: "exec", address: 0x2222 });
+        dbg.setProgram("");
+        expect(dbg.list().map((b) => b.address)).toEqual([0x1111]);
+        dbg.setProgram("GAME.RK");
+        expect(dbg.list().map((b) => b.address)).toEqual([0x2222]);
+        expect([...store.keys()].sort()).toEqual(["rk86:debugger:breakpoints", "rk86:debugger:breakpoints:GAME.RK"]);
+    } finally {
+        globalThis.localStorage = saved;
+    }
 });

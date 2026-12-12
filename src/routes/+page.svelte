@@ -14,6 +14,10 @@
     import { main as boot, type HostCallbacks } from "#lib/web/boot";
     import Debugger from "#lib/core/rk86_debugger";
     import { Symbols } from "#lib/core/rk86_symbols";
+    import type { BreakpointType } from "#lib/core/rk86_debugger";
+    import { evaluate, machineContext } from "#lib/core/rk86_expr";
+    import { assembleAt, parsePattern, searchMemory } from "#lib/core/rk86_search";
+    import { i8080_opcode } from "#lib/core/i8080_disasm";
     import { loadSymbolFile, saveSymbolFile } from "#lib/web/symbols_store";
     import { rk86_snapshot, rk86_snapshot_restore } from "#lib/core/rk86_snapshot";
     import {
@@ -271,8 +275,17 @@
                 console.error("ошибка при инициализации эмулятора");
                 return;
             }
+            // The runner reports every instruction; the table needs one
+            // update per frame.
+            let visualizerOpcode = -1;
+            let visualizerFrame = 0;
             m.ui.on_visualizer_hit = (opcode: number) => {
-                ui.visualizerOpcode = opcode;
+                visualizerOpcode = opcode;
+                if (visualizerFrame) return;
+                visualizerFrame = requestAnimationFrame(() => {
+                    visualizerFrame = 0;
+                    ui.visualizerOpcode = visualizerOpcode;
+                });
             };
             m.ui.on_pause_changed = (value: boolean) => {
                 paused = value;
@@ -312,15 +325,8 @@
             symbols = new Symbols(machine.memory.profile);
             const symbolTable = symbols;
             dbg.symbolLookup = (name) => symbolTable.lookup(name);
-            const saved = loadSymbolFile();
-            if (saved) {
-                try {
-                    symbols.load(saved.file, saved.text);
-                } catch {
-                    saveSymbolFile(null);
-                }
-            }
-            debuggerState.symbolsVersion++;
+            restoreSymbols("");
+            exposeDebugApi();
         });
     });
 
@@ -491,6 +497,11 @@
             if (e.key === "F10") {
                 e.preventDefault();
                 if (paused) dbg.stepOver();
+                return;
+            }
+            if (e.key === "F7") {
+                e.preventDefault();
+                if (paused) dbg.stepBack();
                 return;
             }
             if (e.key === "F9") {
@@ -732,18 +743,143 @@
         }
     });
 
+    // Restores the symbol file saved for a program (or none).
+    function restoreSymbols(program: string) {
+        if (!symbols) return;
+        symbols.clearUser();
+        const saved = loadSymbolFile(program);
+        if (saved) {
+            try {
+                symbols.load(saved.file, saved.text);
+            } catch {
+                saveSymbolFile(program, null);
+            }
+        }
+        debuggerState.symbolsVersion++;
+    }
+
+    // Breakpoints and symbols follow the loaded program.
+    $effect(() => {
+        const program = ui.selectedFileName;
+        const debug = dbg;
+        if (!debug) return;
+        untrack(() => {
+            if (program === debuggerState.program) return;
+            debug.setProgram(program);
+            debuggerState.program = program;
+            restoreSymbols(program);
+        });
+    });
+
+    // window.rk86dbg: the debugger from the browser console (help()).
+    function exposeDebugApi() {
+        if (!machine || !dbg || !symbols) return;
+        const m = machine;
+        const d = dbg;
+        const sym = symbols;
+        const ctx = () => machineContext(m.cpu, (a) => m.memory.read_raw(a), (n) => sym.lookup(n));
+        const addr = (x: number | string) => (typeof x === "number" ? x & 0xffff : evaluate(x, ctx()));
+        const h4 = (v: number) => v.toString(16).toUpperCase().padStart(4, "0");
+        const h2 = (v: number) => v.toString(16).toUpperCase().padStart(2, "0");
+        const api = {
+            help: () =>
+                [
+                    "rk86dbg — отладчик РК86 из консоли. Адреса — числа или выражения: 'F809', 'HL', '[SP]', 'putc+3'.",
+                    "  regs()                       регистры",
+                    "  peek(addr, n=16)             байты памяти",
+                    "  poke(addr, bytes)            записать байты (массив или '3E 05')",
+                    "  dis(addr='PC', n=10)         дизассемблировать",
+                    "  eval(expr)                   вычислить выражение",
+                    "  bp(addr, type='exec', cond)  точка останова (exec|read|write|opcode)",
+                    "  bps(), del(id)               список / удалить",
+                    "  go(), pause(), step(), over(), out(), back()",
+                    "  asm(addr, 'mvi a,5; ret')    ассемблировать в память",
+                    "  find('3E ?? CD'|'\"TEXT\"')    поиск в памяти",
+                    "  trace(n=20)                  последние команды (нужна запись на вкладке «Трасса»)",
+                    "  stop()                       почему остановился",
+                ].join("\n"),
+            regs: (): Record<string, string> => {
+                const r = ctx();
+                const names = ["A", "F", "BC", "DE", "HL", "SP", "PC"];
+                return Object.fromEntries(names.map((n) => [n, (n.length === 1 ? h2 : h4)(r.register(n)!)]));
+            },
+            peek: (a: number | string, n = 16) => {
+                const at = addr(a);
+                return Array.from({ length: n }, (_, i) => h2(m.memory.read_raw((at + i) & 0xffff))).join(" ");
+            },
+            poke: (a: number | string, bytes: number[] | string) => {
+                const at = addr(a);
+                const list = typeof bytes === "string" ? bytes.trim().split(/\s+/).map((b) => parseInt(b, 16)) : bytes;
+                list.forEach((b, i) => m.memory.write_raw((at + i) & 0xffff, b & 0xff));
+                disassemblerRef?.refresh();
+                return list.length;
+            },
+            dis: (a: number | string = "PC", n = 10) => {
+                let at = addr(a);
+                const out: string[] = [];
+                for (let i = 0; i < n; i++) {
+                    const b = [0, 1, 2].map((k) => m.memory.read_raw((at + k) & 0xffff));
+                    const d = i8080_opcode(b[0], b[1], b[2]);
+                    const label = sym.at(at)?.name;
+                    const ops = [d.arg1, d.arg2].filter(Boolean).join(", ");
+                    out.push(`${h4(at)}  ${b.slice(0, d.length).map(h2).join(" ").padEnd(9)} ${d.cmd} ${ops}${label ? `   ; ${label}` : ""}`);
+                    at = (at + d.length) & 0xffff;
+                }
+                return out.join("\n");
+            },
+            eval: (expr: string) => h4(evaluate(expr, ctx())),
+            bp: (a: number | string, type: BreakpointType = "exec", condition?: string) =>
+                d.add({ type, address: type === "opcode" ? Number(typeof a === "string" ? parseInt(a, 16) : a) : addr(a), condition }).id,
+            bps: () => d.list().map((b) => ({ id: b.id, type: b.type, address: h4(b.address), condition: b.condition ?? "", active: b.active })),
+            del: (id: number) => d.remove(id),
+            go: () => d.go(),
+            pause: () => {
+                m.pause(true);
+                d.recordStop("pause");
+                disassemblerRef?.refresh();
+            },
+            step: () => d.step(),
+            over: () => d.stepOver(),
+            out: () => d.stepOut(),
+            back: () => d.stepBack(),
+            asm: (a: number | string, text: string) => {
+                const at = addr(a);
+                const bytes = assembleAt(at, text);
+                bytes.forEach((b, i) => m.memory.write_raw((at + i) & 0xffff, b));
+                disassemblerRef?.refresh();
+                return bytes.map(h2).join(" ");
+            },
+            find: (pattern: string) => searchMemory((a) => m.memory.read_raw(a), parsePattern(pattern)).map(h4),
+            trace: (n = 20) => {
+                const h = d.history;
+                if (!h) return "запись выключена: вкладка «Трасса» → «Записывать» или rk86dbg.record(true)";
+                const out: string[] = [];
+                for (let k = Math.min(n, h.size) - 1; k >= 0; k--) {
+                    const e = h.get(k)!;
+                    const x = i8080_opcode(e.bytes[0], e.bytes[1], e.bytes[2]);
+                    out.push(`${h4(e.pc)}  ${x.cmd} ${[x.arg1, x.arg2].filter(Boolean).join(", ")}`.padEnd(24) + ` A=${h2(e.regs[7])} HL=${h4((e.regs[4] << 8) | e.regs[5])} SP=${h4(e.sp)}`);
+                }
+                return out.join("\n");
+            },
+            record: (on = true) => d.setRecording(on),
+            stop: () => d.lastStop,
+            machine: m,
+        };
+        (window as unknown as { rk86dbg: typeof api }).rk86dbg = api;
+    }
+
     // Loads a symbol file (.asm source or symbol list); null clears it.
     async function loadSymbols(file: File | null) {
         if (!symbols) return;
         if (file === null) {
             symbols.clearUser();
-            saveSymbolFile(null);
+            saveSymbolFile(debuggerState.program, null);
             machine?.log("символы убраны");
         } else {
             const text = await file.text();
             try {
                 const n = symbols.load(file.name, text);
-                saveSymbolFile(file.name, text);
+                saveSymbolFile(debuggerState.program, file.name, text);
                 machine?.log(`загружено символов: ${n} (${file.name})`);
                 hintText = `Символы: ${n} из ${file.name}`;
                 setTimeout(() => (hintText = ""), 2500);
@@ -1028,6 +1164,7 @@
                         onstep={() => dbg!.step()}
                         onstepover={() => dbg!.stepOver()}
                         onstepout={() => dbg!.stepOut()}
+                        onstepback={() => dbg!.stepBack()}
                     />
                 {/if}
             </div>
@@ -1371,7 +1508,7 @@
         flex: 1;
         min-height: 0;
         display: grid;
-        grid-template-columns: 1fr auto auto;
+        grid-template-columns: 1fr auto minmax(0, max-content);
         grid-template-rows: auto auto 1fr;
         gap: 0;
         width: 100%;

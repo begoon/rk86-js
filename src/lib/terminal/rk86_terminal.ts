@@ -31,6 +31,7 @@ import { decode_screen, vg75_ends_screen } from "../core/rk86_screen_cells.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { Tape } from "../web/tape.js";
 import { asm_to_rk } from "./asm_rk.js";
+import { setupTerminalDebug, terminalDebugWanted, type TerminalDebugOptions } from "./terminal_debug.js";
 
 // --- Minimal UI stub for terminal ---
 
@@ -374,6 +375,14 @@ function printHelp() {
   --memory-to <адрес>      конец области дампа памяти включительно (по умолчанию: 0xFFFF)
   --screen <файл>          сохранить экран 78x30 как текст при выходе
   --snapshot <файл>        сохранить снимок состояния (JSON) при выходе
+  --break <адреса>         остановиться на адресах (через запятую; hex,
+                           символы монитора putc/prompt_loop, метки .asm),
+                           напечатать регистры и стек вызовов и выйти
+  --watch <адреса>         то же при записи в эти адреса
+  --trace <файл>           трасса: строка на каждую команду (адрес, байты,
+                           команда, регистры)
+  --trace-from <адрес>     начать трассу, когда PC впервые дойдёт до адреса
+  --trace-limit <n>        не больше n строк трассы (по умолчанию 1000000)
   --input <seq>            инъекция клавиш (через запятую): KeyA,Digit1,Enter,...
                            токен *N задаёт паузу N мс (например *200)
   --color <0|1|2|3>        режим цвета: 0=ч/б (по умолчанию), 1=Толкалин,
@@ -534,6 +543,14 @@ async function main() {
         inputSeq = inputSeq ? `${inputSeq},${gSeq}` : gSeq;
     }
 
+    const debugOptions: TerminalDebugOptions = {
+        breaks: arg(args, "--break") as string | undefined,
+        watches: arg(args, "--watch") as string | undefined,
+        trace: arg(args, "--trace") as string | undefined,
+        traceFrom: arg(args, "--trace-from") as string | undefined,
+        traceLimit: arg(args, "--trace-limit", undefined, /^\d+$/, (v) => parseInt(v, 10)) as number | undefined,
+    };
+
     const programFile = args[0];
 
     const keyboard = new Keyboard();
@@ -572,6 +589,7 @@ async function main() {
         if (ext === "asm") {
             // Assemble on the fly
             const source = (await readFile(programFile, "utf-8")) as string;
+            debugOptions.asmSource = { name: programFile, text: source };
             const sections = asm(source);
             if (sections.length === 0) {
                 console.error("ошибка: ассемблер не вернул секций");
@@ -681,6 +699,24 @@ async function main() {
             t += keyDownMs * TICKS_PER_MS;
             tickEvents.push({ at_ticks: t, action: () => keyboard.onkeyup(code) });
             t += keyGapMs * TICKS_PER_MS;
+        }
+    }
+
+    if (terminalDebugWanted(debugOptions)) {
+        try {
+            setupTerminalDebug(machine, debugOptions, (report) => {
+                if (headless) {
+                    console.log(report);
+                    doExit(null);
+                } else {
+                    renderer.update();
+                    doExit(report);
+                }
+            });
+        } catch (e) {
+            if (!headless) process.stdout.write("\x1b[?25h");
+            console.error(`ошибка: ${(e as Error).message}`);
+            process.exit(1);
         }
     }
 

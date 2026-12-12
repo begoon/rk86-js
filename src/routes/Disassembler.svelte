@@ -296,6 +296,45 @@
 
     // ---- Address expressions, navigation history --------------------------
 
+    // Monitor/hardware names on or off, kept in localStorage.
+    const NAMES_KEY = "rk86:debugger:names";
+    let namesShown = $state(true);
+    try {
+        namesShown = localStorage.getItem(NAMES_KEY) !== "off";
+    } catch {}
+    // svelte-ignore state_referenced_locally
+    symbols.setBuiltinShown(namesShown);
+
+    function setNamesShown(on: boolean) {
+        namesShown = on;
+        symbols.setBuiltinShown(on);
+        try {
+            localStorage.setItem(NAMES_KEY, on ? "on" : "off");
+        } catch {}
+        debuggerState.symbolsVersion++;
+    }
+
+    // Tooltips for the F register bits (and IFF).
+    const FLAG_INFO: Record<string, string> = {
+        S: "S — знак, бит 7 (80h): копия старшего бита результата; 1 — результат отрицательный. Условия P / M (JP, JM, CP, CM, RP, RM)",
+        Z: "Z — ноль, бит 6 (40h): 1, если результат равен нулю. Условия NZ / Z (JNZ, JZ, CNZ, CZ, RNZ, RZ)",
+        H: "H — полуперенос (AC), бит 4 (10h): перенос из бита 3 в бит 4. Нужен только для DAA",
+        P: "P — чётность, бит 2 (04h): 1, если в результате чётное число единиц. Условия PO / PE (JPO, JPE, CPO, CPE, RPO, RPE)",
+        C: "C — перенос, бит 0 (01h): перенос из бита 7 при сложении, заём при вычитании и сравнении, выдвинутый бит при сдвигах. Условия NC / C (JNC, JC, CNC, CC, RNC, RC)",
+        I: "I — разрешение прерываний (IFF): EI ставит, DI сбрасывает. Не входит в F. На РК86 этот выход управляет звуком",
+        "0": "Бит 5 или бит 3 регистра F: всегда 0",
+        "1": "Бит 1 регистра F: всегда 1",
+    };
+
+    function flagByteTitle(f: number): string {
+        const bits = ["S", "Z", "0", "H", "0", "P", "1", "C"];
+        const rows = bits.map((name, i) => {
+            const bit = 7 - i;
+            return `бит ${bit}  ${name}  ${(f >> bit) & 1}`;
+        });
+        return [`F = ${hex8(f)}h = ${f.toString(2).padStart(8, "0")}b`, ...rows, "Заглавная буква — флаг установлен, строчная — сброшен"].join("\n");
+    }
+
     const exprContext = () => machineContext(cpu, (a) => memory.read_raw(a), (n) => symbols.lookup(n));
 
     let codeInputError = $state("");
@@ -382,6 +421,7 @@
         if (!asmEdit) return;
         try {
             const bytes = assembleAt(asmEdit.addr, asmEdit.text);
+            pushUndo(saveBytes(asmEdit.addr, bytes.length));
             bytes.forEach((b, i) => memory.write_raw(asmEdit!.addr + i, b));
             const next = wrap(asmEdit.addr + bytes.length);
             revision++;
@@ -442,6 +482,10 @@
         if (e.altKey && e.key === "ArrowLeft") return goBack(), true;
         if (e.altKey && e.key === "ArrowRight") return goForward(), true;
         if (e.ctrlKey || e.metaKey || e.altKey) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+                undo();
+                return true;
+            }
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g") {
                 codeInput?.focus();
                 codeInput?.select();
@@ -578,10 +622,42 @@
         // Focus + select happens in the on:introend handler below via autofocus action.
     }
 
+    // ---- Undo of edits (Ctrl/Cmd+Z) ----------------------------------------
+
+    let undoStack: (() => void)[] = [];
+
+    function pushUndo(restore: () => void) {
+        undoStack.push(restore);
+        if (undoStack.length > 200) undoStack.shift();
+    }
+
+    function saveBytes(addr: number, n: number): () => void {
+        const old = Array.from({ length: n }, (_, i) => memory.read_raw(wrap(addr + i)));
+        return () => old.forEach((b, i) => memory.write_raw(wrap(addr + i), b));
+    }
+
+    function saveCpu(): () => void {
+        const regs = [...cpu.regs];
+        const { sp, pc: savedPC, sf, zf, hf, pf, cf, iff } = cpu;
+        return () => {
+            regs.forEach((v, i) => (cpu.regs[i] = v));
+            Object.assign(cpu, { sp, pc: savedPC, sf, zf, hf, pf, cf, iff });
+        };
+    }
+
+    export function undo(): boolean {
+        const restore = undoStack.pop();
+        if (!restore) return false;
+        restore();
+        revision++;
+        return true;
+    }
+
     function commitEditValue(addr: number): void {
         const v = parseInt(editingValue, 16);
         const key = editingCell!;
         if (!isNaN(v) && v >= 0 && v <= 0xff) {
+            if (memory.read_raw(addr) !== v) pushUndo(saveBytes(addr, 1));
             memory.write_raw(addr, v);
             const after = memory.read_raw(addr);
             editFlash = { key, ok: after === v };
@@ -651,6 +727,7 @@
     function commitRegEdit(name: string) {
         const v = parseInt(editingRegValue, 16);
         if (!isNaN(v)) {
+            pushUndo(saveCpu());
             switch (name) {
                 case "A": cpu.set_a(v & 0xff); break;
                 case "B": cpu.regs[0] = v & 0xff; break;
@@ -681,6 +758,7 @@
     }
 
     function toggleFlag(name: "sf" | "zf" | "hf" | "pf" | "cf" | "iff") {
+        pushUndo(saveCpu());
         cpu[name] = cpu[name] ? 0 : 1;
         revision++;
     }
@@ -828,6 +906,10 @@
         <span class="pc-jump" data-text="Перейти на PC">
             PC:<!-- svelte-ignore a11y_click_events_have_key_events --><!-- svelte-ignore a11y_no_static_element_interactions --><span class="reg-link" onclick={goCodePC}>{hex16(regsView.pc)}</span>
         </span>
+        <label class="names-toggle" title="Показывать имена монитора и регистров периферии (putc, prompt_loop, ВГ75…)">
+            <input type="checkbox" checked={namesShown} onchange={(e) => setNamesShown(e.currentTarget.checked)} />
+            names
+        </label>
     </div>
     <hr />
     <div class="code pane" bind:this={codePane}>
@@ -984,9 +1066,9 @@
         {@render reg8("A", regsView.a, changes.a)}
         <span class="reg-binary">[{regsView.a.toString(2).padStart(8, "0")}]</span>
         <span class="flags">
-            <span class="reg-label" class:changed={changes.f}>F</span>:{@render flag("S", regsView.sf, () => toggleFlag("sf"))}{@render flag("Z", regsView.zf, () => toggleFlag("zf"))}<span class="flag-unused">0</span>{@render flag("H", regsView.hf, () => toggleFlag("hf"))}<span class="flag-unused">0</span>{@render flag("P", regsView.pf, () => toggleFlag("pf"))}<span class="flag-unused">1</span>{@render flag("C", regsView.cf, () => toggleFlag("cf"))}
-            <span class="reg-binary">[{hex8(regsView.fByte)}]</span>
-            <span class="psw"><span class="reg-label" class:changed={changes.psw}>PSW</span>:{hex16(regsView.psw)}</span>
+            <span class="reg-label" class:changed={changes.f}>F</span>:{@render flag("S", regsView.sf, () => toggleFlag("sf"))}{@render flag("Z", regsView.zf, () => toggleFlag("zf"))}<span class="flag-unused" title={FLAG_INFO["0"]}>0</span>{@render flag("H", regsView.hf, () => toggleFlag("hf"))}<span class="flag-unused" title={FLAG_INFO["0"]}>0</span>{@render flag("P", regsView.pf, () => toggleFlag("pf"))}<span class="flag-unused" title={FLAG_INFO["1"]}>1</span>{@render flag("C", regsView.cf, () => toggleFlag("cf"))}
+            <span class="reg-binary" title={flagByteTitle(regsView.fByte)}>[{hex8(regsView.fByte)}]</span>
+            <span class="psw" title="PSW — пара A:F (A старший байт, F младший); её кладёт в стек PUSH PSW и снимает POP PSW"><span class="reg-label" class:changed={changes.psw}>PSW</span>:{hex16(regsView.psw)}</span>
             <span class="iff">{@render flag("I", regsView.iff, () => toggleFlag("iff"))}</span>
         </span>
         <br />
@@ -1076,7 +1158,7 @@
             {execBpAt(menu.addr) ? "Удалить точку останова" : "Поставить точку останова"} (F9)
         </button>
         <button type="button" onclick={() => { onrunToCursor?.(menu!.addr); closeMenu(); }}>Выполнить до сюда (Ctrl+F10)</button>
-        <button type="button" onclick={() => { cpu.pc = menu!.addr; revision++; closeMenu(); }}>Установить PC</button>
+        <button type="button" onclick={() => { pushUndo(saveCpu()); cpu.pc = menu!.addr; revision++; closeMenu(); }}>Установить PC</button>
         <button type="button" onclick={() => { cursorAddr = menu!.addr; followCursor(); closeMenu(); }}>Перейти по операнду (Enter)</button>
         <button type="button" onclick={() => { startAssemble(menu!.addr); closeMenu(); }}>Ассемблировать здесь… (A)</button>
     </div>
@@ -1136,7 +1218,13 @@
 {#snippet flag(ch: string, bit: number, toggle: () => void)}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <span class="flag-bit" class:flag-set={bit} class:flag-unset={!bit} onclick={toggle}>{bit ? ch : ch.toLowerCase()}</span>
+    <span
+        class="flag-bit"
+        class:flag-set={bit}
+        class:flag-unset={!bit}
+        title={`${FLAG_INFO[ch]}\nСейчас ${bit} (${bit ? "заглавная" : "строчная"} буква). Клик — переключить.`}
+        onclick={toggle}>{bit ? ch : ch.toLowerCase()}</span
+    >
 {/snippet}
 
 <style>
@@ -1153,10 +1241,16 @@
         min-height: 0;
         border-left: 1px solid #333;
     }
+    /* Fixed width up to the end of the comment column, whatever the
+       code on screen; longer lines (source text, long hints) scroll. */
     .disasm-code {
         grid-row: 1 / 4;
         grid-column: 3;
         padding-right: 12px;
+        width: calc(73ch + 12px);
+        max-width: 100%;
+        box-sizing: border-box;
+        min-width: 0;
     }
     .disasm-regs-data {
         grid-row: 3;
@@ -1167,6 +1261,15 @@
         flex: 1 1 0;
         min-height: 0;
         overflow: hidden;
+    }
+    .code.pane {
+        overflow-x: auto;
+    }
+    .code.pane .code-line,
+    .code.pane .label-line {
+        width: max-content;
+        min-width: 100%;
+        box-sizing: border-box;
     }
     .registers {
         padding: 2px 4px;
@@ -1259,11 +1362,16 @@
     }
     .toolbar {
         padding: 2px 4px;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        white-space: nowrap;
     }
     .toolbar button {
         font-family: monospace;
         font-size: 1.1em;
-        width: 1.8em;
+        width: 1.4em;
+        padding: 0;
     }
     .toolbar input.addr-input {
         width: calc(9ch + 4px);
@@ -1406,6 +1514,11 @@
     .chars {
         color: #aaa;
         white-space: pre;
+        /* " xyz ": some byte glyphs are not exactly 1ch wide. */
+        display: inline-block;
+        width: 5ch;
+        overflow: hidden;
+        vertical-align: bottom;
     }
     .cmd {
         color: white;
@@ -1437,11 +1550,17 @@
     .arg-code:hover, .arg-data:hover {
         text-decoration: underline;
     }
+    /* Fixed column widths, so the hint and source columns line up on
+       every line; a longer operand only pushes its own line, and the
+       code pane scrolls sideways. 24ch fits "D, FFFF" or "FFFF" plus a
+       Monitor name; 17ch fits "[FFFF] ↓ 11t/5t". */
     .args {
         display: inline-block;
-        min-width: 9ch;
+        min-width: 24ch;
     }
     .hint {
+        display: inline-block;
+        min-width: 17ch;
         margin-left: 6px;
     }
     .hint::before {
@@ -1476,6 +1595,21 @@
     }
     .cycles-skip {
         color: #555;
+    }
+    .names-toggle {
+        margin-left: 6px;
+        font-family: monospace;
+        color: #ccc;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        cursor: pointer;
+        user-select: none;
+    }
+    .toolbar .names-toggle input {
+        margin: 0;
+        padding: 0;
+        cursor: pointer;
     }
     .pc-jump {
         margin-left: 6px;

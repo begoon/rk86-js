@@ -14,6 +14,8 @@ export const debuggerState = $state({
     stop: null as StopInfo | null,
     // Bumped when debugger symbols change (views re-render).
     symbolsVersion: 0,
+    // Program whose breakpoint set and symbols are active ("" = none).
+    program: "",
 });
 
 export const ui = $state({

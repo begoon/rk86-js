@@ -83,8 +83,12 @@ src/lib/terminal/   — terminal emulator (Node.js/Bun, Unicode screen
                       --memory[-from|-to], --snapshot,
                       --input "Key…[,*ms…]", -g <addr> (CPU jump),
                       -G <addr> (route through monitor G command)
-                      for e2e testing; --online uploads file to
-                      UPLOAD_SERVER and opens rk86.ru in browser;
+                      for e2e testing; terminal_debug.ts adds
+                      --break/--watch <exprs> (stop, print reason,
+                      registers, call stack, exit) and --trace <file>
+                      [--trace-from <expr>] [--trace-limit <n>];
+                      --online uploads file to UPLOAD_SERVER and
+                      opens rk86.ru in browser;
                       a .asm is assembled first by asm_rk.ts and
                       uploaded as .rk, since the browser emulator
                       has no assembler)
@@ -236,8 +240,10 @@ on every build/dev.
   wrap shows a thin grey border, switches to green on hover/focus.
 - Floating panels (visualizer, keyboard) are non-modal, draggable
   Svelte components.
-- Disassembler is embedded-only (no standalone floating mode);
-  there is no CLI/console.
+- Disassembler is embedded-only (no standalone floating mode).
+  The browser console has `window.rk86dbg` (`help()` lists regs,
+  peek/poke, dis, eval, bp/bps/del, go/pause/step/over/out/back, asm,
+  find, trace, record), defined in `+page.svelte#exposeDebugApi`.
 - Debugger is a programmatic GUI debugger (`rk86_debugger.ts`),
   not a CLI. Public surface: `add`/`update`/`remove`/`toggleExecAt`,
   `step`/`stepOver`/`stepOut`/`runToCursor`/`go`, `attach`/`detach`,
@@ -267,7 +273,23 @@ on every build/dev.
   (`ui.openDebugger`); `resetStopwatch()` restarts the stopwatch.
   Persisted in `localStorage` under
   `rk86:debugger:breakpoints` (schema-versioned; `temp` and
-  `hits` excluded).
+  `hits` excluded), with a separate set per loaded program under
+  `rk86:debugger:breakpoints:<file name>`: `setProgram()` is
+  called from the page when `ui.selectedFileName` changes, and the
+  symbol file follows the same key scheme
+  (`rk86:debugger:symbols:<file name>`).
+- Execution history (`rk86_history.ts`, «Трасса» tab,
+  `TraceView.svelte`): `Debugger.setRecording(on, capacity)` keeps a
+  ring buffer of the last N instructions (registers, flags, IFF and
+  opcode bytes before each, its ticks, up to two bytes it
+  overwrote). `stepBack()` (⤺ button, F7) undoes the newest entry —
+  registers, memory, `total_ticks`/`total_instructions` — and records
+  a "step-back" stop. Peripheral side effects are not undone.
+- Edits in the code/data panes (bytes, registers, flags, «Установить
+  PC», inline assembler) can be undone with Ctrl/Cmd+Z
+  (`Disassembler.undo`, 200 levels).
+- The visualizer's opcode highlight is updated once per animation
+  frame, not per instruction.
 - Tracer attaches only while the debugger panel is visible —
   zero perf cost otherwise. `+page.svelte#toggleDebugger`
   calls `dbg.attach()` / `dbg.detach()`. `attach()` sets
@@ -304,7 +326,11 @@ on every build/dev.
   `1234 NAME`, asm8 symbol tables). User symbols override built-in
   ones. The loaded file is kept in localStorage
   `rk86:debugger:symbols` ({file, text}, up to 512 KB) by
-  `src/lib/web/symbols_store.ts`. Views re-render on
+  `src/lib/web/symbols_store.ts`. The «names» checkbox at the end of
+  the code toolbar (on by default, localStorage
+  `rk86:debugger:names` = on/off) hides built-in Monitor and
+  hardware names from display (`Symbols.setBuiltinShown`); they
+  still resolve in expressions, and loaded user symbols stay. Views re-render on
   `debuggerState.symbolsVersion`. Symbols show as label rows above
   instructions and after operand addresses.
 - Address fields (code/data panes, breakpoint addresses except
@@ -343,7 +369,11 @@ on every build/dev.
 - Disassembler code+data row counts autosize via ResizeObserver
   (pane `clientHeight / line height`), with the regs row pinned
   in the middle by flexbox (`.disasm` flex column, panes
-  `flex: 1 1 0`). Data view shows 16 bytes per row.
+  `flex: 1 1 0`). Data view shows 16 bytes per row. The code pane
+  has fixed column widths (chars 5ch, operands 24ch = "D, FFFF" + the
+  longest Monitor name, hints 17ch) and a fixed width up to the end of
+  the hint column (73ch, shrinking on narrow windows through the
+  `minmax(0, max-content)` grid track); longer lines scroll sideways.
 - Frozen states live in IndexedDB (`rk86` db, `freezes` store)
   via `src/lib/web/freeze_store.ts` — not localStorage,
   because each freeze (snapshot JSON + PNG thumbnail) easily

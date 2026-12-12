@@ -6,6 +6,7 @@
     import CallStack from "./CallStack.svelte";
     import MemorySearch from "./MemorySearch.svelte";
     import Peripherals from "./Peripherals.svelte";
+    import TraceView from "./TraceView.svelte";
     import { debuggerState } from "./state.svelte";
 
     let {
@@ -19,6 +20,7 @@
         onstep,
         onstepover,
         onstepout,
+        onstepback,
     }: {
         dbg: Debugger;
         symbols: Symbols;
@@ -30,6 +32,7 @@
         onstep: () => void;
         onstepover: () => void;
         onstepout: () => void;
+        onstepback: () => void;
     } = $props();
 
     const hex = (v: number, w: number) => v.toString(16).toUpperCase().padStart(w, "0");
@@ -81,7 +84,7 @@
         dbg.update(bp.id, { address: v });
     }
 
-    type Tab = "bp" | "stack" | "search" | "periph";
+    type Tab = "bp" | "stack" | "search" | "periph" | "trace";
     let tab = $state<Tab>("bp");
 
     // Breakpoints whose condition line is open (always open when set).
@@ -130,6 +133,7 @@
         "step-over": "Шаг через",
         "step-out": "Выход из подпрограммы",
         "run-to-cursor": "Выполнено до курсора",
+        "step-back": "Шаг назад",
         pause: "Пауза",
         halt: "HLT",
     };
@@ -163,6 +167,15 @@
     }
 
     const stop = $derived(debuggerState.stop);
+    const canStepBack = $derived.by(() => {
+        debuggerState.stop; // dependency
+        return (dbg.history?.size ?? 0) > 0;
+    });
+
+    // Signed deltas: a step back makes them negative.
+    function signed(n: number, text: string): string {
+        return n < 0 ? `−${text.replace("-", "")}` : `+${text}`;
+    }
     const hitId = $derived(paused && stop?.kind === "breakpoint" ? stop.breakpoint?.id : undefined);
 </script>
 
@@ -177,6 +190,12 @@
         <button type="button" disabled={!paused} data-text="Шаг (F11)" onclick={onstep}>⤼ Шаг</button>
         <button type="button" disabled={!paused} data-text="Шаг через (F10)" onclick={onstepover}>⤽ Через</button>
         <button type="button" disabled={!paused} data-text="Выход из подпрограммы (Shift+F11)" onclick={onstepout}>⤴ Выход</button>
+        <button
+            type="button"
+            disabled={!paused || !canStepBack}
+            title={canStepBack ? "Шаг назад (F7)" : "Шаг назад: включите запись на вкладке «Трасса»"}
+            onclick={onstepback}>⤺</button
+        >
         <span class="spacer"></span>
         <button type="button" onclick={addNew}>+ Точка останова</button>
     </div>
@@ -187,8 +206,8 @@
         {:else if stop}
             <span class="reason" class:hit={stop.kind === "breakpoint"}>■ {stopReason(stop)}</span>
             <span class="timing">
-                <span data-text="Тактов с предыдущей остановки">+{num(stop.deltaTicks)} т ({ms(stop.deltaTicks)} мс)</span>
-                <span data-text="Команд с предыдущей остановки">+{num(stop.deltaInstructions)} ком.</span>
+                <span data-text="Тактов с предыдущей остановки">{signed(stop.deltaTicks, num(stop.deltaTicks))} т ({ms(Math.abs(stop.deltaTicks))} мс)</span>
+                <span data-text="Команд с предыдущей остановки">{signed(stop.deltaInstructions, num(stop.deltaInstructions))} ком.</span>
                 <span class="stopwatch" data-text="Секундомер: тактов с последнего сброса">⏱ {num(stop.stopwatch)} т ({ms(stop.stopwatch)} мс)</span>
                 <button type="button" class="reset" data-text="Сбросить секундомер" onclick={() => dbg.resetStopwatch()}>⟲</button>
             </span>
@@ -202,6 +221,7 @@
         <button type="button" class:active={tab === "stack"} onclick={() => (tab = "stack")}>Стек вызовов</button>
         <button type="button" class:active={tab === "search"} onclick={() => (tab = "search")}>Поиск</button>
         <button type="button" class:active={tab === "periph"} onclick={() => (tab = "periph")}>Периферия</button>
+        <button type="button" class:active={tab === "trace"} onclick={() => (tab = "trace")}>Трасса</button>
     </div>
 
     {#if tab === "stack"}
@@ -210,6 +230,8 @@
         <MemorySearch {dbg} {symbols} {paused} {ongotodata} {ongotocode} />
     {:else if tab === "periph"}
         <Peripherals machine={dbg.machine} {paused} {ongotodata} />
+    {:else if tab === "trace"}
+        <TraceView {dbg} {symbols} {paused} {ongotocode} {ongotodata} />
     {:else}
     <div class="header">
         <span class="col-active">Вкл</span>
@@ -303,6 +325,9 @@
         {#if debuggerState.breakpoints.length === 0}
             <div class="empty">Нет точек останова. Нажмите «+ Точка останова» или F9 в окне кода.</div>
         {/if}
+        <div class="note">
+            Точки останова действуют, пока открыт отладчик{debuggerState.program ? `; набор для ${debuggerState.program}` : ""}.
+        </div>
     </div>
     {/if}
 </div>
@@ -363,6 +388,11 @@
     }
     .row.inactive {
         opacity: 0.5;
+    }
+    .note {
+        color: #555;
+        font-size: 0.85em;
+        padding: 4px 6px;
     }
     .tabs {
         display: flex;
