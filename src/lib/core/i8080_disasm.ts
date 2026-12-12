@@ -288,6 +288,14 @@ export function i8080_opcode(opcode: number, byte2: number = 0, byte3: number = 
     return instr;
 }
 
+// Instruction lengths by opcode, for hot paths (the debugger's per-
+// instruction hook): i8080_opcode() builds its whole table on every call.
+const LENGTHS = Uint8Array.from({ length: 256 }, (_, op) => i8080_opcode(op).length);
+
+export function i8080_length(opcode: number): number {
+    return LENGTHS[opcode & 0xff];
+}
+
 const CYCLES: ReadonlyArray<number | readonly [number, number]> = [
     /*00*/ 4, 10, 7, 5, 5, 5, 7, 4, 4, 10, 7, 5, 5, 5, 7, 4,
     /*10*/ 4, 10, 7, 5, 5, 5, 7, 4, 4, 10, 7, 5, 5, 5, 7, 4,

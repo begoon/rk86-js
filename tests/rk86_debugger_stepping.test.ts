@@ -457,3 +457,56 @@ test("breakpoints are kept per program", () => {
         globalThis.localStorage = saved;
     }
 });
+
+test("an active breakpoint attaches the tracer with the panel closed and opens the panel on a hit", () => {
+    // 0000: NOP ; NOP ; NOP ; JMP 0000
+    const m = buildMachine({ 0x0000: [0x00, 0x00, 0x00, 0xc3, 0x00, 0x00] });
+    let shown = 0;
+    (m.machine.ui as { showDebugger?: () => void }).showDebugger = () => shown++;
+    const dbg = new Debugger(m.machine);
+    expect(m.runner.tracer).toBeNull();
+    expect(m.memory.tracer).toBeNull();
+
+    const bp = dbg.add({ type: "exec", address: 0x0002 });
+    expect(m.runner.tracer).not.toBeNull();
+    expect(m.memory.tracer).not.toBeNull();
+
+    m.runner.paused = false;
+    run(m.machine);
+    expect(m.runner.paused).toBe(true);
+    expect(m.cpu.pc).toBe(0x0002);
+    expect(dbg.lastStop?.kind).toBe("breakpoint");
+    expect(shown).toBe(1);
+
+    // Resuming with the panel still closed runs the stopped instruction
+    // once and goes on (the resume guard survives).
+    m.runner.paused = false;
+    run(m.machine, 3);
+    expect(m.cpu.pc).not.toBe(0x0002);
+
+    // A disabled breakpoint, with the panel closed, detaches the tracer.
+    dbg.update(bp.id, { active: false });
+    expect(m.runner.tracer).toBeNull();
+    expect(m.memory.tracer).toBeNull();
+});
+
+test("with the panel open a stop does not ask to open it, and closing keeps breakpoints armed", () => {
+    const m = buildMachine({ 0x0000: [0x00, 0x00, 0x00, 0xc3, 0x00, 0x00] });
+    let shown = 0;
+    (m.machine.ui as { showDebugger?: () => void }).showDebugger = () => shown++;
+    const dbg = new Debugger(m.machine);
+    dbg.attach();
+    expect(m.runner.tracer).not.toBeNull();
+    dbg.add({ type: "exec", address: 0x0001 });
+    m.runner.paused = false;
+    run(m.machine);
+    expect(m.cpu.pc).toBe(0x0001);
+    expect(shown).toBe(0);
+
+    dbg.detach();
+    expect(m.runner.tracer).not.toBeNull();
+    m.runner.paused = false;
+    run(m.machine);
+    expect(m.cpu.pc).toBe(0x0001);
+    expect(shown).toBe(1);
+});

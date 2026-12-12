@@ -300,6 +300,9 @@
                 dbg?.recordStop("halt");
                 if (!debuggerVisible) toggleDebugger();
             };
+            m.ui.showDebugger = () => {
+                if (!debuggerVisible) toggleDebugger();
+            };
             machine = m;
             startSound(m);
             // The classic assembler iframe (static/i8080asm/) calls
@@ -558,6 +561,15 @@
 
     let paused = $state(false);
     let fullscreen = $state(false);
+
+    // While the machine runs with the debugger open, its registers, memory
+    // and PC marker are refreshed a few times a second.
+    const DEBUGGER_LIVE_REFRESH_MS = 250;
+    $effect(() => {
+        if (!debuggerVisible || paused) return;
+        const timer = setInterval(() => disassemblerRef?.refreshLive(), DEBUGGER_LIVE_REFRESH_MS);
+        return () => clearInterval(timer);
+    });
 
     let visualizerVisible = $state(false);
     let turboMode = $state(false);

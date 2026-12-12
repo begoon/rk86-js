@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { isolateKeys } from "./keys.js";
     import { i8080_opcode, i8080_cycles, type I8080Instruction } from "#lib/core/i8080_disasm";
 
     import type { I8080 } from "#lib/core/i8080";
@@ -199,6 +200,25 @@
         // middle of a multi-byte instruction.
         codeAddr = hex16(walkBack(p, Math.floor(codeLines / 2)));
         cursorAddr = p;
+        livePc = p;
+        revision++;
+    }
+
+    // PC at the last refresh / live refresh: while the cursor stays on it,
+    // live refreshes move the cursor with PC.
+    let livePc = -1;
+
+    // Periodic refresh while the machine runs: registers, memory and the PC
+    // marker. The code pane follows PC only while the cursor is on it (the
+    // user is not looking around), and scrolls only when PC leaves it.
+    // Change highlighting stays relative to the last stop.
+    export function refreshLive() {
+        const p = pc();
+        if (livePc >= 0 && cursorAddr === livePc && !editingCell && !asmEdit) {
+            if (!pcVisible(p)) codeAddr = hex16(walkBack(p, Math.floor(codeLines / 2)));
+            cursorAddr = p;
+            livePc = p;
+        }
         revision++;
     }
 
@@ -206,6 +226,7 @@
         const p = pc();
         codeAddr = hex16(walkBack(p, Math.floor(codeLines / 2)));
         cursorAddr = p;
+        livePc = p;
         revision++;
     }
 
@@ -610,6 +631,46 @@
         dataAddr = hex16(wrap(from + offset * direction));
     }
 
+    // Mouse wheel / touchpad scrolling of a pane by lines: about 3 lines per
+    // wheel notch; a touchpad's small pixel deltas add up to whole lines.
+    // Sideways scrolling (long code lines) is left to the browser.
+    const WHEEL_PX_PER_LINE = 33;
+
+    function wheelScroll(pane: HTMLElement, scroll: (lines: number) => void, pageLines: () => number) {
+        let pending = 0;
+        const onWheel = (e: WheelEvent) => {
+            if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            e.preventDefault();
+            pending +=
+                e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY
+                : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? e.deltaY * pageLines()
+                : e.deltaY / WHEEL_PX_PER_LINE;
+            const lines = Math.trunc(pending);
+            if (lines === 0) return;
+            pending -= lines;
+            scroll(lines);
+        };
+        pane.addEventListener("wheel", onWheel, { passive: false });
+        return () => pane.removeEventListener("wheel", onWheel);
+    }
+
+    $effect(() => {
+        if (!codePane) return;
+        return wheelScroll(
+            codePane,
+            (lines) => {
+                for (let i = 0; i < Math.abs(lines); i++) codeShift(Math.sign(lines), true);
+                livePc = -1; // looking around: live refresh stops following PC
+            },
+            () => codeLines,
+        );
+    });
+
+    $effect(() => {
+        if (!dataPane) return;
+        return wheelScroll(dataPane, (lines) => dataShift(lines, false), () => dataLines);
+    });
+
     // ---- Hex cell editing -------------------------------------------------
 
     let editingCell = $state<string | null>(null); // "code-<addr>" or "data-<addr>"
@@ -869,7 +930,7 @@
 <svelte:window on:click={() => menu && closeMenu()} on:resize={closeMenu} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="disasm disasm-code" onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
+<div class="disasm disasm-code" onkeydown={isolateKeys} onkeyup={isolateKeys}>
     <div class="toolbar">
         <button type="button" disabled={back.length === 0} onclick={goBack} title="Назад (Backspace, Alt+←)">⇠</button>
         <button type="button" disabled={forward.length === 0} onclick={goForward} title="Вперёд (Alt+→)">⇢</button>
@@ -1061,7 +1122,7 @@
 </div>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="disasm disasm-regs-data" onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
+<div class="disasm disasm-regs-data" onkeydown={isolateKeys} onkeyup={isolateKeys}>
     <div class="registers">
         {@render reg8("A", regsView.a, changes.a)}
         <span class="reg-binary">[{regsView.a.toString(2).padStart(8, "0")}]</span>
