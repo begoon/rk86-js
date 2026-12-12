@@ -281,9 +281,41 @@ on every build/dev.
   would only catch the last access of each instruction.
 - Disassembler keyboard shortcuts (debugger-visible only): F5
   Go/Pause, F10 Step Over, F11 Step, Shift+F11 Step Out, F9
-  toggle exec bp at cursor, Ctrl+F10 Run to cursor. Inside hex
-  edit fields: Tab/Shift+Tab advance to next/prev byte, Enter
-  commits, Esc cancels.
+  toggle exec bp at cursor, Ctrl+F10 Run to cursor. Code pane
+  (`Disassembler.handleKey`, called from `+page.svelte#onKeyDown`):
+  ↑/↓ move the cursor by instruction, PgUp/PgDn page, Home → PC,
+  Enter follows the cursor line's operand (code target, data
+  address, return address of a RET at PC), Backspace / Alt+← back,
+  Alt+→ forward (⇠/⇢ buttons; `navigateCode()` records history),
+  Ctrl+G or `g` focuses the address field. Inside hex edit fields:
+  Tab/Shift+Tab advance to next/prev byte, Enter commits, Esc
+  cancels.
+- Debugger symbols (`src/lib/core/rk86_symbols.ts`, class
+  `Symbols`, one per page): built-in Monitor jump table (comments
+  from `hexview/8080-monitor.json`, plus `<name>_impl` at each
+  implementation address), Monitor entry points and work
+  variables (info/RK86.md), `video_ram`, and peripheral registers
+  of the active profile (`setProfile()` on profile change). User
+  symbols from the ≡ button in the code toolbar (right click
+  clears): an `.asm` source is assembled with asm8080 for labels
+  (a label's comment becomes the symbol comment) and per-address
+  source lines (shown green after each code line); other files
+  are parsed as symbol lists (`NAME EQU 1234h`, `NAME = 0x1234`,
+  `1234 NAME`, asm8 symbol tables). User symbols override built-in
+  ones. The loaded file is kept in localStorage
+  `rk86:debugger:symbols` ({file, text}, up to 512 KB) by
+  `src/lib/web/symbols_store.ts`. Views re-render on
+  `debuggerState.symbolsVersion`. Symbols show as label rows above
+  instructions and after operand addresses.
+- Address fields (code/data panes, breakpoint addresses except
+  opcodes) take expressions (`src/lib/core/rk86_expr.ts`): a token
+  of hex digits is always a number (`BC` = 0xBC), registers `HL SP
+  PC H L PSW` by name and any register as `%A`…`%DE`, symbols,
+  `+`/`-`, parentheses, `[x]` = 16-bit word at x. Errors mark the
+  field red with the message as its tooltip.
+- The breakpoint editor has tabs: breakpoints and «Стек вызовов»
+  (`CallStack.svelte` over `rk86_callstack.ts`: stack words from SP
+  that point right after a CALL/Ccc/RST, a heuristic).
 - Disassembler code+data row counts autosize via ResizeObserver
   (pane `clientHeight / line height`), with the regs row pinned
   in the middle by flexbox (`.disasm` flex column, panes

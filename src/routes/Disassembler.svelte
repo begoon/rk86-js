@@ -4,6 +4,8 @@
     import type { I8080 } from "#lib/core/i8080";
     import type { Memory } from "#lib/core/rk86_memory";
     import type Debugger from "#lib/core/rk86_debugger";
+    import { evaluate, machineContext } from "#lib/core/rk86_expr";
+    import type { DebugSymbol, Symbols } from "#lib/core/rk86_symbols";
     import { debuggerState } from "./state.svelte";
 
     let {
@@ -11,14 +13,18 @@
         cpu,
         pc,
         dbg,
+        symbols,
         initialDataAddr = "0000",
         ondatachange,
         onrunToCursor,
+        onloadsymbols,
     }: {
         memory: Memory;
         cpu: I8080;
         pc: () => number;
         dbg: Debugger;
+        symbols: Symbols;
+        onloadsymbols?: (file: File | null) => void;
         initialDataAddr?: string;
         ondatachange?: (addr: string) => void;
         onrunToCursor?: (addr: number) => void;
@@ -248,15 +254,26 @@
         instr: I8080Instruction;
         bytes: number[];
         chars: string;
+        // A symbol at this address takes a row of its own above the line.
+        label?: DebugSymbol;
+        source?: string;
     };
+
+    // Symbol name for an operand address, if any.
+    function symbolAt(hexText: string | undefined): DebugSymbol | undefined {
+        if (!hexText) return undefined;
+        return symbols.at(parseInt(hexText, 16));
+    }
 
     const codeView = $derived.by((): CodeLine[] => {
         revision; // dependency
+        debuggerState.symbolsVersion; // dependency
         const target = parseInt("0x" + codeAddr) | 0;
         const start = isNaN(target) ? 0 : target & 0xffff;
         let addr = start;
         const lines: CodeLine[] = [];
-        for (let i = 0; i < codeLines; i++) {
+        let rows = 0;
+        while (rows < codeLines) {
             const instr = disasm(addr);
             const bytes: number[] = [];
             let chars = "";
@@ -265,11 +282,142 @@
                 bytes.push(b);
                 chars += String.fromCharCode(b < 32 || b > 127 ? 0x2e : b);
             }
-            lines.push({ addr, instr, bytes, chars });
+            const label = symbols.at(addr);
+            const line: CodeLine = { addr, instr, bytes, chars, label, source: symbols.lines.get(addr) };
+            rows += label ? 2 : 1;
+            // A label that would not fit leaves its line for the next page.
+            if (label && rows > codeLines && lines.length > 0) break;
+            lines.push(line);
             addr = wrap(addr + instr.length);
         }
         return lines;
     });
+
+    // ---- Address expressions, navigation history --------------------------
+
+    const exprContext = () => machineContext(cpu, (a) => memory.read_raw(a), (n) => symbols.lookup(n));
+
+    let codeInputError = $state("");
+    let dataInputError = $state("");
+
+    // Evaluates an address field; on error marks the field and returns null.
+    function evalField(text: string, setError: (e: string) => void): number | null {
+        try {
+            const v = evaluate(text, exprContext());
+            setError("");
+            return v;
+        } catch (e) {
+            setError((e as Error).message);
+            return null;
+        }
+    }
+
+    let back = $state<number[]>([]);
+    let forward = $state<number[]>([]);
+
+    function here(): number {
+        return cursorAddr ?? (parseInt("0x" + codeAddr) & 0xffff);
+    }
+
+    // Jumps the code view to `addr`, remembering where it was for «назад».
+    export function navigateCode(addr: number) {
+        const from = here();
+        if (from !== (addr & 0xffff)) {
+            back = [...back.slice(-49), from];
+            forward = [];
+        }
+        gotoCodeCentered(addr);
+    }
+
+    function goBack() {
+        const to = back.at(-1);
+        if (to === undefined) return;
+        back = back.slice(0, -1);
+        forward = [...forward, here()];
+        gotoCodeCentered(to);
+    }
+
+    function goForward() {
+        const to = forward.at(-1);
+        if (to === undefined) return;
+        forward = forward.slice(0, -1);
+        back = [...back, here()];
+        gotoCodeCentered(to);
+    }
+
+    function submitCode(text: string) {
+        const v = evalField(text, (e) => (codeInputError = e));
+        if (v !== null) navigateCode(v);
+    }
+
+    function submitData(text: string) {
+        const v = evalField(text, (e) => (dataInputError = e));
+        if (v !== null) gotoDataCentered(v);
+    }
+
+    let codeInput = $state<HTMLInputElement>();
+    let dataInput = $state<HTMLInputElement>();
+    let symbolFileInput = $state<HTMLInputElement>();
+
+    // ---- Keyboard control of the code pane ---------------------------------
+
+    function lineIndexOf(addr: number): number {
+        return codeView.findIndex((l) => l.addr === addr);
+    }
+
+    function moveCursor(delta: number) {
+        let at = cursorAddr ?? pc();
+        if (lineIndexOf(at) < 0) gotoCodeCentered(at);
+        if (delta > 0) {
+            for (let n = 0; n < delta; n++) at = wrap(at + disasm(at).length);
+        } else {
+            for (let n = 0; n < -delta; n++) at = walkBack(at, 1);
+        }
+        cursorAddr = at;
+        // Scroll by whole lines until the cursor line is in view.
+        for (let guard = 0; guard < 4 * codeLines && lineIndexOf(at) < 0; guard++) {
+            codeShift(delta > 0 ? 1 : -1, true);
+        }
+        if (lineIndexOf(at) === codeView.length - 1 && delta > 0) codeShift(1, true);
+    }
+
+    // Follows the operand of the cursor line: code targets in the code
+    // pane, data addresses in the data pane.
+    function followCursor() {
+        const line = codeView.find((l) => l.addr === (cursorAddr ?? pc()));
+        if (!line) return;
+        const { instr } = line;
+        if (instr.arg1 && instr.code) navigateCode(parseInt(instr.arg1, 16));
+        else if (instr.arg1 && instr.data1) gotoDataCentered(parseInt(instr.arg1, 16));
+        else if (instr.arg2 && instr.data2) gotoDataCentered(parseInt(instr.arg2, 16));
+        else if (instr.cmd === "RET" || /^R(N?Z|N?C|P[OE]?|M)$/.test(instr.cmd)) navigateCode(returnAddress());
+    }
+
+    // Keys for the code pane while the debugger (not the emulator screen)
+    // has the keyboard. Returns true when the key was used.
+    export function handleKey(e: KeyboardEvent): boolean {
+        if (e.altKey && e.key === "ArrowLeft") return goBack(), true;
+        if (e.altKey && e.key === "ArrowRight") return goForward(), true;
+        if (e.ctrlKey || e.metaKey || e.altKey) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g") {
+                codeInput?.focus();
+                codeInput?.select();
+                return true;
+            }
+            return false;
+        }
+        switch (e.key) {
+            case "ArrowUp": moveCursor(-1); return true;
+            case "ArrowDown": moveCursor(1); return true;
+            case "PageUp": codeShift(-1); cursorAddr = codeView[0]?.addr ?? cursorAddr; return true;
+            case "PageDown": codeShift(1); cursorAddr = codeView[0]?.addr ?? cursorAddr; return true;
+            case "Home": goCodePC(); return true;
+            case "Enter": followCursor(); return true;
+            case "Backspace": goBack(); return true;
+            case "g": codeInput?.focus(); codeInput?.select(); return true;
+        }
+        return false;
+    }
 
     type DataLine = {
         addr: number;
@@ -516,11 +664,6 @@
 
     // ---- Click-through for register/data addresses ------------------------
 
-    function gotoCode(addr: number) {
-        codeAddr = hex16(addr);
-        cursorAddr = addr;
-    }
-
     function gotoData(addr: number) {
         dataAddr = hex16(addr);
     }
@@ -606,17 +749,38 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="disasm disasm-code" onkeydown={(e) => e.stopPropagation()} onkeyup={(e) => e.stopPropagation()}>
     <div class="toolbar">
+        <button type="button" disabled={back.length === 0} onclick={goBack} title="Назад (Backspace, Alt+←)">⇠</button>
+        <button type="button" disabled={forward.length === 0} onclick={goForward} title="Вперёд (Alt+→)">⇢</button>
         <button type="button" onclick={() => codeShift(-1)}>«</button>
         <button type="button" onclick={() => codeShift(-1, true)}>‹</button>
         <input
             type="text"
-            bind:value={codeAddr}
-            style="width: calc(4ch + 4px)"
-            onkeydown={(e) => { if (e.key === "Enter") revision++; }}
+            class="addr-input"
+            class:error={codeInputError}
+            bind:this={codeInput}
+            value={codeAddr}
+            title={codeInputError || "Адрес или выражение: F803, HL, [SP], putc+3, %BC (Ctrl+G)"}
+            oninput={() => (codeInputError = "")}
+            onkeydown={(e) => { if (e.key === "Enter") submitCode(e.currentTarget.value); }}
         />
-        <button type="button" onclick={() => revision++} data-text="Перейти по адресу">▶</button>
+        <button type="button" onclick={() => submitCode(codeInput?.value ?? "")} data-text="Перейти по адресу">▶</button>
         <button type="button" onclick={() => codeShift(1, true)}>›</button>
         <button type="button" onclick={() => codeShift(1)}>»</button>
+        <button
+            type="button"
+            class="sym-button"
+            class:loaded={symbols.userFile}
+            title={symbols.userFile ? `Символы: ${symbols.userFile} (правый клик — убрать)` : "Загрузить символы (.asm, .sym, .lst)"}
+            onclick={() => symbolFileInput?.click()}
+            oncontextmenu={(e) => { e.preventDefault(); if (symbols.userFile) onloadsymbols?.(null); }}
+        >≡</button>
+        <input
+            type="file"
+            accept=".asm,.a80,.s,.sym,.lst,.txt,.map"
+            hidden
+            bind:this={symbolFileInput}
+            onchange={(e) => { const f = e.currentTarget.files?.[0]; if (f) onloadsymbols?.(f); e.currentTarget.value = ""; }}
+        />
         <span class="pc-jump" data-text="Перейти на PC">
             PC:<!-- svelte-ignore a11y_click_events_have_key_events --><!-- svelte-ignore a11y_no_static_element_interactions --><span class="reg-link" onclick={goCodePC}>{hex16(regsView.pc)}</span>
         </span>
@@ -624,6 +788,11 @@
     <hr />
     <div class="code pane" bind:this={codePane}>
         {#each codeView as line (line.addr)}
+            {#if line.label}
+                <div class="label-line" title={line.label.comment ?? ""}>
+                    {line.label.name}:{#if line.label.comment}<span class="label-comment">&nbsp;; {line.label.comment}</span>{/if}
+                </div>
+            {/if}
             {@const isPC = line.addr === regsView.pc}
             {@const isCursor = line.addr === cursorAddr}
             {@const hasBp = execBpAt(line.addr)}
@@ -682,18 +851,18 @@
                         {#if line.instr.code}
                             <!-- svelte-ignore a11y_click_events_have_key_events -->
                             <!-- svelte-ignore a11y_no_static_element_interactions -->
-                            <span class="arg-code" onclick={(e) => { e.stopPropagation(); gotoCodeCentered(parseInt(line.instr.arg1!, 16)); }}>{line.instr.arg1}</span>
+                            <span class="arg-code" onclick={(e) => { e.stopPropagation(); navigateCode(parseInt(line.instr.arg1!, 16)); }}>{line.instr.arg1}</span>{@render symbolRef(line.instr.arg1)}
                         {:else if line.instr.data1}
                             <!-- svelte-ignore a11y_click_events_have_key_events -->
                             <!-- svelte-ignore a11y_no_static_element_interactions -->
-                            <span class="arg-data" onclick={(e) => { e.stopPropagation(); gotoDataCentered(parseInt(line.instr.arg1!, 16)); }}>{line.instr.arg1}</span>
+                            <span class="arg-data" onclick={(e) => { e.stopPropagation(); gotoDataCentered(parseInt(line.instr.arg1!, 16)); }}>{line.instr.arg1}</span>{@render symbolRef(line.instr.arg1)}
                         {:else}
                             <span>{line.instr.arg1}</span>
                         {/if}
                     {/if}{#if line.instr.arg2}, {#if line.instr.data2}
                         <!-- svelte-ignore a11y_click_events_have_key_events -->
                         <!-- svelte-ignore a11y_no_static_element_interactions -->
-                        <span class="arg-data" onclick={(e) => { e.stopPropagation(); gotoDataCentered(parseInt(line.instr.arg2!, 16)); }}>{line.instr.arg2}</span>
+                        <span class="arg-data" onclick={(e) => { e.stopPropagation(); gotoDataCentered(parseInt(line.instr.arg2!, 16)); }}>{line.instr.arg2}</span>{@render symbolRef(line.instr.arg2)}
                     {:else}<span>{line.instr.arg2}</span>{/if}{/if}
                 </span>
                 <span class="hint">
@@ -744,6 +913,7 @@
                         <span class="cycles">{cyclesTaken}t</span>
                     {/if}
                 </span>
+                {#if line.source}<span class="src" title={line.source}>; {line.source}</span>{/if}
             </div>
         {/each}
     </div>
@@ -776,7 +946,7 @@
                             use:autofocus
                             onblur={() => commitRegEdit("SP")}
                             onkeydown={(e) => onRegInputKey(e, "SP")}
-                        />{:else}<!-- svelte-ignore a11y_click_events_have_key_events --><!-- svelte-ignore a11y_no_static_element_interactions --><span class="reg-link" onclick={() => gotoData(it.addr)}>{hex16(it.addr)}</span>{/if}:<!-- svelte-ignore a11y_click_events_have_key_events --><!-- svelte-ignore a11y_no_static_element_interactions --><span class="reg-link" onclick={() => gotoCode(it.word)}>{hex16(it.word)}</span>
+                        />{:else}<!-- svelte-ignore a11y_click_events_have_key_events --><!-- svelte-ignore a11y_no_static_element_interactions --><span class="reg-link" onclick={() => gotoData(it.addr)}>{hex16(it.addr)}</span>{/if}:<!-- svelte-ignore a11y_click_events_have_key_events --><!-- svelte-ignore a11y_no_static_element_interactions --><span class="reg-link" onclick={() => navigateCode(it.word)}>{hex16(it.word)}</span>
                 </span>
             {/each}
         </span>
@@ -787,11 +957,15 @@
         <button type="button" onclick={() => dataShift(-1, true)}>‹</button>
         <input
             type="text"
-            bind:value={dataAddr}
-            style="width: calc(4ch + 4px)"
-            onkeydown={(e) => { if (e.key === "Enter") revision++; }}
+            class="addr-input"
+            class:error={dataInputError}
+            bind:this={dataInput}
+            value={dataAddr}
+            title={dataInputError || "Адрес или выражение: 7600, HL, [cursor_addr], DE+10"}
+            oninput={() => (dataInputError = "")}
+            onkeydown={(e) => { if (e.key === "Enter") submitData(e.currentTarget.value); }}
         />
-        <button type="button" onclick={() => revision++} data-text="Перейти по адресу">▶</button>
+        <button type="button" onclick={() => submitData(dataInput?.value ?? "")} data-text="Перейти по адресу">▶</button>
         <button type="button" onclick={() => dataShift(1, true)}>›</button>
         <button type="button" onclick={() => dataShift(1)}>»</button>
     </div>
@@ -844,6 +1018,7 @@
         </button>
         <button type="button" onclick={() => { onrunToCursor?.(menu!.addr); closeMenu(); }}>Выполнить до сюда (Ctrl+F10)</button>
         <button type="button" onclick={() => { cpu.pc = menu!.addr; revision++; closeMenu(); }}>Установить PC</button>
+        <button type="button" onclick={() => { cursorAddr = menu!.addr; followCursor(); closeMenu(); }}>Перейти по операнду (Enter)</button>
     </div>
 {/if}
 
@@ -873,7 +1048,7 @@
             class="reg-name"
             class:changed
             onclick={() => {
-                if (name === "PC") gotoCodeCentered(value);
+                if (name === "PC") navigateCode(value);
                 else gotoDataCentered(value);
             }}
         >{name}</span>:{#if editingReg === name}
@@ -891,6 +1066,11 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <span class="reg-value reg-value-16" class:highlight onclick={() => startRegEdit(name, value, 4)}>{hex16(value)}</span>
     {/if}{#if showPeek} <span class="reg-peek">[{hex8(memory.read_raw(value & 0xffff))}]</span>{/if}{#if showPeek16}<span class="reg-peek">[{hex16((memory.read_raw(wrap((value & 0xffff) + 1)) << 8) | memory.read_raw(value & 0xffff))}]</span>{/if}</span>
+{/snippet}
+
+{#snippet symbolRef(hexText: string | undefined)}
+    {@const sym = symbolAt(hexText)}
+    {#if sym}<span class="sym-ref" title={sym.comment ?? ""}>&nbsp;{sym.name}</span>{/if}
 {/snippet}
 
 {#snippet flag(ch: string, bit: number, toggle: () => void)}
@@ -1024,6 +1204,43 @@
         font-family: monospace;
         font-size: 1.1em;
         width: 1.8em;
+    }
+    .toolbar input.addr-input {
+        width: calc(9ch + 4px);
+    }
+    .toolbar input.addr-input.error {
+        outline: 1px solid #f55;
+        background-color: #422;
+        color: #fff;
+    }
+    .toolbar button:disabled {
+        opacity: 0.35;
+    }
+    .toolbar .sym-button.loaded {
+        color: #fc6;
+    }
+    .label-line {
+        color: #fc6;
+        white-space: nowrap;
+        padding: 0 2px;
+        max-width: 56ch;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .label-comment {
+        color: #777;
+    }
+    .sym-ref {
+        color: #fc6;
+    }
+    .src {
+        display: inline-block;
+        max-width: 26ch;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: bottom;
+        color: #7a7;
+        margin-left: 6px;
     }
     .toolbar input {
         box-sizing: border-box;
