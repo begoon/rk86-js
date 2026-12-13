@@ -7,6 +7,7 @@
     import { catalogCategories } from "#lib/catalog_categories";
     import type { PageData } from "./$types";
     import DownloadButton from "../DownloadButton.svelte";
+    import LiveView, { canRunLive } from "../LiveView.svelte";
 
     let { data }: { data: PageData } = $props();
     const catalog = $derived(data.catalog);
@@ -512,6 +513,12 @@
             <h2>{@html infoEntry.title}</h2>
             {#if infoEntry.description}
                 <div class="description">{@html infoEntry.description}</div>
+            {/if}
+            {#if canRunLive(infoEntry.name)}
+                <LiveView
+                    name={infoEntry.name}
+                    poster={infoEntry.screenshots.length > 0 ? shotUrl(infoEntry, infoEntry.screenshots[0]) : undefined}
+                />
             {/if}
             {#if infoEntry.screenshots.length > 0}
                 {@const entry = infoEntry}
