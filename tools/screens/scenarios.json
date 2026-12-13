@@ -912,6 +912,9 @@
         "chess2026.rkr": {
             "input": "*2000,!,*1100,Space,*1500,!,ArrowDown,*300,ArrowDown,*1000,Space,*2500,!"
         },
+        "chess2026a.rkr": {
+            "input": "*2000,!,*1100,Space,*1500,!,ArrowDown,*300,ArrowDown,*1000,Space,*2500,!"
+        },
         "dizzy75.rkr": {
             "input": "*1500,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight",
             "shots": [
