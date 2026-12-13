@@ -1,0 +1,86 @@
+name: publish radio86-emulator
+
+# Publishes the web component (packages/radio86-emulator) to npm. Push a tag
+# radio86-emulator-vX.Y.Z on master after setting X.Y.Z in
+# packages/radio86-emulator/package.json; see RELEASING.md.
+#
+# npm: trusted publishing (OIDC), so the repository holds no npm token. The
+# trusted publisher on npmjs.com names this repository, this workflow file
+# and the environment "npm".
+
+on:
+  push:
+    tags:
+      - "radio86-emulator-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check tag and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Verify the release tag
+        run: |
+          version=$(node -p 'require("./packages/radio86-emulator/package.json").version')
+          test "$GITHUB_REF_NAME" = "radio86-emulator-v$version" || {
+            echo "tag $GITHUB_REF_NAME does not match packages/radio86-emulator/package.json version $version"
+            exit 1
+          }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master || {
+            echo "tag $GITHUB_REF_NAME is not on master"
+            exit 1
+          }
+      - uses: extractions/setup-just@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: just test-js
+
+  npm:
+    name: publish to npm
+    needs: check
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/radio86-emulator
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: extractions/setup-just@v4
+      - uses: oven-sh/setup-bun@v2
+      # No registry-url: it makes setup-node write an .npmrc that expects
+      # NODE_AUTH_TOKEN, which gets in the way of the OIDC exchange.
+      # Trusted publishing needs npm 11.5.1 or later; Node 26 ships npm 11.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      # The bundle is not committed; build it from the tagged source.
+      - run: just component-build
+      - name: Check the package contents
+        working-directory: packages/radio86-emulator
+        run: |
+          grep -q 'radio86-emulator' radio86-emulator.js
+          npm pack --dry-run 2>&1 | tee pack.log
+          grep -q 'radio86-emulator.js' pack.log
+      - name: Publish to npm
+        shell: bash
+        working-directory: packages/radio86-emulator
+        run: |
+          # A version npm already has counts as done, so the workflow can be
+          # re-run. npm view may lag behind a fresh publish; read publish's
+          # own refusal instead.
+          if npm publish --access public --provenance 2>&1 | tee publish.log; then
+            exit 0
+          fi
+          if grep -q 'cannot publish over the previously published versions' publish.log; then
+            echo "this version is already on npm; nothing to publish."
+            exit 0
+          fi
+          exit 1

@@ -85,8 +85,12 @@ component-build:
 component-bump:
     cd packages/radio86-emulator && npm version patch
 
-component-publish: component-build component-bump
-    cd packages/radio86-emulator && npm publish
+# radio86-emulator is published to npm by
+# .github/workflows/publish-radio86-emulator.yml when a
+# radio86-emulator-vX.Y.Z tag is pushed; see RELEASING.md.
+component-tag:
+    git tag "radio86-emulator-v$(node -p 'require("./packages/radio86-emulator/package.json").version')"
+    git push origin "radio86-emulator-v$(node -p 'require("./packages/radio86-emulator/package.json").version')"
 
 #
 
