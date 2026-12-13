@@ -224,6 +224,19 @@ on every build/dev.
   `/catalog` route gets it as page data (`catalog/+page.ts` fetches
   `catalog.json`), `CatalogSelector.svelte` fetches it on first open.
   Only the `CatalogEntry` type is imported from `$lib/catalog_data`.
+- Live view (`src/routes/LiveView.svelte`): the catalog details dialog
+  runs the file in a `<radio86-emulator focusable>` on click
+  («▶ Живой просмотр», over the first screenshot). The component script
+  (`static/radio86-emulator.js`) is added as a `<script type="module">` on
+  the first use, not imported (`bundleStrategy: "inline"`). One instance
+  at a time; it stops when the dialog closes or the entry changes. The
+  emulator's file selector (`CatalogSelector.svelte`, Cmd/Ctrl+K, L) has a
+  «Просмотр» button that opens it (`autostart`) in a modal over the
+  selector; keys there stop at the modal (Esc closes it), and the page
+  pauses its own emulator meanwhile (`onpreview`, restored on close).
+  `canRunLive()` leaves out monitor ROMs and font data. The component's
+  `file` attribute starts programs with the monitor `G` command, like the
+  emulator; a focused component lets Tab and Esc through to the page.
 - The classic assembler iframe (`static/i8080asm/`) is mounted on the
   first open of its dialog, not at page load.
 - `info/` is the documentation directory.

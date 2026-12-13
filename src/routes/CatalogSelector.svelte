@@ -5,17 +5,22 @@
     import type { CatalogEntry } from "#lib/catalog_data";
     import { onMount } from "svelte";
     import DownloadButton from "./DownloadButton.svelte";
+    import LiveView, { canRunLive } from "./LiveView.svelte";
 
     let {
         onrun,
         onload,
         ondebug,
         onclose,
+        onpreview,
     }: {
         onrun: (name: string) => void;
         onload: (name: string) => void;
         ondebug: (name: string, entry: number) => void;
         onclose: () => void;
+        // The live view modal opened (true) or closed (false): the page
+        // pauses its own emulator meanwhile.
+        onpreview?: (open: boolean) => void;
     } = $props();
 
     const files = tape_catalog();
@@ -165,6 +170,37 @@
         ondebug(name, entry);
     }
 
+    // Live view: «Просмотр» runs the selected file in a modal over the
+    // selector, in its own <radio86-emulator>.
+    let previewName = $state<string | null>(null);
+    let previewDialog = $state<HTMLDialogElement>();
+    const previewEntry = $derived(previewName ? byName.get(previewName) : undefined);
+
+    function openPreview(name: string) {
+        previewName = name;
+    }
+
+    $effect(() => {
+        if (previewName && previewDialog && !previewDialog.open) {
+            previewDialog.showModal();
+            onpreview?.(true);
+        }
+    });
+
+    function onPreviewClose() {
+        if (previewDialog?.open) return;
+        previewName = null;
+        onpreview?.(false);
+        filterInput?.focus();
+    }
+
+    // Keys typed in the live view stay there: the selector would run the
+    // file on Enter, and the page would send them to its emulator. Esc
+    // still closes the modal (the dialog's own cancel).
+    function stopKeys(e: KeyboardEvent) {
+        e.stopPropagation();
+    }
+
     let list = $state<HTMLDivElement>();
 
     $effect(() => {
@@ -223,6 +259,14 @@
                 <div class="actions">
                     <button type="button" class="run-button" onclick={() => runFile(selectedName)}>Запустить</button>
                     <button type="button" class="load-button" onclick={() => loadFile(selectedName)}>Загрузить</button>
+                    {#if canRunLive(selectedName)}
+                        <button
+                            type="button"
+                            class="preview-button"
+                            title="Запустить здесь, в окне поверх списка, не трогая эмулятор"
+                            onclick={() => openPreview(selectedName)}>Просмотр</button
+                        >
+                    {/if}
                     {#if selectedEntry}
                         <button type="button" class="debug-button" onclick={() => debugFile(selectedName, selectedEntry.entry)}>Отладка</button>
                     {/if}
@@ -268,6 +312,36 @@
         </div>
     </div>
 </div>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+<dialog
+    class="preview"
+    bind:this={previewDialog}
+    aria-label={previewName ? `Просмотр: ${previewName}` : undefined}
+    onclose={onPreviewClose}
+    onkeydown={stopKeys}
+    onkeyup={stopKeys}
+    onclick={(e) => {
+        if (e.target === previewDialog) previewDialog?.close();
+    }}
+>
+    {#if previewName}
+        <div class="preview-body">
+            <div class="preview-header">
+                <h2>{#if previewEntry}{@html previewEntry.title}{:else}{previewName}{/if}</h2>
+                <button type="button" class="preview-close" aria-label="Закрыть" title="Закрыть (Esc)" onclick={() => previewDialog?.close()}
+                    >×</button
+                >
+            </div>
+            <LiveView name={previewName} autostart />
+            <div class="actions preview-actions">
+                <button type="button" class="run-button" onclick={() => { const name = previewName!; previewDialog?.close(); runFile(name); }}
+                    >Запустить в эмуляторе</button
+                >
+            </div>
+        </div>
+    {/if}
+</dialog>
 
 <style>
     .catalog {
@@ -449,6 +523,64 @@
     }
     .debug-button {
         background: #b85;
+    }
+    .preview-button {
+        padding: 4px 12px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.9em;
+        color: white;
+        font-family: inherit;
+        line-height: normal;
+        background: #7a5aa8;
+    }
+    .preview-button:hover {
+        background: #8b6bb9;
+    }
+    .preview {
+        margin: auto;
+        width: min(760px, calc(100vw - 32px));
+        max-height: calc(100vh - 32px);
+        padding: 0;
+        border: 1px solid #666;
+        border-radius: 8px;
+        background: #2b2b2b;
+        color: #eee;
+        box-shadow: 0 10px 40px rgb(0 0 0 / 0.6);
+    }
+    .preview::backdrop {
+        background: rgb(0 0 0 / 0.6);
+    }
+    .preview-body {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px 14px;
+    }
+    .preview-header {
+        display: flex;
+        align-items: start;
+        gap: 8px;
+    }
+    .preview-header h2 {
+        flex: 1;
+        margin: 0;
+        font-size: 1.05em;
+    }
+    .preview-close {
+        border: none;
+        background: none;
+        color: #ccc;
+        font-size: 1.5em;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .preview-close:hover {
+        color: white;
+    }
+    .preview-actions {
+        margin: 0;
     }
     .debug-button:hover {
         background: #c96;

@@ -382,6 +382,7 @@
     }
 
     let pausedBeforeShortcuts: boolean | null = null;
+    let pausedBeforePreview: boolean | null = null;
 
     function openShortcuts() {
         if (palette?.isOpen()) return;
@@ -1348,6 +1349,16 @@
             setTimeout(() => machine?.runLoadedFile(), 500);
         }}
         onclose={() => catalogDialog?.close()}
+        onpreview={(open) => {
+            // The live view runs its own emulator: pause this one meanwhile.
+            if (open) {
+                pausedBeforePreview = paused;
+                if (!paused) machine?.pause(true);
+            } else {
+                if (pausedBeforePreview !== null && paused !== pausedBeforePreview) machine?.pause(pausedBeforePreview);
+                pausedBeforePreview = null;
+            }
+        }}
     />
 </dialog>
 

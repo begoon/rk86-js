@@ -97,13 +97,16 @@ export class Radio86Emulator extends HTMLElement {
         if (!this.pendingLaunch) this.machine?.keyboard.reset();
         this.clearLightPenMarker();
     };
+    // Tab moves focus on and Escape (not an RK key) reaches the page, e.g.
+    // to close a dialog; every other key stays in a focused emulator.
+    private static passThrough = (code: string) => code === "Tab" || code === "Escape";
     private keydown = (event: KeyboardEvent) => {
         if (!this._focusable || !this.pendingLaunch) this.machine?.keyboard.onkeydown(event.code);
-        if (this._focusable && event.code !== "Tab") event.preventDefault();
+        if (this._focusable && !Radio86Emulator.passThrough(event.code)) event.preventDefault();
     };
     private keyup = (event: KeyboardEvent) => {
         if (!this._focusable || !this.pendingLaunch) this.machine?.keyboard.onkeyup(event.code);
-        if (this._focusable && event.code !== "Tab") event.preventDefault();
+        if (this._focusable && !Radio86Emulator.passThrough(event.code)) event.preventDefault();
     };
 
     static get observedAttributes() {
@@ -341,7 +344,7 @@ export class Radio86Emulator extends HTMLElement {
             canvas.style.imageRendering = "pixelated";
         }
 
-        let entryPoint: number | undefined;
+        let program: FileParser.RK86File | undefined;
 
         if (file) {
             const content = await fetchFile(filesPath, file);
@@ -351,9 +354,9 @@ export class Radio86Emulator extends HTMLElement {
                 if (ok) {
                     rk86_snapshot_restore(json, machine, (commands) => this.injectCommands(keyboard, commands));
                 } else {
-                    const parsed = FileParser.parse_rk86_binary(file, content);
-                    machine.memory.load_file(parsed);
-                    entryPoint = parsed.entry;
+                    program = FileParser.parse_rk86_binary(file, content);
+                    machine.memory.load_file(program);
+                    this.lastProgram = program;
                 }
             }
         }
@@ -361,8 +364,14 @@ export class Radio86Emulator extends HTMLElement {
         machine.screen.start(new CanvasRenderer(this.showLightPenMarker));
         machine.runner.execute();
 
-        if (entryPoint !== undefined) {
-            this.scheduleLaunch(() => machine.cpu.jump(entryPoint), 500);
+        if (program) {
+            // Start it as the emulator does, with the monitor's G command:
+            // a direct jump leaves the monitor mid-prompt with inconsistent
+            // keyboard state, which breaks programs like ALIAZ1.
+            this.injectCommands(keyboard, [
+                { keys: [], duration: 500, action: "pause" },
+                ...monitor_go_sequence(program.entry),
+            ]);
         }
 
         this.dispatchEvent(new CustomEvent("ready", { detail: { machine } }));
