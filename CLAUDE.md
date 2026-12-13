@@ -58,6 +58,11 @@ for other platforms.
 - `just terminal-bump` / `just terminal-tag` — release the `rk86` npm
   package: bump in a PR, then push the `rk86-vX.Y.Z` tag; GitHub
   Actions publishes with trusted publishing (see RELEASING.md)
+- `just component-build` — bundle the web component to
+  `packages/radio86-emulator/radio86-emulator.js` (gitignored)
+- `just component-bump` / `just component-tag` — release the
+  `radio86-emulator` npm package the same way: bump in a PR, then push
+  the `radio86-emulator-vX.Y.Z` tag (see RELEASING.md)
 - `just build-asm` — assemble i8080 programs in `info/asm/`
 
 ### Comparing with Emu80
