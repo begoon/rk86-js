@@ -3132,7 +3132,7 @@ setup_video:
             mvi m, row_len - 1
             mvi m, (2 << 6) | (screen_rows - 1)
             mvi m, 77h
-            mvi m, 93h
+            mvi m, 13h              ; бит 7 = 0: счётчик линий без сдвига
             inx h
             mvi m, 27h
             mvi m, 80h              ; курсор за пределы экрана
