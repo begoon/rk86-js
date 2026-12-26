@@ -2497,14 +2497,16 @@ draw_credits:
             mov c, a
             mvi b, 0
             dad b
-@char:
             ldax d
             ora a
             jz @end
+@char:
             mov m, a
-            inx d
             inx h
-            jmp @char
+            inx d
+            ldax d
+            ora a
+            jnz @char
 @end:
             pop h
 @hidden:
@@ -3696,15 +3698,13 @@ text_cube:  db 37, "kub", 0
 text_pyramid: db 34, "piramida", 0
 text_octa:  db 35, "okta|dr", 0
 
-; НИ СПРАЙТОВ, НИ ПРЕРЫВАНИЙ - ТОЛЬКО СИМВОЛЫ И СИНУС...
 ; ПРИВЕТ ВСЕМ, КТО ПОМНИТ ЗАПАХ КАНИФОЛИ!
-letters_wave: db "ni sprajtow, ni prerywanij - tolxko simwoly i sinus... "
-            db "priwet wsem, kto pomnit zapah kanifoli!", 0
+letters_wave: db "priwet wsem, kto pomnit zapah kanifoli!", 0
 
 ; Титры: колонка, текст
 credits:    dw credit_1, credit_none, credit_2, credit_3, credit_4, credit_none
-            dw credit_5, credit_6, credit_7, credit_none, credit_8, credit_9
-            dw credit_none, credit_10
+            dw credit_5, credit_6, credit_7, credit_11, credit_12, credit_none
+            dw credit_8, credit_9, credit_none, credit_10
 credits_end:
 credit_lines equ (credits_end - credits) / 2
 credit_none: db 0, 0
@@ -3718,10 +3718,14 @@ credit_3:   db 26, "grafika: ~etwerti simwolow", 0
 credit_4:   db 27, "zwuk: dinamik i terpenie", 0
 ; СПАСИБО СОЗДАТЕЛЯМ КОМПЬЮТЕРА
 credit_5:   db 24, "spasibo sozdatelqm kompx`tera", 0
-; Д. ГОРШКОВУ, Г. ЗЕЛЕНКО, Ю. ОЗЕРОВУ, С. ПОПОВУ
-credit_6:   db 16, "d. gor{kowu, g. zelenko, `. ozerowu, s. popowu", 0
-; И ЖУРНАЛУ "РАДИО"
-credit_7:   db 30, "i vurnalu ", 22h, "radio", 22h, 0
+; Д. ГОРШКОВУ, Г. ЗЕЛЕНКО, С. ПОПОВУ
+credit_6:   db 22, "d. gor{kowu, g. zelenko, s. popowu", 0
+; ЖУРНАЛУ "РАДИО",
+credit_7:   db 31, "vurnalu ", 22h, "radio", 22h, ",", 0
+; ФОРУМАМ NEDOPC.ORG, ZX-PK.RU
+credit_11:  db 25, "forumam NEDOPC.ORG, ZX-PK.RU", 0
+; И ВСЕМ ЖИВУЩИМ ЭНТУЗИАСТАМ ВЕЧНОГО РК
+credit_12:  db 20, "i wsem viwu}im |ntuziastam we~nogo rk", 0
 ; И ВСЕМ, КТО ПАЯЛ, НАБИРАЛ КОДЫ
 credit_8:   db 24, "i wsem, kto paql, nabiral kody", 0
 ; И ЖДАЛ, ПОКА ЗАГРУЗИТСЯ ЛЕНТА
