@@ -36,6 +36,22 @@
                 12
             ]
         },
+        "intro.rk": {
+            "shots": [
+                4.5,
+                7,
+                10,
+                14,
+                15.5,
+                35,
+                41.5,
+                49,
+                59,
+                79,
+                93,
+                97
+            ]
+        },
         "vg75-card.asm": {
             "input": "*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space",
             "shots": [
