@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 11,12 color color1 ready 1
+
+
+
+
+        РАДИО-86РК
+        -->D0,5F
+        0000 31 30 5E CD 39 15 CD EB 01 CD 9E 03 21 30 5E 01
+        0010 D0 17 CD 92 15 CD D0 15 CD 2E 16 CD DF 11 21 68
+        0020 6A 22 54 1F 21 D0 5E 22 56 1F 3E 20 32 49 14 CD
+        0030 C1 14 CD A1 14 CD 8D 00 21 75 19 CD 5C 15 06 5A
+        0040 CD 54 15 3E 01 21 A5 19 CD 7A 00 3E 02 21 CC 19
+        0050 CD 7A 00 3E 03 21 F2 19 CD 7A 00 AF 21 0C 1A CD
+        -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
