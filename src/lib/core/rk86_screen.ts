@@ -50,16 +50,20 @@ export class Screen {
     video_memory_size = 0;
     transparent_attr = false;
     // Total scan lines per character row (= char_height of the i8275 SCN3
-    // low nibble + 1). The charROM glyph is always 8 scan lines tall; any
-    // excess scan lines become an inter-row gap below the glyph. The RK86
-    // monitor programs 10 (8-line glyph + 2-line gap); programs that want
-    // gap-less line graphics drop this to 8.
+    // low nibble + 1). The charROM glyph is always 8 scan lines tall; which
+    // glyph line each scan line shows is decided by glyph_segments(). The
+    // RK86 monitor programs 10 (a blank line, the glyph, a blank line);
+    // programs that want gap-less line graphics drop this to 8.
     char_height = 10;
     // Scan line index (0-based) where the i8275 asserts LTEN, drawing the
-    // underline bar. From SCN3 high nibble. Standard monitor's 0x79 →
-    // line 7 (the last scan line of an 8-line glyph in a 10-line row);
-    // programs may move it higher or lower.
-    underline_scanline = 7;
+    // underline bar. From SCN3 high nibble. Standard monitor's 0x99 →
+    // line 9 (the last scan line of a 10-line row); programs may move it
+    // higher. Above 7 it also blanks the first and last scan lines.
+    underline_scanline = 9;
+    // SCN4 bit 7 (M), the line counter mode: when set, the first scan line
+    // of a row shows the last glyph line and the rest move down by one.
+    // The standard monitor sets it (0x93).
+    line_offset = true;
     color_mode: ColorMode = DEFAULT_COLOR_MODE;
     // Show only the part of the frame an old TV shows (overscan crop,
     // see tvWindow in web/renderer.ts). A display option, not saved in

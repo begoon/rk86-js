@@ -610,8 +610,16 @@ on every build/dev.
   frame coordinates through a canvas translation; the light pen adds the
   origin back. Screenshot scenarios take `tv_crop` (tv-crop-card.asm).
 - i8275 SCN3 captured by `memory.ts`: low nibble → `screen.char_height`
-  (scan lines per row, default 10 from monitor's `0x79`), high nibble
-  → `screen.underline_scanline` (0-based LTEN line, default 7).
+  (scan lines per row, default 10 from monitor's `0x99`), high nibble
+  → `screen.underline_scanline` (0-based LTEN line, default 9 as the
+  monitor sets it). SCN4 bit 7 → `screen.line_offset` (default on, as in
+  the monitor's 0x93). `glyph_segments()` in `core/rk86_glyph_lines.ts`
+  maps scan lines to glyph lines by the chip's rules, as in Emu80: the
+  offset puts the row's last line first, lines above 7 wrap to the top of
+  the glyph, an underline above 7 blanks the first and last lines. So
+  8-line rows with the offset on (SCN4 93h) show stripes (chess2026,
+  E_STAKAN, penpen2, spenpen), and 9-line rows have no gaps. The cursor
+  is drawn on the underline line.
   `renderer.ts` reads both for canvas pitch and underline-bar position;
   cache invalidates on change. РАЗМЕР gauge shows `WxH:char_height`.
 - FA byte attributes are implemented as follows:

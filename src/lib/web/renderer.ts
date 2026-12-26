@@ -1,6 +1,7 @@
 import { attrToRgb, hasCellOffset, rgbToCssHex, type ColorMode } from "../core/rk86_colors.js";
 import type { Machine } from "../core/rk86_machine.js";
 import type { Renderer } from "../core/rk86_renderer_interface.js";
+import { GLYPH_LINES as CHAR_HEIGHT, glyph_segments, type GlyphSegment } from "../core/rk86_glyph_lines.js";
 import { decode_screen } from "../core/rk86_screen_cells.js";
 
 export type { Renderer };
@@ -13,10 +14,6 @@ export interface LightPenCell {
 }
 
 const CHAR_WIDTH = 6;
-// charROM glyph height — fixed by the i8275 ↔ charROM interface. The
-// per-row scan-line count comes from screen.char_height (SCN3 low nibble),
-// which may exceed CHAR_HEIGHT to add an inter-row gap.
-const CHAR_HEIGHT = 8;
 const CURSOR_HEIGHT = 1;
 
 // The part of the frame an old TV shows, in dots and scan lines. TVs
@@ -79,6 +76,8 @@ export class CanvasRenderer implements Renderer {
     private cachedHeight = 0;
     private cachedCharHeight = 0;
     private cachedUnderlineScanline = -1;
+    private cachedLineOffset = false;
+    private segments: GlyphSegment[] = [];
     private cachedVideoBase = -1;
     private cachedColorMode: ColorMode | "" = "";
     private cachedTvCrop = false;
@@ -88,6 +87,7 @@ export class CanvasRenderer implements Renderer {
 
     private lastCursorX = 0;
     private lastCursorY = 0;
+    private cursorDrawn = false;
 
     constructor(private readonly onLightPenMove?: (cell: LightPenCell) => void) {}
 
@@ -130,12 +130,13 @@ export class CanvasRenderer implements Renderer {
         const { screen, memory } = this.machine;
         const mode = screen.color_mode;
 
-        if (
+        const geometryChanged =
             screen.width !== this.cachedWidth ||
             screen.height !== this.cachedHeight ||
             screen.char_height !== this.cachedCharHeight ||
-            screen.tv_crop !== this.cachedTvCrop
-        ) {
+            screen.tv_crop !== this.cachedTvCrop;
+        if (geometryChanged) {
+            this.cursorDrawn = false;
             const frameWidth = screen.width * CHAR_WIDTH;
             const frameHeight = screen.height * screen.char_height;
             const view = screen.tv_crop
@@ -169,10 +170,18 @@ export class CanvasRenderer implements Renderer {
             this.cachedColorMode = mode;
         }
 
-        if (screen.underline_scanline !== this.cachedUnderlineScanline) {
+        if (
+            geometryChanged ||
+            screen.underline_scanline !== this.cachedUnderlineScanline ||
+            screen.line_offset !== this.cachedLineOffset
+        ) {
             this.resetCache(screen.width * screen.height);
             this.cachedUnderlineScanline = screen.underline_scanline;
+            this.cachedLineOffset = screen.line_offset;
+            this.segments = glyph_segments(screen.char_height, screen.underline_scanline, screen.line_offset);
         }
+
+        this.restoreCursorCell(screen.cursor_x, screen.cursor_y, screen.cursor_state);
 
         const blinkOff = screen.blink_off;
         const offset = hasCellOffset(mode) && !screen.transparent_attr;
@@ -234,7 +243,6 @@ export class CanvasRenderer implements Renderer {
         const rowH = char_height * scale_y;
         const dstY = y * rowH;
         const dstW = CHAR_WIDTH * scale_x;
-        const dstH = CHAR_HEIGHT * scale_y;
         // Background: colour fill if reverse, black otherwise. Fill the
         // full row pitch so the inter-row gap matches (relevant when the
         // reverse-video bar should extend across the gap).
@@ -242,20 +250,18 @@ export class CanvasRenderer implements Renderer {
         this.ctx.fillRect(dstX, dstY, dstW, rowH);
         const fontSrc = this.tintedFont(rgb);
         if (fontSrc) {
-            if (reverse) {
-                // Cell is filled with rgb; tinted-font glyph pixels are
-                // rgb on black bg. "difference" turns glyph→black while
-                // leaving the cell bg (rgb − 0 = rgb) untouched.
-                this.ctx.globalCompositeOperation = "difference";
+            // Cell is filled with rgb when reversed; tinted-font glyph
+            // pixels are rgb on black bg. "difference" turns glyph→black
+            // while leaving the cell bg (rgb − 0 = rgb) untouched.
+            if (reverse) this.ctx.globalCompositeOperation = "difference";
+            for (const { line, glyph, count } of this.segments) {
                 this.ctx.drawImage(
-                    fontSrc, 2, CHAR_HEIGHT * ch, CHAR_WIDTH, CHAR_HEIGHT, dstX, dstY, dstW, dstH,
-                );
-                this.ctx.globalCompositeOperation = "source-over";
-            } else {
-                this.ctx.drawImage(
-                    fontSrc, 2, CHAR_HEIGHT * ch, CHAR_WIDTH, CHAR_HEIGHT, dstX, dstY, dstW, dstH,
+                    fontSrc,
+                    2, CHAR_HEIGHT * ch + glyph, CHAR_WIDTH, count,
+                    dstX, dstY + line * scale_y, dstW, count * scale_y,
                 );
             }
+            if (reverse) this.ctx.globalCompositeOperation = "source-over";
         }
         if (underline) {
             // LTEN bar at the scan line programmed via SCN3 high nibble.
@@ -270,29 +276,33 @@ export class CanvasRenderer implements Renderer {
         }
     }
 
-    private drawCursor(x: number, y: number, visible: boolean): void {
-        const { scale_x, scale_y, char_height } = this.machine.screen;
-        // Place cursor on the row's underline slot: below the glyph when
-        // there's a gap (char_height > 8), otherwise on the last glyph
-        // scan line so it stays inside the cell.
-        const cursorScanLine = Math.min(CHAR_HEIGHT, char_height - CURSOR_HEIGHT);
-        const cy = (row: number) => (row * char_height + cursorScanLine) * scale_y;
-
-        if (this.lastCursorX !== x || this.lastCursorY !== y) {
-            this.ctx.fillStyle = "#000000";
-            this.ctx.fillRect(
-                this.lastCursorX * CHAR_WIDTH * scale_x,
-                cy(this.lastCursorY),
-                CHAR_WIDTH * scale_x,
-                CURSOR_HEIGHT * scale_y,
-            );
-            this.lastCursorX = x;
-            this.lastCursorY = y;
+    // The cursor covers a scan line of its cell, possibly one of the glyph:
+    // when it moves or blinks off, the cell it was in is drawn again.
+    private restoreCursorCell(x: number, y: number, visible: boolean): void {
+        const { width, height } = this.machine.screen;
+        if (this.cursorDrawn && (!visible || this.lastCursorX !== x || this.lastCursorY !== y)) {
+            if (this.lastCursorX < width && this.lastCursorY < height) {
+                this.cache[this.lastCursorY * width + this.lastCursorX] = -1;
+            }
+            this.cursorDrawn = false;
         }
+    }
 
-        const cx = x * CHAR_WIDTH * scale_x;
-        this.ctx.fillStyle = visible ? "#ffffff" : "#000000";
-        this.ctx.fillRect(cx, cy(y), CHAR_WIDTH * scale_x, CURSOR_HEIGHT * scale_y);
+    private drawCursor(x: number, y: number, visible: boolean): void {
+        if (!visible) return;
+        const { scale_x, scale_y, char_height, underline_scanline } = this.machine.screen;
+        // The chip draws the underline cursor on the underline scan line.
+        const line = Math.min(underline_scanline, char_height - CURSOR_HEIGHT);
+        this.ctx.fillStyle = "#ffffff";
+        this.ctx.fillRect(
+            x * CHAR_WIDTH * scale_x,
+            (y * char_height + line) * scale_y,
+            CHAR_WIDTH * scale_x,
+            CURSOR_HEIGHT * scale_y,
+        );
+        this.lastCursorX = x;
+        this.lastCursorY = y;
+        this.cursorDrawn = true;
     }
 
     private handleMousemove(event: MouseEvent): void {

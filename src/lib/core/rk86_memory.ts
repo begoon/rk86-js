@@ -397,7 +397,7 @@ export class Memory {
         if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 3) {
             // SCN3: low nibble = char_height - 1 (scan lines per row),
             // high nibble = underline scan line (0-based). Standard RK86
-            // monitor sets 0x79 → 10 lines, underline at line 7. Programs
+            // monitor sets 0x99 → 10 lines, underline at line 9. Programs
             // that want gap-less line graphics drop to 0x07/0x77 → 8.
             this.machine.screen.set_char_height((byte & 0x0f) + 1);
             this.machine.screen.underline_scanline = (byte >> 4) & 0x0f;
@@ -416,6 +416,8 @@ export class Memory {
             // (FA byte's cell shows a FIFO char), 1 = visible (FA cell is
             // blanked). Per Intel 8275 datasheet.
             this.machine.screen.transparent_attr = (byte & 0x40) === 0;
+            // Bit 7 = M (line counter mode), see glyph_segments().
+            this.machine.screen.line_offset = (byte & 0x80) !== 0;
             // Младшие 4 бита SCN4 — H (HRTC char count): фактическое
             // число «горизонтально-обратных» символов = ((v & 0x0F) + 1)
             // × 2. У РК86 = 12. Нужно для расчёта FramePeriod.
