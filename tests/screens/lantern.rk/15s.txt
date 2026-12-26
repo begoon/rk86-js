@@ -2,15 +2,15 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 57,3 colo
 
 
 
-        LEVEL 2  SCORE 965  KEYS 3  LAMP 394  LIVES 3
+        LEVEL 2  SCORE 965  KEYS 3  LAMP 393  LIVES 3
         #######
         # #   #
         # # # #   ### #
-        #     #   #..
-        ##### #####.###
-            # ....@....
-            #####.######
-                #..
+        #     #   #.. #
+        ##### #####.###.#
+            #   ........#
+            #####.#######
+                #
                 #####
 
 
