@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 58,3 color color1 ready 1
+
+
+
+        LEVEL 3  SCORE 2897  KEYS 3  LAMP 332  LIVES 3
+        #####
+        #@..#
+        ###.#
+          #.
+          # #
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
