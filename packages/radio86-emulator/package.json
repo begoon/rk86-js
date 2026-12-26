@@ -1,6 +1,6 @@
 {
     "name": "radio86-emulator",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "description": "Эмулятор Радио-86РК (Intel 8080) — web component <radio86-emulator>",
     "type": "module",
     "main": "./radio86-emulator.js",
