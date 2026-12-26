@@ -3143,11 +3143,17 @@ function compileProgram(p, options = {}) {
   const out = new Emitter;
   const warnings = [];
   const org = options.org ?? 256;
+  const rk86 = options.target === "rk86";
   out.directive(`ORG ${toHex(org)}`);
   out.blank();
   const hasMain = p.functions.some((f) => f.name === "main" && f.body !== null);
   if (hasMain) {
-    out.instruction("JMP", "main");
+    if (rk86) {
+      out.instruction("CALL", "main");
+      out.instruction("JMP", "0F86Ch");
+    } else {
+      out.instruction("JMP", "main");
+    }
     out.blank();
   }
   for (const f of p.functions)
@@ -3163,7 +3169,8 @@ function compileProgram(p, options = {}) {
   }
   for (const name of collectReferencedNames({ functions: [], globals: p.globals }))
     out.noteReference(name);
-  out.emitRuntimeHelpers(userFuncNames);
+  const helpers = rk86 ? { ...RUNTIME_HELPERS, ...RK86_CONSOLE_HELPERS } : RUNTIME_HELPERS;
+  out.emitRuntimeHelpers(userFuncNames, helpers);
   out.emitStaticStack();
   out.emitGlobalsStorage();
   out.directive("END");
@@ -4125,11 +4132,11 @@ class Emitter {
   findFunction(name) {
     return this.declaredFunctions.get(name);
   }
-  emitRuntimeHelpers(userDefined) {
+  emitRuntimeHelpers(userDefined, helpers) {
     for (const name of this.references) {
       if (userDefined.has(name))
         continue;
-      const helper = RUNTIME_HELPERS[name];
+      const helper = helpers[name];
       if (!helper)
         continue;
       for (const [, callee] of helper.matchAll(/CALL\s+(__o_\w+)/g))
@@ -4393,6 +4400,37 @@ puts:
 
 __rt_puts_p:
     DS    2
+`
+};
+var RK86_CONSOLE_HELPERS = {
+  __o_rk86_putc: `
+__o_rk86_putc:
+    PUSH  H
+    CPI   10
+    JNZ   .Lrk86putc
+    MVI   C,13
+    CALL  0F809h
+    MVI   A,10
+.Lrk86putc:
+    MOV   C,A
+    CALL  0F809h
+    POP   H
+    RET
+`,
+  putchar: `
+putchar:
+    MOV   A,L
+    CALL  __o_rk86_putc
+    RET
+`,
+  puts: `
+puts:
+    MOV   A,M
+    ORA   A
+    RZ
+    CALL  __o_rk86_putc
+    INX   H
+    JMP   puts
 `
 };
 function emitInitializerData(out, type, init) {
@@ -5514,7 +5552,7 @@ function compile(source) {
     const pp = new Preprocessor({ fs });
     pp.openFile("/a.c");
     const program = new Parser(new Lex(pp)).parseProgram();
-    const { asm: asmSource, warnings: compileWarnings } = compileProgram(program, { org: PLAYGROUND_ORG });
+    const { asm: asmSource, warnings: compileWarnings } = compileProgram(program, { org: PLAYGROUND_ORG, target: "rk86" });
     const warnings = [...pp.warnings, ...compileWarnings];
     let bytes = null;
     let rkStart = 0;
