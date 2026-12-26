@@ -147,15 +147,29 @@ button.primary:disabled {
   cursor: not-allowed;
 }
 
+/* One height for every control; a select drops the native look (which
+   ignores height in Safari) and draws its own arrow. */
+.toolbar button,
+.toolbar select {
+  box-sizing: border-box;
+  height: 2rem;
+  line-height: 1;
+}
+
 .toolbar select {
   font: inherit;
   font-size: 0.85rem;
-  background: var(--pane-bg);
   color: var(--fg);
   border: 1px solid var(--btn-border);
-  padding: 0.25rem 0.35rem;
   border-radius: 4px;
+  padding: 0 1.7rem 0 0.7rem;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--btn-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 0.6rem center / 0.65rem auto;
 }
+
+.toolbar select:hover { background-color: var(--btn-hover); }
 
 .icon-btn {
   padding: 0.3rem 0.5rem;
