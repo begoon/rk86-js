@@ -1,8 +1,8 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 13,3 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 46,3 color color1 ready 1
 
 
 
-        LEVEL 4  SCORE 5627  KEYS 4  LAMP 288  LIVES 3
+        LEVEL 4  SCORE 5627  KEYS 4  LAMP 280  LIVES 3
         ###
         # #
         # ###
@@ -13,14 +13,14 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 13,3 colo
         #   #
         ### #######
         # #       #
-        # ####### #
-        # #       #
-        #   # # ###.#
-        # # #   # ..#
-        # # #######.#
-        #       #.@.#
-        # # # # #.###
-        #     # ..#
+        # ####### #######
+        # #       #..@..#
+        #   # # ###.###.#
+        # # #   #  .#  .
+        # # ####### # # #
+        #       #   #
+        # # # # # ###
+        #     #   #
         ###########
 
 
