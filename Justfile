@@ -109,6 +109,14 @@ update-asm8:
     ../asm8/docs/style.css \
     static/asm/
 
+update-cc:
+    cd ../rk86-cc && bun run build:playground
+    cp \
+    ../rk86-cc/playground/playground.js \
+    ../rk86-cc/playground/index.html \
+    ../rk86-cc/playground/style.css \
+    static/cc/
+
 update-c8080:
     cp \
     ../c8080-js/docs/playground.js \

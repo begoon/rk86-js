@@ -498,13 +498,13 @@ export async function main(host: HostCallbacks) {
     if (hwid_match) machine.runner.hardware_id_enabled = hwid_match[1] === "1";
 
     // `handoff=<uuid>` / `loadoff=<uuid>` is a same-origin handoff from a
-    // playground (asm8, c8080, plm80): the playground writes `{ts, url}` JSON
+    // playground (asm8, rk86-cc, c8080, plm80): the playground writes `{ts, url}` JSON
     // to localStorage under `<prefix>-handoff:<uuid>` (url = data-URL carrying
     // the assembled .rk) to avoid URL-length limits, then opens us with the
     // id. `handoff` auto-runs; `loadoff` loads without running. We probe each
     // known prefix, read + delete the key, and return the stashed data-URL.
     function resolveHandoff(id: string): string | null {
-        const prefixes = ["asm8-handoff:", "c8080-handoff:", "plm80-handoff:"];
+        const prefixes = ["asm8-handoff:", "rk86cc-handoff:", "c8080-handoff:", "plm80-handoff:"];
         for (const prefix of prefixes) {
             const key = `${prefix}${id}`;
             try {

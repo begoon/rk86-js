@@ -413,6 +413,10 @@
         iasmDialog?.showModal();
     }
 
+    function openCc() {
+        window.open(staticUrl("/cc/"), "_blank", "noopener");
+    }
+
     function openC8080() {
         window.open(staticUrl("/c8080/"), "_blank", "noopener");
     }
@@ -1041,7 +1045,8 @@
         { id: "asm", group: "tools", label: "Ассемблер", icon: icons["asm"], key: "a", keywords: "assembler asm8", run: openAssembler },
         { id: "iasm", group: "tools", label: "Классический ассемблер", icon: icons["iasm"], keywords: "assembler classic i8080asm", run: openIasm },
         { id: "hex", group: "tools", label: "Hex-редактор и дизассемблер", icon: icons["hex"], key: "h", keywords: "hex editor disassembler", run: () => openUrl(resolve("/hex")) },
-        { id: "c8080", group: "tools", label: "Компилятор C", icon: icons["c8080"], keywords: "c compiler c8080", run: openC8080 },
+        { id: "cc", group: "tools", label: "Компилятор C (rk86-cc)", icon: icons["cc"], keywords: "c compiler rk86-cc cc", run: openCc },
+        { id: "c8080", group: "tools", label: "Компилятор C (c8080)", icon: icons["c8080"], keywords: "c compiler c8080", run: openC8080 },
         { id: "plm80", group: "tools", label: "Компилятор PL/M-80", icon: icons["plm80"], keywords: "plm pl/m compiler", run: openPlm80 },
         { id: "tape", group: "tools", label: "Визуализатор WAV-лент", icon: icons["tape"], keywords: "tape wav cassette", run: openTape },
         { id: "file-analyzer", group: "tools", label: "Анализатор РК-файла", icon: icons["file-analyzer"], keywords: "file analyzer rk", run: openFileAnalyzer },
