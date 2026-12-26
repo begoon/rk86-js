@@ -10,7 +10,9 @@
 ;   5. Фигуры:    куб превращается в пирамиду, пирамида в октаэдр.
 ;   6. Волна:     бегущая строка крупными буквами идёт по синусоиде.
 ;   7. Ротозум:   поле из букв РК вращается и меняет масштаб.
-;   8. Финал:     титры над огнём, и всё начинается со сборки.
+;   8. Финал:     титры над огнём.
+;   9. Техника:   страница о том, как это сделано, на 10 секунд, и снова
+;                 сборка.
 ; Любая клавиша: выход в монитор.
 ;
 ; Графика: символы 00h-17h знакогенератора рисуют четверти клетки, и код
@@ -127,6 +129,7 @@ main_loop:
             call scene_wave
             call scene_roto
             call scene_final
+            call scene_tech
             jmp main_loop
 
 ; Перевернуть вывеску на слово A, напечатать под ней текст HL, подождать.
@@ -2519,7 +2522,48 @@ draw_credits:
             jnz @line
             ret
 
-; ------------------------------------------------- общее для сцен 4-8 ---
+; --------------------------------------------------------- 9. техника ---
+
+; Неподвижная страница на 10 секунд (500 кадров).
+scene_tech:
+            lxi h, tech_page
+            call draw_page
+            call present
+            mvi b, 250
+            call hold
+            mvi b, 250
+            call hold
+            lxi h, 0
+            call fill_back
+            jmp clear_both
+
+; Выводит в невидимый буфер строки списка HL: строка, колонка, текст, 0.
+draw_page:
+            mov a, m
+            cpi 0FFh
+            rz
+            inx h
+            xchg
+            add a
+            call row_addr
+            ldax d
+            inx d
+            mov c, a
+            mvi b, 0
+            dad b
+@char:
+            ldax d
+            inx d
+            ora a
+            jz @end
+            mov m, a
+            inx h
+            jmp @char
+@end:
+            xchg
+            jmp draw_page
+
+; ------------------------------------------------- общее для сцен 4-9 ---
 
 ; Пустой экран и пустой невидимый буфер.
 clear_both:
@@ -3701,6 +3745,43 @@ text_octa:  db 35, "okta|dr", 0
 ; ПРИВЕТ ВСЕМ, КТО ПОМНИТ ЗАПАХ КАНИФОЛИ!
 letters_wave: db "priwet wsem, kto pomnit zapah kanifoli!", 0
 
+; Страница о технике: строка, колонка, текст, 0; в конце 0FFh.
+tech_page:
+; КАК ЭТО СДЕЛАНО
+            db 7, 31, "kak |to sdelano", 0
+; ПРОГРАММА: размер БАЙТ НА АССЕМБЛЕРЕ КР580ВМ80А
+            db 11, 10, "programma", 0
+            db 11, 22, program_size / 1000 % 10 + 30h, program_size / 100 % 10 + 30h, program_size / 10 % 10 + 30h, program_size / 1 % 10 + 30h
+            db " bajt na assemblere kr580wm80a", 0
+; ЭКРАН: 156X72 ТОЧКИ ИЗ СИМВОЛОВ С ЧЕТВЕРТЯМИ КЛЕТКИ
+            db 13, 10, "|kran", 0
+            db 13, 22, "156X72 to~ki iz simwolow s ~etwertqmi kletki", 0
+; ВГ75: 36 СТРОК ПО 8 ЛИНИЙ, ЧТОБЫ НЕ БЫЛО ЩЕЛЕЙ
+            db 15, 10, "wg75", 0
+            db 15, 22, "36 strok po 8 linij, ~toby ne bylo }elej", 0
+; ПДП ВТ57: ДВА БУФЕРА, АДРЕС МЕНЯЕТСЯ НА ОБРАТНОМ ХОДУ
+            db 17, 10, "pdp wt57", 0
+            db 17, 22, "dwa bufera, adres menqetsq na obratnom hodu", 0
+; СТЕК: PUSH СТИРАЕТ 2808 БАЙТ ЭКРАНА ЗА 9 МС
+            db 19, 10, "stek", 0
+            db 19, 22, "PUSH stiraet 2808 bajt |krana za 9 ms", 0
+; ЛОГОТИП: ВЗРЫВ ИЗ 147 ТОЧЕК, ПРОИГРАННЫЙ НАЗАД
+            db 21, 10, "logotip", 0
+            db 21, 22, "wzryw iz 147 to~ek, proigrannyj nazad", 0
+; ФИГУРЫ: ПОВОРОТ И ПЕРСПЕКТИВА ПО ТАБЛИЦАМ, 25 КАДРОВ/С
+            db 23, 10, "figury", 0
+            db 23, 22, "poworot i perspektiwa po tablicam, 25 kadrow/s", 0
+; РОТОЗУМ: КОД ПРАВИТ САМ СЕБЯ, ОДНО ЧТЕНИЕ НА 4 ТОЧКИ
+            db 25, 10, "rotozum", 0
+            db 25, 22, "kod prawit sam sebq, odno ~tenie na 4 to~ki", 0
+; ОГОНЬ: СЧИТАЕТСЯ ПРЯМО В ВИДЕОПАМЯТИ, 5 ЯРКОСТЕЙ
+            db 27, 10, "ogonx", 0
+            db 27, 22, "s~itaetsq prqmo w wideopamqti, 5 qrkostej", 0
+; ЗВУК: EI И DI: ВЫВОД INTE ПРОЦЕССОРА, БЕЗ ТАЙМЕРА
+            db 29, 10, "zwuk", 0
+            db 29, 22, "EI i DI: wywod INTE processora, bez tajmera", 0
+            db 0FFh
+
 ; Титры: колонка, текст
 credits:    dw credit_1, credit_none, credit_2, credit_3, credit_4, credit_none
             dw credit_5, credit_6, credit_7, credit_11, credit_12, credit_none
@@ -3803,3 +3884,7 @@ credit_ptr: dw 0
 credit_row: db 0
 credit_left: db 0
 fire_page:  db 0
+
+; Размер программы для страницы о технике
+program_end:
+program_size equ program_end
