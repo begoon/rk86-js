@@ -5532,6 +5532,83 @@ function wrapRks(payload) {
   return out;
 }
 
+// docs/highlight.ts
+var escape = (s) => s.replace(/[&<>]/g, (c) => c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;");
+var span = (cls, s) => `<span class="t-${cls}">${escape(s)}</span>`;
+var words = (s) => new Set(s.split(" "));
+var C_KEYWORDS = words("auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union volatile while _Bool _Static_assert asm __asm __naked __clobbers __at");
+var C_TYPES = words("char short int long signed unsigned void float double bool size_t uint8_t uint16_t uint32_t int8_t int16_t int32_t va_list");
+var C_TOKEN = /\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|^[ \t]*#[ \t]*include[ \t]*<[^>\n]*>?|^[ \t]*#[ \t]*\w*|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?|\b(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*\b|[A-Za-z_]\w*/gm;
+function highlightC(text) {
+  let out = "";
+  let at = 0;
+  for (const m of text.matchAll(C_TOKEN)) {
+    const s = m[0];
+    out += escape(text.slice(at, m.index));
+    at = m.index + s.length;
+    const c = s[0];
+    if (c === "/")
+      out += span("com", s);
+    else if (/^[ \t]*#/.test(s)) {
+      const file = s.indexOf("<");
+      out += file < 0 ? span("pp", s) : span("pp", s.slice(0, file)) + span("str", s.slice(file));
+    } else if (c === '"' || c === "'")
+      out += span("str", s);
+    else if (/[0-9]/.test(c))
+      out += span("num", s);
+    else if (C_KEYWORDS.has(s))
+      out += span("kw", s);
+    else if (C_TYPES.has(s))
+      out += span("type", s);
+    else if (/^\s*\(/.test(text.slice(at, at + 40)))
+      out += span("fn", s);
+    else
+      out += escape(s);
+  }
+  return out + escape(text.slice(at));
+}
+var DIRECTIVES2 = words("org db dw ds dd equ end defb defw defs if else endif endm macro include public extern section");
+var REGISTERS = words("a b c d e h l m sp psw");
+function asmLine(line) {
+  let out = "";
+  let rest = line;
+  const take = (re, cls) => {
+    const m = re.exec(rest);
+    if (!m)
+      return false;
+    out += cls ? span(cls, m[0]) : escape(m[0]);
+    rest = rest.slice(m[0].length);
+    return true;
+  };
+  if (!take(/^\s*[A-Za-z_.$?@][\w.$?@]*:/, "label"))
+    take(/^[A-Za-z_.$?@][\w.$?@]*(?=\s)/, "label");
+  take(/^\s+/);
+  const op = /^[A-Za-z_.][\w.]*/.exec(rest);
+  if (op) {
+    out += span(DIRECTIVES2.has(op[0].toLowerCase()) ? "dir" : "op", op[0]);
+    rest = rest.slice(op[0].length);
+  }
+  while (rest) {
+    if (take(/^;.*/, "com"))
+      break;
+    if (take(/^"(?:[^"\\]|\\.)*"?|^'(?:[^'\\]|\\.)*'?/, "str"))
+      continue;
+    if (take(/^(?:\$[0-9A-Fa-f]+|0[xX][0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*[hH]|[0-9]+[bBdD]?)(?![\w.$?@])/, "num"))
+      continue;
+    const w = /^[A-Za-z_.$?@][\w.$?@]*/.exec(rest);
+    if (w) {
+      out += REGISTERS.has(w[0].toLowerCase()) ? span("reg", w[0]) : escape(w[0]);
+      rest = rest.slice(w[0].length);
+      continue;
+    }
+    take(/^[^;"'A-Za-z_.$?@0-9]+/) || take(/^./);
+  }
+  return out;
+}
+var highlightAsm = (text) => text.split(`
+`).map(asmLine).join(`
+`);
+
 // docs/playground.ts
 var FALLBACK_SOURCE = `int main(void) { puts("hello, c8080"); return 0; }
 `;
@@ -5677,6 +5754,16 @@ function newHandoffId() {
 async function init() {
   const srcEl = document.getElementById("source");
   const asmEl = document.getElementById("asm");
+  const colorsElement = document.getElementById("source-colors").firstElementChild;
+  const follow = () => {
+    colorsElement.style.transform = `translate(${-srcEl.scrollLeft}px, ${-srcEl.scrollTop}px)`;
+  };
+  const paint = () => {
+    colorsElement.innerHTML = highlightC(srcEl.value) + `
+`;
+    follow();
+  };
+  srcEl.addEventListener("scroll", follow);
   const errEl = document.getElementById("error");
   const statusEl = document.getElementById("status");
   const bytesEl = document.getElementById("bytes");
@@ -5732,6 +5819,7 @@ async function init() {
     const fresh = await fetchInitialSource();
     srcEl.value = fresh;
     localStorage.setItem(STORAGE_KEY, fresh);
+    paint();
     run();
     srcEl.focus();
   });
@@ -5809,7 +5897,10 @@ async function init() {
     const result = compile(srcEl.value);
     const t1 = performance.now();
     latest = result;
-    asmEl.textContent = result.asm || "(no output)";
+    if (result.asm)
+      asmEl.innerHTML = highlightAsm(result.asm);
+    else
+      asmEl.textContent = "(no output)";
     if (result.error) {
       errEl.textContent = result.error;
       errEl.hidden = false;
@@ -5835,7 +5926,11 @@ async function init() {
     localStorage.setItem(STORAGE_KEY, srcEl.value);
   };
   const debouncedRun = debounce(run, 150);
-  srcEl.addEventListener("input", debouncedRun);
+  srcEl.addEventListener("input", () => {
+    paint();
+    debouncedRun();
+  });
+  paint();
   run();
 }
 if (document.readyState === "loading") {

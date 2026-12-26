@@ -20,13 +20,23 @@
   --danger-active: #4a2323;
   --danger-border: #7a3b3b;
   --danger-fg: #ffb4b4;
-  --asm-fg: #c8e6c9;
   --bytes-fg: #90caf9;
   --err-bg: #3a1d1d;
   --err-fg: #ffb4b4;
   --err-border: #5a2b2b;
   --modal-backdrop: rgba(0, 0, 0, 0.55);
   --modal-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --selection: rgba(100, 150, 230, 0.35);
+  --t-kw: #569cd6;
+  --t-type: #4ec9b0;
+  --t-fn: #dcdcaa;
+  --t-str: #ce9178;
+  --t-num: #b5cea8;
+  --t-com: #6a9955;
+  --t-pp: #c586c0;
+  --t-label: #dcdcaa;
+  --t-op: #569cd6;
+  --t-reg: #9cdcfe;
   color-scheme: dark;
 }
 
@@ -52,13 +62,23 @@ body.theme-light {
   --danger-active: #f9aeb3;
   --danger-border: #f9aeb3;
   --danger-fg: #b31d28;
-  --asm-fg: #1f5a23;
   --bytes-fg: #0b5fa5;
   --err-bg: #ffeef0;
   --err-fg: #b31d28;
   --err-border: #f9aeb3;
   --modal-backdrop: rgba(0, 0, 0, 0.35);
   --modal-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+  --selection: rgba(80, 130, 220, 0.25);
+  --t-kw: #0000ff;
+  --t-type: #267f99;
+  --t-fn: #795e26;
+  --t-str: #a31515;
+  --t-num: #098658;
+  --t-com: #008000;
+  --t-pp: #af00db;
+  --t-label: #795e26;
+  --t-op: #0000ff;
+  --t-reg: #001080;
   color-scheme: light;
 }
 
@@ -254,20 +274,68 @@ main {
 
 .pane-title.secondary { margin-top: auto; }
 
-#source {
+/* The editor: a transparent textarea over a coloured copy of its text.
+   Both need the same font, padding and tab size to line up. */
+.editor {
+  position: relative;
   flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#source,
+#source-colors {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
   width: 100%;
+  height: 100%;
+  margin: 0;
   padding: 0.75rem;
-  background: var(--pane-bg);
-  color: var(--fg);
   border: none;
-  outline: none;
-  resize: none;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 13px;
   line-height: 1.5;
   tab-size: 4;
+  white-space: pre;
+  letter-spacing: normal;
 }
+
+#source-colors {
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--fg);
+}
+
+#source-colors code {
+  display: block;
+  font: inherit;
+  will-change: transform;
+}
+
+#source {
+  background: transparent;
+  color: transparent;
+  caret-color: var(--fg);
+  outline: none;
+  resize: none;
+  overflow: auto;
+}
+
+#source::selection { background: var(--selection); color: transparent; }
+
+/* Syntax colours, shared by the editor and the assembler pane. */
+.t-kw { color: var(--t-kw); }
+.t-type { color: var(--t-type); }
+.t-fn { color: var(--t-fn); }
+.t-str { color: var(--t-str); }
+.t-num { color: var(--t-num); }
+.t-com { color: var(--t-com); font-style: italic; }
+.t-pp { color: var(--t-pp); }
+.t-label { color: var(--t-label); }
+.t-op { color: var(--t-op); }
+.t-dir { color: var(--t-pp); }
+.t-reg { color: var(--t-reg); }
 
 #asm, #bytes {
   flex: 1 1 auto;
@@ -278,7 +346,7 @@ main {
   font-size: 12.5px;
   line-height: 1.5;
   white-space: pre;
-  color: var(--asm-fg);
+  color: var(--fg);
 }
 
 #bytes {
