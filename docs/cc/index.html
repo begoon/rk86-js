@@ -55,14 +55,17 @@
     <main>
       <section class="pane">
         <div class="pane-title">source.c</div>
-        <textarea
-          id="source"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-          wrap="off"
-        ></textarea>
+        <div class="editor">
+          <pre id="source-colors" aria-hidden="true"><code></code></pre>
+          <textarea
+            id="source"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            wrap="off"
+          ></textarea>
+        </div>
       </section>
       <section class="pane">
         <div class="pane-title">output.asm</div>
