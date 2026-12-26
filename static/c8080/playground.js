@@ -1,3 +1,357 @@
+// src/frontend/types.ts
+var INT = { kind: "base", base: "int" };
+var UINT = { kind: "base", base: "uint" };
+var CHAR = { kind: "base", base: "char" };
+var BASE_SIZES = {
+  void: 0,
+  bool: 1,
+  char: 1,
+  schar: 1,
+  uchar: 1,
+  short: 2,
+  ushort: 2,
+  int: 2,
+  uint: 2,
+  long: 4,
+  ulong: 4,
+  llong: 8,
+  ullong: 8,
+  float: 4,
+  double: 8
+};
+var RANK = ["int", "uint", "long", "ulong", "llong", "ullong", "float", "double"];
+var UNSIGNED = new Set(["bool", "uchar", "ushort", "uint", "ulong", "ullong"]);
+function sizeOf(t) {
+  switch (t.kind) {
+    case "base":
+      return BASE_SIZES[t.base];
+    case "pointer":
+      return 2;
+    case "array":
+      return sizeOf(t.of) * (t.length ?? 0);
+    case "struct":
+      return t.size;
+    case "function":
+      return 0;
+  }
+}
+function isByteType(t) {
+  return t.kind === "base" && BASE_SIZES[t.base] === 1;
+}
+function isUnsignedType(t) {
+  return t.kind === "base" ? UNSIGNED.has(t.base) : true;
+}
+function decay(t) {
+  if (t.kind === "array")
+    return { kind: "pointer", to: t.of };
+  if (t.kind === "function")
+    return { kind: "pointer", to: t };
+  return t;
+}
+function pointee(t) {
+  const d = decay(t);
+  return d.kind === "pointer" ? d.to : null;
+}
+function promote(t) {
+  if (t.kind !== "base")
+    return t;
+  if (t.base === "ushort")
+    return UINT;
+  return RANK.includes(t.base) ? t : INT;
+}
+function commonType(a, b) {
+  const x = promote(decay(a));
+  const y = promote(decay(b));
+  if (x.kind !== "base")
+    return x;
+  if (y.kind !== "base")
+    return y;
+  return RANK.indexOf(x.base) >= RANK.indexOf(y.base) ? x : y;
+}
+function findField(struct, name) {
+  return struct.fields?.find((f) => f.name === name) ?? null;
+}
+function memberStruct(n) {
+  const object = exprType(n.object);
+  const t = n.arrow ? pointee(object) : object;
+  return t?.kind === "struct" ? t : null;
+}
+function calledFunctionType(target) {
+  const t = exprType(target);
+  const f = t.kind === "pointer" ? t.to : t;
+  return f.kind === "function" ? f : null;
+}
+function exprType(n) {
+  switch (n.kind) {
+    case "const":
+      return n.type;
+    case "var":
+      return n.resolved?.type ?? INT;
+    case "cast":
+      return n.type;
+    case "assign":
+      return exprType(n.target);
+    case "call":
+      return calledFunctionType(n.target)?.ret ?? INT;
+    case "ternary":
+      return commonType(exprType(n.then), exprType(n.else));
+    case "member": {
+      const struct = memberStruct(n);
+      return (struct && findField(struct, n.field)?.type) ?? INT;
+    }
+    case "unary": {
+      const t = exprType(n.arg);
+      switch (n.op) {
+        case "deref":
+          return t.kind === "function" ? t : pointee(t) ?? INT;
+        case "addr":
+          return { kind: "pointer", to: t };
+        case "not":
+          return INT;
+        case "neg":
+        case "bnot":
+          return promote(t);
+        default:
+          return t;
+      }
+    }
+    case "binary": {
+      const l = exprType(n.lhs);
+      const r = exprType(n.rhs);
+      switch (n.op) {
+        case "eq":
+        case "ne":
+        case "lt":
+        case "le":
+        case "gt":
+        case "ge":
+        case "logand":
+        case "logor":
+          return INT;
+        case "comma":
+          return r;
+        case "shl":
+        case "shr":
+          return promote(l);
+        case "sub":
+          if (pointee(l) && pointee(r))
+            return INT;
+          return commonType(l, r);
+        default:
+          return commonType(l, r);
+      }
+    }
+    default:
+      return INT;
+  }
+}
+function wrapToType(v, t) {
+  const bits = sizeOf(t) * 8;
+  if (bits === 0 || t.kind !== "base" && t.kind !== "pointer")
+    return v;
+  return isUnsignedType(t) ? BigInt.asUintN(bits, v) : BigInt.asIntN(bits, v);
+}
+var bool = (b) => b ? 1n : 0n;
+function foldConst(n) {
+  switch (n.kind) {
+    case "const":
+      return typeof n.value === "bigint" ? n.value : null;
+    case "cast": {
+      const v = foldConst(n.arg);
+      return v === null ? null : wrapToType(v, n.type);
+    }
+    case "unary": {
+      const v = foldConst(n.arg);
+      if (v === null)
+        return null;
+      switch (n.op) {
+        case "neg":
+          return wrapToType(-v, exprType(n));
+        case "bnot":
+          return wrapToType(~v, exprType(n));
+        case "not":
+          return bool(v === 0n);
+        default:
+          return null;
+      }
+    }
+    case "ternary": {
+      const cond = foldConst(n.cond);
+      if (cond === null)
+        return null;
+      const v = foldConst(cond !== 0n ? n.then : n.else);
+      return v === null ? null : wrapToType(v, exprType(n));
+    }
+    case "binary":
+      return foldBinary(n);
+    default:
+      return null;
+  }
+}
+function foldBinary(n) {
+  let l = foldConst(n.lhs);
+  let r = foldConst(n.rhs);
+  if (l === null || r === null)
+    return null;
+  const type = exprType(n);
+  if (n.op === "shl" || n.op === "shr") {
+    if (r < 0n || r >= 64n)
+      return null;
+    return wrapToType(n.op === "shl" ? l << r : wrapToType(l, type) >> r, type);
+  }
+  if (n.op === "logand")
+    return bool(l !== 0n && r !== 0n);
+  if (n.op === "logor")
+    return bool(l !== 0n || r !== 0n);
+  const operandType = commonType(exprType(n.lhs), exprType(n.rhs));
+  l = wrapToType(l, operandType);
+  r = wrapToType(r, operandType);
+  switch (n.op) {
+    case "add":
+      return pointerArithmetic(n) ? null : wrapToType(l + r, type);
+    case "sub":
+      return pointerArithmetic(n) ? null : wrapToType(l - r, type);
+    case "mul":
+      return wrapToType(l * r, type);
+    case "div":
+      return r === 0n ? null : wrapToType(l / r, type);
+    case "mod":
+      return r === 0n ? null : wrapToType(l % r, type);
+    case "and":
+      return wrapToType(l & r, type);
+    case "or":
+      return wrapToType(l | r, type);
+    case "xor":
+      return wrapToType(l ^ r, type);
+    case "eq":
+      return bool(l === r);
+    case "ne":
+      return bool(l !== r);
+    case "lt":
+      return bool(l < r);
+    case "le":
+      return bool(l <= r);
+    case "gt":
+      return bool(l > r);
+    case "ge":
+      return bool(l >= r);
+    default:
+      return null;
+  }
+}
+function pointerArithmetic(n) {
+  return pointee(exprType(n.lhs)) !== null || pointee(exprType(n.rhs)) !== null;
+}
+function sizeOfExpr(n) {
+  if (n.kind === "const" && typeof n.value === "string")
+    return n.value.length + 1;
+  return Math.max(sizeOf(exprType(n)), 1);
+}
+var MAX_UINT64 = 0xffffffffffffffffn;
+var INT_MAX = 0x7fffn;
+var UINT_MAX = 0xffffn;
+var LONG_MAX = 0x7fffffffn;
+var ULONG_MAX = 0xffffffffn;
+function integerLiteral(text, value, suffix) {
+  const s = suffix.toLowerCase();
+  const longs = [...s].filter((c) => c === "l").length;
+  const unsigned = s.includes("u");
+  if (!/^[ul]*$/.test(s) || longs > 2 || s.length - longs > 1)
+    return null;
+  const v = value > MAX_UINT64 ? MAX_UINT64 : value;
+  return { type: { kind: "base", base: literalBase(text.startsWith("0"), v, unsigned, longs) }, value: v };
+}
+function literalBase(octalOrHex, v, unsigned, longs) {
+  if (octalOrHex) {
+    if (v > ULONG_MAX)
+      return v > MAX_UINT64 >> 1n || unsigned ? "ullong" : "llong";
+    if (v > LONG_MAX || longs === 2)
+      return unsigned ? "ullong" : "llong";
+    if (v > UINT_MAX || longs === 1)
+      return unsigned ? "ulong" : "long";
+    return v > INT_MAX || unsigned ? "uint" : "int";
+  }
+  if (unsigned) {
+    if (v > ULONG_MAX || longs === 2)
+      return "ullong";
+    return v > UINT_MAX || longs === 1 ? "ulong" : "uint";
+  }
+  if (v > MAX_UINT64 >> 1n)
+    return "ullong";
+  if (v > LONG_MAX || longs === 2)
+    return "llong";
+  return v > INT_MAX || longs === 1 ? "long" : "int";
+}
+
+// src/frontend/walk.ts
+function childNodes(n) {
+  switch (n.kind) {
+    case "block":
+      return [...n.stmts];
+    case "if":
+      return n.else ? [n.cond, n.then, n.else] : [n.cond, n.then];
+    case "while":
+      return [n.cond, n.body];
+    case "do":
+      return [n.body, n.cond];
+    case "for":
+      return [n.init, n.cond, n.step, n.body].filter((x) => x !== null);
+    case "return":
+      return n.value ? [n.value] : [];
+    case "assign":
+      return [n.target, n.value];
+    case "unary":
+      return [n.arg];
+    case "cast":
+      return [n.arg];
+    case "binary":
+      return [n.lhs, n.rhs];
+    case "ternary":
+      return [n.cond, n.then, n.else];
+    case "call":
+      return [n.target, ...n.args];
+    case "member":
+      return [n.object];
+    case "switch":
+      return [n.expr, n.body];
+    case "case":
+      return [n.value];
+    case "load":
+      return [n.target];
+    case "pushPop":
+      return [...n.regs, n.body];
+    default:
+      return [];
+  }
+}
+function someNode(n, predicate) {
+  return predicate(n) || childNodes(n).some((c) => someNode(c, predicate));
+}
+function collectReferencedNames(program) {
+  const names = new Set;
+  const visit = (n) => {
+    if (n.kind === "var")
+      names.add(n.name);
+    childNodes(n).forEach(visit);
+  };
+  const visitInitializer = (init) => {
+    if (init.kind === "expr")
+      visit(init.expr);
+    else
+      init.items.forEach(visitInitializer);
+  };
+  for (const f of program.functions)
+    if (f.body)
+      visit(f.body);
+  for (const g of program.globals)
+    if (g.initializer)
+      visitInitializer(g.initializer);
+  return names;
+}
+function isExternDeclaration(v) {
+  return v.storage === "extern" && v.initializer === null;
+}
+
 // src/frontend/lex.ts
 class ParserError extends Error {
   fileName;
@@ -375,8 +729,8 @@ function parse(path) {
   var ret = { root: "", dir: "", base: "", ext: "", name: "" };
   if (path.length === 0)
     return ret;
-  var code = path.charCodeAt(0), isAbsolute2 = code === 47, start;
-  if (isAbsolute2)
+  var code = path.charCodeAt(0), isAbsolute = code === 47, start;
+  if (isAbsolute)
     ret.root = "/", start = 1;
   else
     start = 0;
@@ -401,12 +755,12 @@ function parse(path) {
   }
   if (startDot === -1 || end === -1 || preDotState === 0 || preDotState === 1 && startDot === end - 1 && startDot === startPart + 1) {
     if (end !== -1)
-      if (startPart === 0 && isAbsolute2)
+      if (startPart === 0 && isAbsolute)
         ret.base = ret.name = path.slice(1, end);
       else
         ret.base = ret.name = path.slice(startPart, end);
   } else {
-    if (startPart === 0 && isAbsolute2)
+    if (startPart === 0 && isAbsolute)
       ret.name = path.slice(1, startDot), ret.base = path.slice(1, end);
     else
       ret.name = path.slice(startPart, startDot), ret.base = path.slice(startPart, end);
@@ -414,7 +768,7 @@ function parse(path) {
   }
   if (startPart > 0)
     ret.dir = path.slice(0, startPart - 1);
-  else if (isAbsolute2)
+  else if (isAbsolute)
     ret.dir = "/";
   return ret;
 }
@@ -509,6 +863,7 @@ class Tokenizer {
   tokenEnd = 0;
   tokenInteger = 0n;
   tokenFloat = 0;
+  tokenSuffix = "";
   constructor(source, fileName) {
     this.source = source;
     this.fileName = fileName;
@@ -590,6 +945,10 @@ class Tokenizer {
       return "integer";
     }
     switch (c0) {
+      case 35:
+        if (this.peek() === 35)
+          this.cursor++;
+        return "operator";
       case Number.NaN:
       case 0:
         this.cursor--;
@@ -684,38 +1043,25 @@ class Tokenizer {
       this.cursor = end;
       this.tokenInteger = BigInt(this.source.slice(start, end));
     }
-    if (radix === 10) {
-      const peek0 = this.source.charCodeAt(this.cursor);
-      if (peek0 === 46 || peek0 === 101 || peek0 === 69) {
-        let i = this.cursor;
-        if (peek0 === 46) {
-          i++;
-          while (isDecDigit(this.source.charCodeAt(i)))
-            i++;
-        }
-        const e = this.source.charCodeAt(i);
-        if (e === 101 || e === 69) {
-          i++;
-          const sign = this.source.charCodeAt(i);
-          if (sign === 43 || sign === 45)
-            i++;
-          const expStart = i;
-          while (isDecDigit(this.source.charCodeAt(i)))
-            i++;
-          if (i === expStart)
-            this.throwHere("number out of range");
-        }
-        const text = this.source.slice(start, i);
-        const f = Number.parseFloat(text);
-        if (!Number.isFinite(f))
-          this.throwHere("number out of range");
-        this.tokenFloat = f;
-        this.cursor = i;
-        this.kind = "float";
-        return;
-      }
-    }
     this.kind = "integer";
+    if (radix !== 16)
+      this.scanFraction(start);
+    const suffixStart = this.cursor;
+    while (isIdentCont(this.peek()))
+      this.cursor++;
+    this.tokenSuffix = this.source.slice(suffixStart, this.cursor);
+  }
+  scanFraction(start) {
+    const rest = /^(?:\.[0-9]*(?:[eE][+-]?[0-9]+)?|[eE][+-]?[0-9]+)/.exec(this.source.slice(this.cursor, this.cursor + 64));
+    if (rest === null)
+      return;
+    const end = this.cursor + rest[0].length;
+    const f = Number.parseFloat(this.source.slice(start, end));
+    if (!Number.isFinite(f))
+      this.throwHere("number out of range");
+    this.tokenFloat = f;
+    this.cursor = end;
+    this.kind = "float";
   }
   scanQuoted(quote, kind) {
     const quoteName = quote === 39 ? "'" : '"';
@@ -797,6 +1143,7 @@ class PreprocessorError extends Error {
     this.column = column;
   }
 }
+var FILE_SCOPE = { args: null, hidden: new Set };
 
 class Preprocessor {
   fs;
@@ -804,6 +1151,8 @@ class Preprocessor {
   frames = [];
   macros = new Map;
   pragmaOnce = new Set;
+  pendingSpace = false;
+  warnings = [];
   constructor(opts) {
     this.fs = opts.fs;
     this.includeDirs = [...opts.includeDirs ?? []];
@@ -815,10 +1164,10 @@ class Preprocessor {
     const text = this.fs.readText(resolved);
     if (text === null)
       throw new Error(`file not found: ${path}`);
-    this.pushFrame(text, resolved, "file", null, []);
+    this.pushFrame(text, resolved, "file", FILE_SCOPE);
   }
   openSource(source, fileName) {
-    this.pushFrame(source, fileName, "file", null, []);
+    this.pushFrame(source, fileName, "file", FILE_SCOPE);
   }
   defineMacro(name, body = "") {
     this.addMacroInternal(name, body, null, "none");
@@ -839,43 +1188,57 @@ class Preprocessor {
     return findIncludeFile(this.fs, name, localDir, this.includeDirs) !== null;
   }
   next() {
-    while (this.frames.length > 0) {
+    return this.pull(0);
+  }
+  pull(base) {
+    while (this.frames.length > base) {
       const frame = this.top();
-      frame.tokenizer.next();
-      const kind = frame.tokenizer.kind;
+      const t = frame.tokenizer;
+      t.next();
+      const kind = t.kind;
       if (kind === "eof") {
         this.leave();
         continue;
       }
       if (kind === "remark" || kind === "eol")
         continue;
-      if (kind === "operator" && frame.tokenizer.tokenText === "#") {
+      if (frame.kind === "file" && kind === "operator" && t.tokenText === "#") {
         this.handleDirective(frame);
         continue;
       }
       if (kind === "ident") {
-        const name = frame.tokenizer.tokenText;
+        const name = t.tokenText;
+        const arg = frame.scope.args?.get(name);
+        if (arg !== undefined) {
+          this.enterMacro(frame, arg.text, name, arg.scope);
+          continue;
+        }
         const m = this.macros.get(name);
-        if (m !== undefined && !m.disabled) {
+        if (m !== undefined && !frame.scope.hidden.has(name)) {
+          const hidden = new Set(frame.scope.hidden).add(name);
           if (m.args === null) {
-            m.disabled = true;
-            this.pushFrame(m.body, name, "macro", m, []);
+            this.enterMacro(frame, this.substitute(m, null), name, { args: null, hidden });
             continue;
           }
-          const src = frame.tokenizer.source;
-          if (src.charCodeAt(frame.tokenizer.tokenEnd) !== 40) {
-            return this.toPPToken(frame);
+          if (t.source.charCodeAt(t.tokenEnd) === 40) {
+            const spaced = this.spaceBefore(t);
+            t.next();
+            const args = this.captureMacroArgs(frame, m);
+            this.pendingSpace = spaced;
+            this.pushFrame(this.substitute(m, args), name, "macro", { args, hidden });
+            continue;
           }
-          frame.tokenizer.next();
-          const argNames = this.captureMacroArgs(frame, m);
-          m.disabled = true;
-          this.pushFrame(m.body, name, "macro", m, argNames);
-          continue;
         }
       }
       return this.toPPToken(frame);
     }
     return { kind: "eof", text: "", fileName: "<eof>", line: 0, column: 0 };
+  }
+  spaceBefore(t) {
+    const own = t.tokenStart > 0 && /\s/.test(t.source[t.tokenStart - 1]);
+    const spaced = own || this.pendingSpace;
+    this.pendingSpace = false;
+    return spaced;
   }
   toPPToken(frame) {
     const t = frame.tokenizer;
@@ -884,17 +1247,31 @@ class Preprocessor {
       text: t.tokenText,
       fileName: t.fileName,
       line: t.tokenLine,
-      column: t.tokenColumn
+      column: t.tokenColumn,
+      spaceBefore: this.spaceBefore(t)
     };
     if (t.kind === "integer")
-      return { ...base, integer: t.tokenInteger };
+      return { ...base, integer: t.tokenInteger, suffix: t.tokenSuffix };
     if (t.kind === "float")
-      return { ...base, float: t.tokenFloat };
+      return { ...base, float: t.tokenFloat, suffix: t.tokenSuffix };
     return base;
   }
-  pushFrame(source, fileName, kind, activeMacro, argNames) {
-    const tokenizer = new Tokenizer(source, fileName);
-    this.frames.push({ tokenizer, kind, endifCounter: 0, activeMacro, argNames });
+  enterMacro(caller, source, name, scope) {
+    this.pendingSpace = this.spaceBefore(caller.tokenizer);
+    this.pushFrame(source, name, "macro", scope);
+  }
+  pushFrame(source, fileName, kind, scope) {
+    this.frames.push({ tokenizer: new Tokenizer(source, fileName), kind, conditionals: [], scope });
+  }
+  expandText(text, scope) {
+    const base = this.frames.length;
+    this.pendingSpace = false;
+    this.pushFrame(text, this.top().tokenizer.fileName, "macro", scope);
+    const tokens = [];
+    for (let t = this.pull(base);t.kind !== "eof"; t = this.pull(base))
+      tokens.push(t);
+    this.pendingSpace = false;
+    return tokens;
   }
   top() {
     const f = this.frames[this.frames.length - 1];
@@ -904,24 +1281,79 @@ class Preprocessor {
   }
   leave() {
     const frame = this.frames.pop();
-    if (!frame)
-      return;
-    if (frame.endifCounter !== 0)
+    if (frame && frame.conditionals.length > 0)
       this.error(frame, "unterminated #if");
-    if (frame.kind === "macro" && frame.activeMacro !== null) {
-      frame.activeMacro.disabled = false;
-      for (const arg of frame.argNames)
-        this.deleteMacroInternal(arg);
+  }
+  substitute(m, args) {
+    if (!m.body.includes("#"))
+      return m.body;
+    const fail = (message) => this.errorT(this.top().tokenizer, message);
+    const tokens = tokenizeText(m.body, m.name);
+    const units = [];
+    for (let i = 0;i < tokens.length; i++) {
+      const t = tokens[i];
+      const space = i > 0 && tokens[i - 1].end !== t.start ? " " : "";
+      if (t.text === "#" && args !== null) {
+        const arg = args.get(tokens[++i]?.text ?? "");
+        if (arg === undefined)
+          return fail("'#' is not followed by a macro parameter");
+        const text = stringify(this.rawArgText(arg));
+        units.push({ text, raw: text, space });
+        continue;
+      }
+      const arg = args?.get(t.text);
+      units.push({ text: t.text, raw: arg ? this.rawArgText(arg).trim() : t.text, space });
     }
+    const variadicName = m.variadic === "va_last" ? m.args.at(-1) : null;
+    let out = "";
+    for (let i = 0;i < units.length; i++) {
+      const { text, raw, space } = units[i];
+      if (text === "##")
+        return fail("'##' cannot appear at either end of a macro expansion");
+      if (units[i + 1]?.text !== "##") {
+        out += space + text;
+        continue;
+      }
+      if (text === "," && units[i + 2]?.text === variadicName) {
+        if (units[i + 2].raw !== "")
+          out += `, ${variadicName}`;
+        i += 2;
+        continue;
+      }
+      let pasted = raw;
+      while (units[i + 1]?.text === "##") {
+        const rhs = units[i + 2];
+        if (rhs === undefined)
+          return fail("'##' cannot appear at either end of a macro expansion");
+        pasted += rhs.raw;
+        i += 2;
+      }
+      out += space + pasted;
+    }
+    return out;
+  }
+  rawArgText(arg) {
+    const outer = arg.scope.args;
+    if (outer === null)
+      return arg.text;
+    let out = "";
+    let prevEnd = 0;
+    for (const t of tokenizeText(arg.text, "<macro argument>")) {
+      out += arg.text.slice(prevEnd, t.start);
+      const param = t.kind === "ident" ? outer.get(t.text) : undefined;
+      if (param === undefined)
+        out += t.text;
+      else
+        out += this.expandText(param.text, param.scope).map((e, i) => (e.spaceBefore && i > 0 ? " " : "") + e.text).join("");
+      prevEnd = t.end;
+    }
+    return out;
   }
   handleDirective(frame) {
     const startLine = frame.tokenizer.tokenLine;
     const startColumn = frame.tokenizer.tokenColumn;
-    const bodyStart = frame.tokenizer.tokenEnd;
     const tokens = this.readDirectiveTokens(frame);
-    const bodyEnd = frame.tokenizer.tokenStart;
-    const rawBody = frame.tokenizer.source.slice(bodyStart, bodyEnd);
-    const r = new DirectiveReader(tokens, rawBody, frame.tokenizer.fileName, startLine, startColumn);
+    const r = new DirectiveReader(tokens, frame.tokenizer.fileName, startLine, startColumn);
     if (r.atEnd())
       return;
     const name = r.takeIdent();
@@ -940,41 +1372,25 @@ class Preprocessor {
         return this.dirIfdef(frame, r, true);
       case "else":
         return this.dirElse(frame, r);
+      case "elif":
+      case "elifdef":
+      case "elifndef":
+        return this.dirElif(frame, r, name);
       case "endif":
         return this.dirEndif(frame, r);
       case "pragma":
         return this.dirPragma(frame, r);
       case "error":
         throw new PreprocessorError(`#error ${r.restText().trim()}`, r.fileName, r.line, r.column);
-      case "warning": {
-        r.restText();
+      case "warning":
+        this.warnings.push(`${r.fileName}:${r.line}:${r.column}: #warning ${r.restText().trim()}`);
         return;
-      }
       default:
         throw new PreprocessorError(`invalid preprocessing directive #${name}`, r.fileName, startLine, startColumn);
     }
   }
   readDirectiveTokens(frame) {
-    const t = frame.tokenizer;
-    const tokens = [];
-    for (;; ) {
-      t.next();
-      if (t.kind === "eof" || t.kind === "eol")
-        return tokens;
-      if (t.kind === "remark")
-        continue;
-      const base = {
-        kind: t.kind,
-        text: t.tokenText,
-        line: t.tokenLine,
-        column: t.tokenColumn,
-        start: t.tokenStart,
-        end: t.tokenEnd,
-        ...t.kind === "integer" ? { integer: t.tokenInteger } : {},
-        ...t.kind === "float" ? { float: t.tokenFloat } : {}
-      };
-      tokens.push(base);
-    }
+    return collectTokens(frame.tokenizer, true);
   }
   dirInclude(frame, r) {
     const first = r.take();
@@ -1009,7 +1425,7 @@ class Preprocessor {
     const text = this.fs.readText(fullPath);
     if (text === null)
       r.fail(`file "${name}" not readable`);
-    this.pushFrame(text, fullPath, "file", null, []);
+    this.pushFrame(text, fullPath, "file", FILE_SCOPE);
   }
   dirDefine(r) {
     const nameTok = r.take();
@@ -1057,27 +1473,92 @@ class Preprocessor {
     this.deleteMacroInternal(name);
   }
   dirIfdef(frame, r, negate) {
-    const name = r.takeIdent();
-    r.expectEnd();
-    const cond = this.isDefinedForIf(name);
-    this.enterIf(frame, negate ? !cond : cond);
+    this.enterIf(frame, this.evalIfdef(r) !== negate);
   }
   dirIf(frame, r) {
-    const value = new IfExpr(r, this).parse();
+    this.enterIf(frame, this.evalIf(r));
+  }
+  evalIfdef(r) {
+    const name = r.takeIdent();
     r.expectEnd();
-    this.enterIf(frame, value !== 0n);
+    return this.isDefinedForIf(name);
+  }
+  evalIf(r) {
+    let text = "";
+    let prevEnd = -1;
+    for (let t = r.take();t !== null; t = r.take()) {
+      if (t.start !== prevEnd)
+        text += " ";
+      prevEnd = t.end;
+      if (t.text === "defined")
+        text += ` ${this.evalDefined(r)} `;
+      else if (t.text === "__has_include")
+        text += ` ${this.evalHasInclude(r)} `;
+      else
+        text += t.text;
+    }
+    const tokens = this.expandText(text, FILE_SCOPE).map((t) => ({ ...t, start: 0, end: 0 }));
+    const expanded = new DirectiveReader(tokens, r.fileName, r.line, r.column);
+    const value = new IfExpr(expanded).parse();
+    expanded.expectEnd();
+    return value !== 0n;
+  }
+  evalDefined(r) {
+    const needClose = r.consumeIfText("(");
+    const id = r.takeIdent();
+    if (needClose && !r.consumeIfText(")"))
+      r.fail("expected ')'");
+    return this.isDefinedForIf(id) ? 1 : 0;
+  }
+  evalHasInclude(r) {
+    if (!r.consumeIfText("("))
+      r.fail("expected '(' after __has_include");
+    let name = "";
+    let quoted = false;
+    const first = r.take();
+    if (!first)
+      r.fail("expected filename in __has_include");
+    if (first.kind === "string2") {
+      name = first.text.slice(1, -1);
+      quoted = true;
+    } else if (first.text === "<") {
+      for (;; ) {
+        const nx = r.take();
+        if (!nx)
+          r.fail("expected '>'");
+        if (nx.text === ">")
+          break;
+        name += nx.text;
+      }
+    } else {
+      r.fail('__has_include expects "FILE" or <FILE>');
+    }
+    if (!r.consumeIfText(")"))
+      r.fail("expected ')'");
+    return this.hasIncludeCheck(name, this.currentFileName(), quoted) ? 1 : 0;
   }
   dirElse(frame, r) {
     r.expectEnd();
-    if (frame.endifCounter === 0)
-      r.fail("#else without #if");
-    this.skipUntil(frame, ["endif"]);
+    this.noteAlternative(frame, r, "else");
+    this.skipBranch(frame, false);
+  }
+  dirElif(frame, r, name) {
+    this.noteAlternative(frame, r, name);
+    this.skipBranch(frame, false);
+  }
+  noteAlternative(frame, r, name) {
+    const current = frame.conditionals.at(-1);
+    if (current === undefined)
+      r.fail(`#${name} without #if`);
+    if (current.elseSeen)
+      r.fail(`#${name} after #else`);
+    if (name === "else")
+      current.elseSeen = true;
   }
   dirEndif(frame, r) {
     r.expectEnd();
-    if (frame.endifCounter === 0)
+    if (frame.conditionals.pop() === undefined)
       r.fail("#endif without #if");
-    frame.endifCounter--;
   }
   dirPragma(frame, r) {
     const name = r.takeIdent();
@@ -1089,63 +1570,46 @@ class Preprocessor {
     r.restText();
   }
   enterIf(frame, cond) {
-    frame.endifCounter++;
+    frame.conditionals.push({ elseSeen: false });
     if (!cond)
-      this.skipUntil(frame, ["else", "endif"]);
+      this.skipBranch(frame, true);
   }
-  skipUntil(frame, stopAt) {
+  skipBranch(frame, seekAlternative) {
     const t = frame.tokenizer;
-    let depth = 1;
-    outer:
-      for (;; ) {
-        for (;; ) {
-          t.next();
-          const k = t.kind;
-          if (k === "eof") {
-            this.error(frame, "unterminated #if");
-            return;
-          }
-          if (k === "operator" && t.tokenText === "#")
-            break;
+    let depth = 0;
+    for (;; ) {
+      t.next();
+      if (t.kind === "eof")
+        this.error(frame, "unterminated #if");
+      if (t.kind !== "operator" || t.tokenText !== "#")
+        continue;
+      const line = t.tokenLine;
+      const column = t.tokenColumn;
+      const [directive, ...rest] = this.readDirectiveTokens(frame);
+      const r = new DirectiveReader(rest, t.fileName, line, column);
+      const name = directive?.text ?? "";
+      if (name === "if" || name === "ifdef" || name === "ifndef") {
+        depth++;
+      } else if (name === "endif") {
+        if (depth === 0) {
+          frame.conditionals.pop();
+          return;
         }
-        let directive = "";
-        for (;; ) {
-          t.next();
-          const k = t.kind;
-          if (k === "eof" || k === "eol")
-            break;
-          if (k === "remark")
-            continue;
-          if (k === "ident") {
-            directive = t.tokenText;
-          }
-          break;
-        }
-        for (;; ) {
-          const k = t.kind;
-          if (k === "eof" || k === "eol")
-            break;
-          t.next();
-        }
-        if (directive === "if" || directive === "ifdef" || directive === "ifndef") {
-          depth++;
-          continue outer;
-        }
-        if (directive === "endif") {
-          depth--;
-          if (depth === 0) {
-            frame.endifCounter--;
-            return;
-          }
-          continue outer;
-        }
-        if (directive === "else" && depth === 1 && stopAt.includes("else"))
+        depth--;
+      } else if (depth === 0 && (name === "else" || name === "elif" || name === "elifdef" || name === "elifndef")) {
+        this.noteAlternative(frame, r, name);
+        if (!seekAlternative)
+          continue;
+        if (name === "else")
+          return;
+        if (name === "elif" ? this.evalIf(r) : this.evalIfdef(r) === (name === "elifdef"))
           return;
       }
+    }
   }
   addMacroInternal(name, body, args = null, variadic = "none") {
     const prev = this.macros.get(name) ?? null;
-    this.macros.set(name, { name, body, args, variadic, disabled: false, prev });
+    this.macros.set(name, { name, body, args, variadic, prev });
   }
   deleteMacroInternal(name) {
     const cur = this.macros.get(name);
@@ -1157,85 +1621,51 @@ class Preprocessor {
       this.macros.delete(name);
   }
   defineFromCli(def) {
-    const eq = def.indexOf("=");
-    if (eq === -1)
-      this.addMacroInternal(def, "1", null, "none");
-    else
-      this.addMacroInternal(def.slice(0, eq), def.slice(eq + 1), null, "none");
+    const [, name = "", rest = ""] = /^(\w*)([^]*)$/.exec(def);
+    if (rest === "")
+      return this.addMacroInternal(name, "1");
+    if (rest.startsWith("="))
+      return this.addMacroInternal(name, rest.slice(1));
+    this.dirDefine(new DirectiveReader(tokenizeText(def, "<command line>"), "<command line>", 1, 1));
   }
   captureMacroArgs(frame, m) {
-    const argNames = m.args ?? [];
+    const names = m.args ?? [];
     const t = frame.tokenizer;
     const captured = [];
-    if (argNames.length === 0) {
-      if (!this.expectCloseParen(t))
-        this.errorT(t, "macro takes no arguments");
-      return [];
-    }
-    let prevEnd = t.tokenEnd;
+    let text = "";
     let depth = 0;
-    let argText = "";
-    let sawCloseParen = false;
-    let handledEmptyCall = false;
-    if (t.source.charCodeAt(t.tokenEnd) === 41) {}
-    const flushArg = () => {
-      captured.push(argText);
-      argText = "";
-    };
+    let prevEnd = t.tokenEnd;
     for (;; ) {
       t.next();
       if (t.kind === "eof")
         this.errorT(t, "unterminated macro argument list");
-      if (t.kind === "remark") {
-        prevEnd = t.tokenEnd;
-        continue;
-      }
-      const isOp = t.kind === "operator";
-      const text = t.tokenText;
-      if (isOp && text === "(") {
-        depth++;
-      } else if (isOp && text === ")") {
-        if (depth === 0) {
-          sawCloseParen = true;
-          break;
-        }
-        depth--;
-      } else if (isOp && text === "," && depth === 0) {
-        const isLastVariadic = m.variadic === "va_last" && captured.length + 1 === argNames.length;
-        if (!isLastVariadic) {
-          flushArg();
-          prevEnd = t.tokenEnd;
-          handledEmptyCall = true;
-          continue;
-        }
-      } else if (isOp && text === "#") {
+      const token = t.kind === "operator" ? t.tokenText : "";
+      if (token === "#" || token === "##")
         this.errorT(t, "can't use # here");
+      if (token === ")" && depth === 0)
+        break;
+      if (token === "(")
+        depth++;
+      else if (token === ")")
+        depth--;
+      const inVariadic = m.variadic === "va_last" && captured.length === names.length - 1;
+      if (token === "," && depth === 0 && !inVariadic) {
+        captured.push(text);
+        text = "";
+      } else {
+        text += t.source.slice(prevEnd, t.tokenStart) + (t.kind === "remark" ? " " : t.tokenText);
       }
-      argText += t.source.slice(prevEnd, t.tokenEnd);
       prevEnd = t.tokenEnd;
     }
-    if (sawCloseParen) {
-      if (argText.length > 0 || handledEmptyCall || captured.length > 0)
-        flushArg();
-    }
-    while (captured.length < argNames.length) {
-      if (m.variadic === "va_last" && captured.length === argNames.length - 1)
-        captured.push("");
-      else
-        this.errorT(t, "not enough parameters in macro");
-    }
-    if (captured.length > argNames.length)
+    if (names.length > 0 || captured.length > 0 || text.trim() !== "")
+      captured.push(text);
+    if (m.variadic === "va_last" && captured.length === names.length - 1)
+      captured.push("");
+    if (captured.length < names.length)
+      this.errorT(t, "not enough parameters in macro");
+    if (captured.length > names.length)
       this.errorT(t, "extra parameters in macro");
-    for (let i = 0;i < argNames.length; i++) {
-      this.addMacroInternal(argNames[i], captured[i] ?? "", null, "none");
-    }
-    return [...argNames];
-  }
-  expectCloseParen(t) {
-    t.next();
-    while (t.kind === "remark")
-      t.next();
-    return t.kind === "operator" && t.tokenText === ")";
+    return new Map(names.map((name, i) => [name, { text: captured[i], scope: frame.scope }]));
   }
   errorT(t, message) {
     throw new PreprocessorError(message, t.fileName, t.tokenLine || t.line, t.tokenColumn || t.column);
@@ -1244,17 +1674,49 @@ class Preprocessor {
     throw new PreprocessorError(message, frame.tokenizer.fileName, frame.tokenizer.line, frame.tokenizer.column);
   }
 }
+function collectTokens(t, stopAtEol) {
+  const tokens = [];
+  for (;; ) {
+    t.next();
+    if (t.kind === "eof" || stopAtEol && t.kind === "eol")
+      return tokens;
+    if (t.kind === "remark" || t.kind === "eol")
+      continue;
+    tokens.push({
+      kind: t.kind,
+      text: t.tokenText,
+      line: t.tokenLine,
+      column: t.tokenColumn,
+      start: t.tokenStart,
+      end: t.tokenEnd,
+      ...t.kind === "integer" ? { integer: t.tokenInteger } : {},
+      ...t.kind === "float" ? { float: t.tokenFloat } : {}
+    });
+  }
+}
+function tokenizeText(text, fileName) {
+  return collectTokens(new Tokenizer(text, fileName), false);
+}
+function stringify(text) {
+  let out = "";
+  let prevEnd = -1;
+  for (const t of tokenizeText(text, "<stringify>")) {
+    if (out !== "" && t.start !== prevEnd)
+      out += " ";
+    prevEnd = t.end;
+    out += t.kind === "string1" || t.kind === "string2" ? t.text.replace(/["\\]/g, "\\$&") : t.text;
+  }
+  return `"${out}"`;
+}
 
 class DirectiveReader {
   tokens;
-  rawBody;
   pos = 0;
   fileName;
   line;
   column;
-  constructor(tokens, rawBody, fileName, line, column) {
+  constructor(tokens, fileName, line, column) {
     this.tokens = tokens;
-    this.rawBody = rawBody;
     this.fileName = fileName;
     this.line = line;
     this.column = column;
@@ -1287,15 +1749,12 @@ class DirectiveReader {
       this.fail("extra tokens at end of directive");
   }
   restText() {
-    if (this.atEnd())
-      return "";
     let out = "";
-    for (let i = this.pos;i < this.tokens.length; i++) {
-      if (out !== "")
+    for (let t = this.take(), prev = null;t !== null; prev = t, t = this.take()) {
+      if (prev !== null && prev.end !== t.start)
         out += " ";
-      out += this.tokens[i].text;
+      out += t.text;
     }
-    this.pos = this.tokens.length;
     return out;
   }
   fail(message) {
@@ -1305,10 +1764,8 @@ class DirectiveReader {
 
 class IfExpr {
   r;
-  pp;
-  constructor(r, pp) {
+  constructor(r) {
     this.r = r;
-    this.pp = pp;
   }
   parse() {
     return this.ternary();
@@ -1453,48 +1910,9 @@ class IfExpr {
         this.r.fail("expected ')'");
       return v;
     }
-    if (t.kind === "ident") {
-      if (t.text === "defined")
-        return this.parseDefined();
-      if (t.text === "__has_include")
-        return this.parseHasInclude();
+    if (t.kind === "ident")
       return 0n;
-    }
     this.r.fail(`unexpected token '${t.text}' in preprocessor expression`);
-  }
-  parseDefined() {
-    const needClose = this.r.consumeIfText("(");
-    const id = this.r.takeIdent();
-    if (needClose && !this.r.consumeIfText(")"))
-      this.r.fail("expected ')'");
-    return this.pp.isDefinedForIf(id) ? 1n : 0n;
-  }
-  parseHasInclude() {
-    if (!this.r.consumeIfText("("))
-      this.r.fail("expected '(' after __has_include");
-    let name = "";
-    let quoted = false;
-    const first = this.r.take();
-    if (!first)
-      this.r.fail("expected filename in __has_include");
-    if (first.kind === "string2" && first.text.length >= 2) {
-      name = first.text.slice(1, -1);
-      quoted = true;
-    } else if (first.text === "<") {
-      for (;; ) {
-        const nx = this.r.take();
-        if (!nx)
-          this.r.fail("expected '>'");
-        if (nx.text === ">")
-          break;
-        name += nx.text;
-      }
-    } else {
-      this.r.fail('__has_include expects "FILE" or <FILE>');
-    }
-    if (!this.r.consumeIfText(")"))
-      this.r.fail("expected ')'");
-    return this.pp.hasIncludeCheck(name, this.pp.currentFileName(), quoted) ? 1n : 0n;
   }
 }
 
@@ -1589,7 +2007,7 @@ var BASE_TYPE_KEYWORDS = new Set([
   "float",
   "double"
 ]);
-var STORAGE_KEYWORDS = new Set(["extern", "static", "auto", "register", "__global", "__stack"]);
+var STORAGE_KEYWORDS = new Set(["extern", "static", "auto", "register", "__global", "__stack", "inline"]);
 var TYPE_QUAL_KEYWORDS = new Set(["const", "volatile"]);
 
 class Parser {
@@ -1597,9 +2015,10 @@ class Parser {
   symbols = new SymbolTable;
   functionLinks = new Map;
   currentFunctionLocals = [];
-  lastDeclaredName = null;
-  constructor(lex) {
+  defaultMode;
+  constructor(lex, options = {}) {
     this.lex = lex;
+    this.defaultMode = options.defaultMode ?? "global";
   }
   parseProgram() {
     const globals = [];
@@ -1610,6 +2029,8 @@ class Parser {
   }
   parseTopLevel(globals, functions) {
     const pos = this.pos();
+    if (this.lex.ifText(";"))
+      return;
     if (this.lex.peekIdent("typedef")) {
       this.parseTypedef();
       return;
@@ -1621,96 +2042,119 @@ class Parser {
     const ts = this.parseDeclSpec();
     if (this.lex.ifText(";"))
       return;
-    const starCount = this.parsePointers();
-    const name = this.lex.needIdent();
-    if (this.lex.ifText("(")) {
-      this.parseFunction(pos, ts, starCount, name, functions);
-      return;
-    }
-    const firstType = this.wrapArrayBounds(this.wrapPointers(ts.base, starCount));
-    this.skipTrailingAttributes();
-    let firstInit = null;
-    if (this.lex.ifText("="))
-      firstInit = this.parseInitializer();
-    const firstVar = {
-      name,
-      type: firstType,
-      pos,
-      storage: ts.storage === "auto" ? "global" : ts.storage,
-      address: null,
-      linkFile: null,
-      initializer: firstInit
-    };
-    globals.push(firstVar);
-    this.symbols.declareVariable(firstVar);
-    while (this.lex.ifText(",")) {
-      const morePos = this.pos();
-      const moreStars = this.parsePointers();
-      const moreName = this.lex.needIdent();
-      const moreType = this.wrapArrayBounds(this.wrapPointers(ts.base, moreStars));
-      this.skipTrailingAttributes();
-      let moreInit = null;
-      if (this.lex.ifText("="))
-        moreInit = this.parseInitializer();
-      const moreVar = {
-        name: moreName,
-        type: moreType,
-        pos: morePos,
+    let varPos = pos;
+    for (let first = true;; first = false) {
+      const d = this.parseNamedDeclarator(ts.base);
+      if (first && this.lex.ifText("(")) {
+        this.parseFunction(pos, ts, d, functions);
+        return;
+      }
+      const attributes = this.parseAttributes(d.name);
+      if (attributes.address !== null && ts.storage !== "extern") {
+        this.lex.throwHere("__address can only be used for external variables");
+      }
+      const initializer = this.lex.ifText("=") ? this.parseInitializer() : null;
+      const variable = {
+        name: d.name,
+        type: completeArray(d.type, initializer),
+        pos: varPos,
         storage: ts.storage === "auto" ? "global" : ts.storage,
-        address: null,
+        address: attributes.address,
         linkFile: null,
-        initializer: moreInit
+        initializer
       };
-      globals.push(moreVar);
-      this.symbols.declareVariable(moreVar);
+      globals.push(variable);
+      this.symbols.declareVariable(variable);
+      if (!this.lex.ifText(","))
+        break;
+      varPos = this.pos();
     }
     this.lex.needText(";");
   }
-  wrapArrayBounds(base) {
+  parseNamedDeclarator(base) {
+    const d = this.parseDeclarator(base);
+    if (d.name === "")
+      this.lex.throwUnexpected("expected identifier");
+    return d;
+  }
+  parseDeclarator(base) {
+    const { stars, mode } = this.parsePointers();
+    const type = this.wrapPointers(base, stars);
+    if (this.lex.peekText("(") && this.isPointerDeclarator()) {
+      this.lex.advance();
+      const inner = this.parsePointers();
+      const name = this.lex.ifIdent() ?? "";
+      const dims = this.parseArrayBounds();
+      this.lex.needText(")");
+      let target;
+      if (this.lex.ifText("(")) {
+        const { params } = this.parseParamList();
+        target = { kind: "function", ret: type, params: params.map((p) => p.type) };
+      } else {
+        target = arrayOf(type, this.parseArrayBounds());
+      }
+      return { name, type: arrayOf(this.wrapPointers(target, inner.stars), dims), mode };
+    }
+    const name = this.lex.ifIdent() ?? "";
+    return { name, type: arrayOf(type, this.parseArrayBounds()), mode };
+  }
+  isPointerDeclarator() {
+    const offset = this.lex.peekIdent("__global", 1) || this.lex.peekIdent("__stack", 1) ? 2 : 1;
+    return this.lex.peekText("*", offset);
+  }
+  parseArrayBounds() {
     const dims = [];
     while (this.lex.ifText("[")) {
       let length = null;
       if (!this.lex.peekText("]")) {
-        const expr = this.parseAssign();
-        const folded = foldConstNode(expr);
-        if (folded !== null)
+        const folded = foldConst(this.parseAssign());
+        if (folded !== null) {
+          if (folded < 0n)
+            this.lex.throwHere("size of array is negative");
           length = Number(folded);
+        }
       }
       this.lex.needText("]");
       dims.push(length);
     }
-    let t = base;
-    for (let i = dims.length - 1;i >= 0; i--)
-      t = { kind: "array", of: t, length: dims[i] };
-    return t;
+    return dims;
   }
   parseTypedef() {
     this.lex.advance();
     const ts = this.parseDeclSpec();
-    const stars = this.parsePointers();
-    const name = this.lex.needIdent();
+    if (ts.storage !== "auto")
+      this.lex.throwHere("multiple storage classes in declaration specifiers");
+    do {
+      const d = this.parseDeclarator(ts.base);
+      let type = d.type;
+      if (d.name !== "" && this.lex.ifText("(")) {
+        const { params } = this.parseParamList();
+        type = { kind: "function", ret: type, params: params.map((p) => p.type) };
+      }
+      if (d.name !== "")
+        this.symbols.declareTypedef(d.name, type);
+    } while (this.lex.ifText(","));
     this.lex.needText(";");
-    this.symbols.declareTypedef(name, this.wrapPointers(ts.base, stars));
   }
-  parseFunction(pos, ts, retStars, name, functions) {
-    const retType = this.wrapPointers(ts.base, retStars);
+  parseFunction(pos, ts, d, functions) {
+    const { name } = d;
     const { params, variadic } = this.parseParamList();
-    this.lastDeclaredName = name;
-    this.skipTrailingAttributes();
-    this.lastDeclaredName = null;
+    const { address } = this.parseAttributes(name);
     const funcType = {
       kind: "function",
-      ret: retType,
+      ret: d.type,
       params: params.map((p) => p.type)
     };
+    const storage = ts.mode ?? d.mode ?? this.symbols.functions.get(name)?.storage ?? this.defaultMode;
     const func = {
       name,
       type: funcType,
       params,
       locals: [],
       body: null,
-      storage: ts.storage === "stack" ? "stack" : "global",
+      storage,
       variadic,
+      address,
       pos
     };
     if (this.lex.ifText(";")) {
@@ -1750,19 +2194,10 @@ class Parser {
       }
       const pos = this.pos();
       const ts = this.parseDeclSpec();
-      const stars = this.parsePointers();
-      const pname = this.lex.ifIdent() ?? "";
-      while (this.lex.ifText("[")) {
-        while (!this.lex.ifText("]")) {
-          if (this.lex.atEnd())
-            this.lex.throwHere("unterminated array bounds");
-          this.lex.advance();
-        }
-      }
-      const ptype = this.wrapPointers(ts.base, stars);
+      const d = this.parseDeclarator(ts.base);
       params.push({
-        name: pname,
-        type: ptype,
+        name: d.name,
+        type: decay(d.type),
         pos,
         storage: "auto",
         address: null,
@@ -1777,6 +2212,7 @@ class Parser {
   }
   parseDeclSpec() {
     let storage = "auto";
+    let mode = null;
     const baseParts = [];
     let typedefType = null;
     let structType = null;
@@ -1786,13 +2222,14 @@ class Parser {
         break;
       if (STORAGE_KEYWORDS.has(t)) {
         if (t === "__global")
-          storage = "global";
+          mode = "global";
         else if (t === "__stack")
-          storage = "stack";
-        else if (t === "extern")
-          storage = "extern";
-        else if (t === "static")
-          storage = "static";
+          mode = "stack";
+        else if (t === "extern" || t === "static") {
+          if (storage !== "auto" && storage !== t)
+            this.lex.throwHere("multiple storage classes in declaration specifiers");
+          storage = t;
+        }
         this.lex.advance();
         continue;
       }
@@ -1825,25 +2262,28 @@ class Parser {
       this.lex.throwUnexpected("expected a type");
     }
     const base = structType ?? typedefType ?? this.composeBaseType(baseParts);
-    return { base, storage };
+    return { base, storage, mode };
   }
-  skipTrailingAttributes() {
+  parseAttributes(declaredName) {
+    let address = null;
     for (;; ) {
       if (this.lex.peekIdent("__link")) {
         const sourceFile = this.lex.fileName;
         this.lex.advance();
         this.lex.needText("(");
         if (this.lex.kind === "string2") {
-          const rel = this.lex.text.slice(1, -1);
-          if (this.lastDeclaredName !== null) {
-            this.functionLinks.set(this.lastDeclaredName, { rel, sourceFile });
-          }
+          this.functionLinks.set(declaredName, { rel: this.lex.text.slice(1, -1), sourceFile });
           this.lex.advance();
         }
         this.lex.needText(")");
         continue;
       }
-      if (this.lex.peekIdent("__attribute__") || this.lex.peekIdent("__address")) {
+      if (this.lex.peekIdent("__address")) {
+        this.lex.advance();
+        address = this.parseAddress();
+        continue;
+      }
+      if (this.lex.peekIdent("__attribute__")) {
         this.lex.advance();
         this.lex.needText("(");
         let depth = 1;
@@ -1862,8 +2302,25 @@ class Parser {
         }
         continue;
       }
-      break;
+      return { address };
     }
+  }
+  parseAddress() {
+    this.lex.needText("(");
+    let address;
+    if (this.lex.kind === "string2") {
+      address = decodeEscapes(this.lex.text);
+      if (address === "")
+        this.lex.throwHere("__address can't be empty");
+      this.lex.advance();
+    } else {
+      const value = foldConst(this.parseAssign());
+      if (value === null || value < 0n)
+        this.lex.throwHere("__address must be a non-negative constant");
+      address = value.toString();
+    }
+    this.lex.needText(")");
+    return address;
   }
   parseEnumSpec() {
     this.lex.advance();
@@ -1879,7 +2336,7 @@ class Parser {
       let value = next;
       if (this.lex.ifText("=")) {
         const expr = this.parseAssign();
-        const folded = foldConstNode(expr);
+        const folded = foldConst(expr);
         if (folded === null)
           this.lex.throwHere(`enum value for '${name}' is not a constant`);
         value = folded;
@@ -1893,40 +2350,49 @@ class Parser {
     }
   }
   parseStructRef() {
+    const isUnion = this.lex.text === "union";
     this.lex.advance();
-    let name = "";
-    if (this.lex.kind === "ident" && !this.lex.peekText("{"))
-      name = this.lex.needIdent();
-    if (this.lex.ifText("{")) {
-      const fields = [];
-      let offset = 0;
-      while (!this.lex.ifText("}")) {
-        if (this.lex.atEnd())
-          this.lex.throwHere("unterminated struct body");
-        const fts = this.parseDeclSpec();
-        for (;; ) {
-          const stars = this.parsePointers();
-          const fname = this.lex.needIdent();
-          const ftype = this.wrapArrayBounds(this.wrapPointers(fts.base, stars));
-          const size = Math.max(fieldTypeSize(ftype), 1);
-          fields.push({ name: fname, type: ftype, offset });
-          offset += size;
-          if (!this.lex.ifText(","))
-            break;
-        }
-        this.lex.needText(";");
+    const name = this.lex.ifIdent() ?? "";
+    const isDefinition = this.lex.ifText("{");
+    const prior = name === "" ? null : this.symbols.lookupStruct(name);
+    if (prior && !isDefinition)
+      return prior;
+    const type = prior?.fields === null ? prior : { kind: "struct", name, fields: null, size: 0 };
+    if (name !== "" && type !== prior)
+      this.symbols.declareStruct(name, type);
+    if (isDefinition)
+      this.parseStructBody(type, isUnion);
+    return type;
+  }
+  parseStructBody(type, isUnion) {
+    const fields = [];
+    let size = 0;
+    const place = (memberSize) => {
+      const offset = isUnion ? 0 : size;
+      size = isUnion ? Math.max(size, memberSize) : size + memberSize;
+      return offset;
+    };
+    while (!this.lex.ifText("}")) {
+      if (this.lex.atEnd())
+        this.lex.throwHere("unterminated struct body");
+      if (this.lex.ifText(";"))
+        continue;
+      const { base } = this.parseDeclSpec();
+      if (base.kind === "struct" && this.lex.ifText(";")) {
+        const offset = place(base.size);
+        for (const f of base.fields ?? [])
+          fields.push({ ...f, offset: offset + f.offset });
+        continue;
       }
-      const type = { kind: "struct", name, fields, size: offset };
-      if (name !== "")
-        this.symbols.declareStruct(name, type);
-      return type;
+      do {
+        const d = this.parseNamedDeclarator(base);
+        this.parseAttributes(d.name);
+        fields.push({ name: d.name, type: d.type, offset: place(Math.max(sizeOf(d.type), 1)) });
+      } while (this.lex.ifText(","));
+      this.lex.needText(";");
     }
-    if (name !== "") {
-      const prior = this.symbols.lookupStruct(name);
-      if (prior)
-        return prior;
-    }
-    return { kind: "struct", name, fields: null, size: 0 };
+    type.fields = fields;
+    type.size = size;
   }
   composeBaseType(parts) {
     const has = (s) => parts.includes(s);
@@ -1959,20 +2425,26 @@ class Parser {
     return { kind: "base", base: "int" };
   }
   parsePointers() {
-    let n = 0;
+    let stars = 0;
+    let mode = null;
     for (;; ) {
       if (this.lex.ifText("*")) {
-        n++;
+        stars++;
         continue;
       }
       const t = this.lex.text;
-      if (this.lex.kind === "ident" && (STORAGE_KEYWORDS.has(t) || TYPE_QUAL_KEYWORDS.has(t))) {
-        this.lex.advance();
-        continue;
-      }
-      break;
+      if (this.lex.kind !== "ident" || !(STORAGE_KEYWORDS.has(t) || TYPE_QUAL_KEYWORDS.has(t)))
+        return { stars, mode };
+      if (t === "__global")
+        mode = "global";
+      else if (t === "__stack")
+        mode = "stack";
+      this.lex.advance();
     }
-    return n;
+  }
+  parseTypeName() {
+    const { base } = this.parseDeclSpec();
+    return this.parseDeclarator(base).type;
   }
   wrapPointers(base, stars) {
     let t = base;
@@ -2045,6 +2517,10 @@ class Parser {
       this.lex.advance();
       return { kind: "label", pos, name };
     }
+    if (this.lex.peekIdent("typedef")) {
+      this.parseTypedef();
+      return { kind: "block", pos, stmts: [] };
+    }
     if (this.isDeclStart())
       return this.parseLocalDecl();
     const e = this.parseExpression();
@@ -2075,14 +2551,12 @@ class Parser {
     const stmts = [];
     for (;; ) {
       const declPos = this.pos();
-      const stars = this.parsePointers();
-      const name = this.lex.needIdent();
-      const type = this.wrapArrayBounds(this.wrapPointers(ts.base, stars));
+      const { name, type } = this.parseNamedDeclarator(ts.base);
       const local = {
         name,
         type,
         pos: declPos,
-        storage: ts.storage === "auto" ? "auto" : ts.storage,
+        storage: ts.storage,
         address: null,
         linkFile: null,
         initializer: null
@@ -2137,15 +2611,15 @@ class Parser {
     const pos = this.pos();
     this.lex.advance();
     if (this.lex.ifText("(")) {
-      const parts2 = [];
+      const parts = [];
       while (!this.lex.ifText(")")) {
         if (this.lex.atEnd())
           this.lex.throwHere("unterminated asm(...)");
-        parts2.push(this.lex.text);
+        parts.push(this.lex.text);
         this.lex.advance();
       }
       this.lex.ifText(";");
-      return { kind: "asm", pos, text: parts2.join(" ") };
+      return { kind: "asm", pos, text: parts.join(" ") };
     }
     this.lex.needText("{");
     const parts = [];
@@ -2164,15 +2638,15 @@ class Parser {
           break;
       }
       const tok = this.lex.token;
-      let sep2;
+      let sep;
       if (tok.line !== lastLine || tok.fileName !== lastFile)
-        sep2 = `
+        sep = `
 `;
       else if (tok.column === lastColEnd)
-        sep2 = "";
+        sep = "";
       else
-        sep2 = " ";
-      parts.push(sep2, tok.text);
+        sep = " ";
+      parts.push(sep, tok.text);
       lastLine = tok.line;
       lastFile = tok.fileName;
       lastColEnd = tok.column + tok.text.length;
@@ -2378,10 +2852,9 @@ class Parser {
     }
     if (this.lex.peekText("(") && this.peekIsTypeAfterParen()) {
       this.lex.advance();
-      this.parseDeclSpec();
-      this.parsePointers();
+      const type = this.parseTypeName();
       this.lex.needText(")");
-      return this.parseUnary();
+      return { kind: "cast", pos, type, arg: this.parseUnary() };
     }
     return this.parsePostfix();
   }
@@ -2397,20 +2870,6 @@ class Parser {
     if (name === "struct" || name === "union" || name === "enum")
       return true;
     if (this.symbols.hasTypedef(name))
-      return true;
-    return false;
-  }
-  isTypeStart() {
-    const t = this.lex.text;
-    if (this.lex.kind !== "ident")
-      return false;
-    if (BASE_TYPE_KEYWORDS.has(t))
-      return true;
-    if (TYPE_QUAL_KEYWORDS.has(t))
-      return true;
-    if (t === "struct" || t === "union" || t === "enum")
-      return true;
-    if (this.symbols.hasTypedef(t))
       return true;
     return false;
   }
@@ -2460,24 +2919,25 @@ class Parser {
   parsePrimary() {
     const pos = this.pos();
     if (this.lex.kind === "integer") {
-      const value = this.lex.token.integer ?? 0n;
+      const { text, integer = 0n, suffix = "" } = this.lex.token;
+      const literal = integerLiteral(text, integer, suffix);
+      if (literal === null)
+        this.lex.throwHere(`invalid suffix "${suffix}" on integer constant`);
       this.lex.advance();
-      return { kind: "const", pos, type: { kind: "base", base: "int" }, value };
+      return { kind: "const", pos, ...literal };
     }
     if (this.lex.kind === "string2") {
-      let raw = decodeStringLiteral(this.lex.text);
-      this.lex.advance();
+      let value = "";
       while (this.lex.kind === "string2") {
-        raw += decodeStringLiteral(this.lex.text);
+        value += decodeEscapes(this.lex.text);
         this.lex.advance();
       }
-      return { kind: "const", pos, type: { kind: "pointer", to: { kind: "base", base: "char" } }, value: raw };
+      return { kind: "const", pos, type: { kind: "pointer", to: CHAR }, value };
     }
     if (this.lex.kind === "string1") {
-      const text = this.lex.text;
+      const value = BigInt(decodeEscapes(this.lex.text).charCodeAt(0) || 0);
       this.lex.advance();
-      const value = decodeCharLiteral(text);
-      return { kind: "const", pos, type: { kind: "base", base: "int" }, value };
+      return { kind: "const", pos, type: INT, value };
     }
     if (this.lex.ifText("(")) {
       const e = this.parseExpressionWithComma();
@@ -2486,31 +2946,22 @@ class Parser {
     }
     if (this.lex.peekIdent("sizeof")) {
       this.lex.advance();
-      let size = 2;
-      if (this.lex.ifText("(")) {
-        if (this.isTypeStart()) {
-          const ts = this.parseDeclSpec();
-          const stars = this.parsePointers();
-          let t = this.wrapPointers(ts.base, stars);
-          t = this.wrapArrayBounds(t);
-          size = Math.max(fieldTypeSize(t), 1);
-        } else {
-          const inner = this.parseExpressionWithComma();
-          size = sizeofExpr(inner);
-        }
+      let size;
+      if (this.lex.peekText("(") && this.peekIsTypeAfterParen()) {
+        this.lex.advance();
+        size = Math.max(sizeOf(this.parseTypeName()), 1);
         this.lex.needText(")");
       } else {
-        const inner = this.parseUnary();
-        size = sizeofExpr(inner);
+        size = sizeOfExpr(this.parseUnary());
       }
-      return { kind: "const", pos, type: { kind: "base", base: "uint" }, value: BigInt(size) };
+      return { kind: "const", pos, type: UINT, value: BigInt(size) };
     }
     if (this.lex.kind === "ident") {
       const name = this.lex.text;
       this.lex.advance();
       const enumValue = this.symbols.lookupEnumConstant(name);
       if (enumValue !== null) {
-        return { kind: "const", pos, type: { kind: "base", base: "int" }, value: enumValue };
+        return { kind: "const", pos, type: INT, value: enumValue };
       }
       const resolved = this.symbols.lookupVariable(name);
       return { kind: "var", pos, name, resolved };
@@ -2521,99 +2972,16 @@ class Parser {
     return { file: this.lex.fileName, line: this.lex.line, column: this.lex.column };
   }
 }
-function sizeofExpr(n) {
-  if (n.kind === "var" && n.resolved)
-    return Math.max(fieldTypeSize(n.resolved.type), 1);
-  if (n.kind === "const" && typeof n.value === "string")
-    return n.value.length + 1;
-  if (n.kind === "const")
-    return 2;
-  return 2;
+function arrayOf(base, dims) {
+  return dims.reduceRight((of, length) => ({ kind: "array", of, length }), base);
 }
-function fieldTypeSize(t) {
-  if (t.kind === "base") {
-    switch (t.base) {
-      case "char":
-      case "schar":
-      case "uchar":
-      case "bool":
-        return 1;
-      case "short":
-      case "ushort":
-      case "int":
-      case "uint":
-        return 2;
-      case "long":
-      case "ulong":
-        return 4;
-      case "llong":
-      case "ullong":
-        return 8;
-      case "float":
-        return 4;
-      case "double":
-        return 8;
-      case "void":
-        return 0;
-    }
-  }
-  if (t.kind === "pointer")
-    return 2;
-  if (t.kind === "array")
-    return fieldTypeSize(t.of) * (t.length ?? 0);
-  if (t.kind === "struct")
-    return t.size;
-  return 0;
-}
-function foldConstNode(n) {
-  if (n.kind === "const")
-    return typeof n.value === "bigint" ? n.value : null;
-  if (n.kind === "unary") {
-    const v = foldConstNode(n.arg);
-    if (v === null)
-      return null;
-    switch (n.op) {
-      case "neg":
-        return -v;
-      case "not":
-        return v === 0n ? 1n : 0n;
-      case "bnot":
-        return ~v;
-      default:
-        return null;
-    }
-  }
-  if (n.kind === "binary") {
-    const l = foldConstNode(n.lhs);
-    const r = foldConstNode(n.rhs);
-    if (l === null || r === null)
-      return null;
-    switch (n.op) {
-      case "add":
-        return l + r;
-      case "sub":
-        return l - r;
-      case "mul":
-        return l * r;
-      case "div":
-        return r === 0n ? null : l / r;
-      case "mod":
-        return r === 0n ? null : l % r;
-      case "shl":
-        return l << r;
-      case "shr":
-        return l >> r;
-      case "and":
-        return l & r;
-      case "or":
-        return l | r;
-      case "xor":
-        return l ^ r;
-      default:
-        return null;
-    }
-  }
-  return null;
+function completeArray(type, init) {
+  if (type.kind !== "array" || type.length !== null || init === null)
+    return type;
+  if (init.kind === "list")
+    return { ...type, length: init.items.length };
+  const e = init.expr;
+  return e.kind === "const" && typeof e.value === "string" ? { ...type, length: e.value.length + 1 } : type;
 }
 var COMPOUND_ASSIGN = [
   ["+=", "add"],
@@ -2636,111 +3004,25 @@ var UNARY_OPS = [
   ["*", "deref"],
   ["&", "addr"]
 ];
-function decodeStringLiteral(text) {
-  const inner = text.slice(1, -1);
-  let out = "";
-  for (let i = 0;i < inner.length; i++) {
-    const c = inner[i];
-    if (c !== "\\" || i + 1 >= inner.length) {
-      out += c;
-      continue;
-    }
-    const esc = inner[++i];
-    switch (esc) {
-      case "n":
-        out += `
-`;
-        break;
-      case "r":
-        out += "\r";
-        break;
-      case "t":
-        out += "\t";
-        break;
-      case "0":
-        out += "\x00";
-        break;
-      case "\\":
-        out += "\\";
-        break;
-      case "'":
-        out += "'";
-        break;
-      case '"':
-        out += '"';
-        break;
-      case "a":
-        out += "\x07";
-        break;
-      case "b":
-        out += "\b";
-        break;
-      case "f":
-        out += "\f";
-        break;
-      case "v":
-        out += "\v";
-        break;
-      case "x": {
-        let hex = "";
-        while (i + 1 < inner.length && /[0-9a-fA-F]/.test(inner[i + 1]))
-          hex += inner[++i];
-        out += String.fromCharCode(parseInt(hex, 16));
-        break;
-      }
-      default:
-        if (esc >= "0" && esc <= "7") {
-          let oct = esc;
-          while (i + 1 < inner.length && inner[i + 1] >= "0" && inner[i + 1] <= "7" && oct.length < 3)
-            oct += inner[++i];
-          out += String.fromCharCode(parseInt(oct, 8));
-        } else {
-          out += esc;
-        }
-    }
-  }
-  return out;
-}
-function decodeCharLiteral(text) {
-  const inner = text.slice(1, -1);
-  if (inner.length === 0)
-    return 0n;
-  if (inner[0] === "\\" && inner.length >= 2) {
-    const esc = inner[1];
-    switch (esc) {
-      case "n":
-        return 10n;
-      case "r":
-        return 13n;
-      case "t":
-        return 9n;
-      case "0":
-        return 0n;
-      case "\\":
-        return 92n;
-      case "'":
-        return 39n;
-      case '"':
-        return 34n;
-      case "a":
-        return 7n;
-      case "b":
-        return 8n;
-      case "f":
-        return 12n;
-      case "v":
-        return 11n;
-      case "x": {
-        const hex = inner.slice(2);
-        return BigInt("0x" + hex);
-      }
-      default:
-        if (esc >= "0" && esc <= "7")
-          return BigInt("0o" + inner.slice(1));
-        return BigInt(esc.charCodeAt(0));
-    }
-  }
-  return BigInt(inner.charCodeAt(0));
+var SIMPLE_ESCAPES = {
+  a: "\x07",
+  b: "\b",
+  e: "\x1B",
+  f: "\f",
+  n: `
+`,
+  r: "\r",
+  t: "\t",
+  v: "\v"
+};
+function decodeEscapes(text) {
+  return text.slice(1, -1).replace(/\\(?:x([0-9a-fA-F]+)|([0-7]{1,3})|([^]))/g, (_, hex, octal, char) => {
+    if (hex !== undefined)
+      return String.fromCharCode(parseInt(hex, 16));
+    if (octal !== undefined)
+      return String.fromCharCode(parseInt(octal, 8));
+    return SIMPLE_ESCAPES[char] ?? char;
+  });
 }
 
 // src/runtime/printf.ts
@@ -2759,13 +3041,15 @@ int __printf_putchar(int c) {
 int __printf_putint(int val) {
     char buf[6];
     int j;
-    if (val < 0) { __printf_putchar('-'); val = -val; }
-    if (val == 0) { __printf_putchar('0'); return 0; }
+    unsigned rest;
+    rest = val;
+    if (val < 0) { __printf_putchar('-'); rest = -val; }
+    if (rest == 0) { __printf_putchar('0'); return 0; }
     j = 0;
-    while (val != 0) {
-        buf[j] = '0' + (val % 10);
+    while (rest != 0) {
+        buf[j] = '0' + (rest % 10);
         j = j + 1;
-        val = val / 10;
+        rest = rest / 10;
     }
     while (j > 0) {
         j = j - 1;
@@ -2824,7 +3108,7 @@ var EMBEDDED_SOURCES = [
 ];
 function linkBuiltins(program) {
   const defined = new Set(program.functions.filter((f) => f.body !== null).map((f) => f.name));
-  const called = collectCalledNames(program);
+  const called = collectReferencedNames(program);
   const extraFns = [...program.functions];
   const extraGlobals = [...program.globals];
   for (const { provides, source } of EMBEDDED_SOURCES) {
@@ -2838,7 +3122,7 @@ function linkBuiltins(program) {
       extraFns.push(f);
       if (f.body !== null)
         defined.add(f.name);
-      for (const n of collectCalledNamesFromFn(f))
+      for (const n of collectReferencedNames({ functions: [f], globals: [] }))
         called.add(n);
     }
     for (const g of sub.globals)
@@ -2851,62 +3135,6 @@ function parseEmbedded(source) {
   const pp = new Preprocessor({ fs });
   pp.openFile("/__builtin.c");
   return new Parser(new Lex(pp)).parseProgram();
-}
-function collectCalledNames(program) {
-  const names = new Set;
-  for (const f of program.functions)
-    for (const n of collectCalledNamesFromFn(f))
-      names.add(n);
-  return names;
-}
-function collectCalledNamesFromFn(f) {
-  const names = new Set;
-  const visit = (n) => {
-    if (!n)
-      return;
-    if (n.kind === "call" && n.target.kind === "var")
-      names.add(n.target.name);
-    for (const c of children(n))
-      visit(c);
-  };
-  visit(f.body);
-  return names;
-}
-function children(n) {
-  switch (n.kind) {
-    case "block":
-      return [...n.stmts];
-    case "if":
-      return n.else ? [n.cond, n.then, n.else] : [n.cond, n.then];
-    case "while":
-      return [n.cond, n.body];
-    case "do":
-      return [n.body, n.cond];
-    case "for":
-      return [n.init, n.cond, n.step, n.body].filter((x) => x !== null);
-    case "return":
-      return n.value ? [n.value] : [];
-    case "assign":
-      return [n.target, n.value];
-    case "unary":
-      return [n.arg];
-    case "binary":
-      return [n.lhs, n.rhs];
-    case "call":
-      return [n.target, ...n.args];
-    case "member":
-      return [n.object];
-    case "switch":
-      return [n.expr, n.body];
-    case "case":
-      return [n.value];
-    case "load":
-      return [n.target];
-    case "pushPop":
-      return [...n.regs, n.body];
-    default:
-      return [];
-  }
 }
 
 // src/codegen/i8080/compile.ts
@@ -2933,6 +3161,8 @@ function compileProgram(p, options = {}) {
     compileFunction(out, f, warnings);
     out.blank();
   }
+  for (const name of collectReferencedNames({ functions: [], globals: p.globals }))
+    out.noteReference(name);
   out.emitRuntimeHelpers(userFuncNames);
   out.emitStaticStack();
   out.emitGlobalsStorage();
@@ -2971,8 +3201,10 @@ function compileNode(out, n, warnings) {
         compileNode(out, s, warnings);
       return;
     case "return":
-      if (n.value !== null)
+      if (n.value !== null) {
         compileExpression(out, n.value, warnings);
+        convertHL(out, exprType(n.value), out.currentReturnType());
+      }
       out.instruction("RET");
       return;
     case "asm":
@@ -3107,38 +3339,29 @@ function indentAsmBlock(text) {
 `);
 }
 function isExpressionKind(k) {
-  return k === "const" || k === "var" || k === "binary" || k === "unary" || k === "call" || k === "load" || k === "assign" || k === "member" || k === "ternary";
+  return k === "const" || k === "var" || k === "binary" || k === "unary" || k === "call" || k === "load" || k === "assign" || k === "member" || k === "ternary" || k === "cast";
 }
 function compileExpression(out, n, warnings) {
   const folded = foldConst(n);
   if (folded !== null) {
-    out.instruction("LXI", `H,${toDec(folded)}`);
+    out.instruction("LXI", `H,${toWord(folded)}`);
     return;
   }
   switch (n.kind) {
     case "const":
-      if (typeof n.value === "string") {
-        const lbl = out.internString(n.value);
-        out.instruction("LXI", `H,${lbl}`);
-      } else {
-        out.instruction("LXI", `H,${toDec(n.value)}`);
-      }
+      if (typeof n.value === "string")
+        out.instruction("LXI", `H,${out.internString(n.value)}`);
       return;
     case "var": {
       const addr = variableAddress(out, n.name, n.resolved);
-      if (addr === null) {
-        warnings.push(`unresolved variable '${n.name}'`);
-        out.instruction("LXI", "H,0");
-        return;
-      }
-      if (n.resolved && n.resolved.type.kind === "array") {
+      const type = exprType(n);
+      if (type.kind === "array" || type.kind === "function") {
         out.instruction("LXI", `H,${addr}`);
         return;
       }
-      if (n.resolved && isByteType(n.resolved.type)) {
+      if (isByteType(type)) {
         out.instruction("LDA", addr);
-        out.instruction("MOV", "L,A");
-        out.instruction("MVI", "H,0");
+        extendA(out, type);
         return;
       }
       out.instruction("LHLD", addr);
@@ -3153,6 +3376,10 @@ function compileExpression(out, n, warnings) {
       return;
     case "unary":
       compileUnary(out, n.op, n.arg, warnings);
+      return;
+    case "cast":
+      compileExpression(out, n.arg, warnings);
+      convertHL(out, exprType(n.arg), n.type);
       return;
     case "call":
       compileCall(out, n, warnings);
@@ -3183,11 +3410,7 @@ function compileExpression(out, n, warnings) {
       if (n.target.kind === "var") {
         compileExpression(out, n.value, warnings);
         const addr = variableAddress(out, n.target.name, n.target.resolved);
-        if (addr === null) {
-          warnings.push(`unresolved assignment target '${n.target.name}'`);
-          return;
-        }
-        if (n.target.resolved && isByteType(n.target.resolved.type)) {
+        if (isByteType(exprType(n.target))) {
           out.instruction("MOV", "A,L");
           out.instruction("STA", addr);
         } else {
@@ -3205,7 +3428,7 @@ function compileExpression(out, n, warnings) {
         compileExpression(out, n.value, warnings);
         out.instruction("POP", "D");
         out.instruction("XCHG");
-        if (derefIsByte(n.target.arg)) {
+        if (isByteType(exprType(n.target))) {
           out.instruction("MOV", "M,E");
         } else {
           out.instruction("MOV", "M,E");
@@ -3224,15 +3447,22 @@ function compileExpression(out, n, warnings) {
   }
 }
 function compileBinary(out, op, lhs, rhs, warnings) {
+  if (op === "comma") {
+    compileExpression(out, lhs, warnings);
+    compileExpression(out, rhs, warnings);
+    return;
+  }
+  if (op === "add" && !pointee(exprType(lhs)) && pointee(exprType(rhs)))
+    [lhs, rhs] = [rhs, lhs];
+  const elementSize = sizeOf(pointee(exprType(lhs)) ?? { kind: "base", base: "void" });
+  const isPointerDifference = op === "sub" && pointee(exprType(rhs)) !== null;
   compileExpression(out, lhs, warnings);
   out.instruction("PUSH", "H");
   compileExpression(out, rhs, warnings);
-  if (op === "add" || op === "sub") {
-    const ptrSize = pointeeByteSize(lhs);
-    if (ptrSize > 1)
-      scaleHL(out, ptrSize, warnings);
-  }
+  if ((op === "add" || op === "sub") && elementSize > 1 && !isPointerDifference)
+    scaleHL(out, elementSize);
   out.instruction("POP", "D");
+  const signed = !isUnsignedOperand(lhs) && !isUnsignedOperand(rhs);
   switch (op) {
     case "add":
       out.instruction("DAD", "D");
@@ -3246,42 +3476,35 @@ function compileBinary(out, op, lhs, rhs, warnings) {
       out.instruction("MOV", "L,A");
       out.instruction("INX", "H");
       out.instruction("DAD", "D");
+      if (isPointerDifference && elementSize > 1) {
+        out.instruction("LXI", `D,${elementSize}`);
+        callHelper(out, "__o_div_i16");
+      }
       return;
     }
     case "mul":
-      out.instruction("CALL", "__o_mul_u16");
-      out.noteCallTo("__o_mul_u16");
+      callHelper(out, "__o_mul_u16");
       return;
-    case "div": {
+    case "div":
+    case "mod":
       out.instruction("XCHG");
-      out.instruction("CALL", "__o_div_u16");
-      out.noteCallTo("__o_div_u16");
+      callHelper(out, signed ? "__o_div_i16" : "__o_div_u16");
+      if (op === "mod")
+        out.instruction("XCHG");
       return;
-    }
-    case "mod": {
-      out.instruction("XCHG");
-      out.instruction("CALL", "__o_div_u16");
-      out.noteCallTo("__o_div_u16");
-      out.instruction("XCHG");
+    case "shl":
+      callHelper(out, "__o_shl_u16");
       return;
-    }
-    case "shl": {
-      out.instruction("CALL", "__o_shl_u16");
-      out.noteCallTo("__o_shl_u16");
+    case "shr":
+      callHelper(out, isUnsignedOperand(lhs) ? "__o_shr_u16" : "__o_shr_i16");
       return;
-    }
-    case "shr": {
-      out.instruction("CALL", "__o_shr_u16");
-      out.noteCallTo("__o_shr_u16");
-      return;
-    }
     case "eq":
     case "ne":
     case "lt":
     case "le":
     case "gt":
     case "ge":
-      compileCompare(out, op);
+      compileCompare(out, op, signed);
       return;
     case "and":
     case "or":
@@ -3324,7 +3547,14 @@ function compileShortCircuit(out, op, lhs, rhs, warnings) {
   }
   out.label(endLabel);
 }
-function compileCompare(out, op) {
+function compileCompare(out, op, signed) {
+  if (signed && op !== "eq" && op !== "ne") {
+    out.instruction("LXI", "B,32768");
+    out.instruction("DAD", "B");
+    out.instruction("XCHG");
+    out.instruction("DAD", "B");
+    out.instruction("XCHG");
+  }
   switch (op) {
     case "eq":
     case "ne": {
@@ -3343,7 +3573,7 @@ function compileCompare(out, op) {
       out.instruction("SUB", "L");
       out.instruction("MOV", "A,D");
       out.instruction("SBB", "H");
-      setBoolFromFlag(out, op === "lt" ? "JM" : "JP");
+      setBoolFromFlag(out, op === "lt" ? "JC" : "JNC");
       return;
     }
     case "le":
@@ -3352,7 +3582,7 @@ function compileCompare(out, op) {
       out.instruction("SUB", "E");
       out.instruction("MOV", "A,H");
       out.instruction("SBB", "D");
-      setBoolFromFlag(out, op === "gt" ? "JM" : "JP");
+      setBoolFromFlag(out, op === "gt" ? "JC" : "JNC");
       return;
     }
   }
@@ -3382,19 +3612,7 @@ function compileUnary(out, op, arg, warnings) {
     return;
   }
   if (op === "addr") {
-    if (arg.kind === "var") {
-      const addr = variableAddress(out, arg.name, arg.resolved);
-      if (addr) {
-        out.instruction("LXI", `H,${addr}`);
-        return;
-      }
-    }
-    if (arg.kind === "unary" && arg.op === "deref") {
-      compileExpression(out, arg.arg, warnings);
-      return;
-    }
-    warnings.push(`&expr not supported for this operand`);
-    out.instruction("LXI", "H,0");
+    compileAddrOf(out, arg, warnings);
     return;
   }
   if (op === "preinc" || op === "predec" || op === "postinc" || op === "postdec") {
@@ -3440,7 +3658,8 @@ function compileUnary(out, op, arg, warnings) {
   }
 }
 function computeMemberAddress(out, n, warnings) {
-  const field = resolveField(n);
+  const struct = memberStruct(n);
+  const field = struct && findField(struct, n.field);
   if (!field) {
     warnings.push(`cannot resolve field '${n.field}'`);
     out.instruction("LXI", "H,0");
@@ -3465,8 +3684,7 @@ function compileMemberRead(out, n, warnings) {
     return;
   if (isByteType(field.type)) {
     out.instruction("MOV", "A,M");
-    out.instruction("MOV", "L,A");
-    out.instruction("MVI", "H,0");
+    extendA(out, field.type);
   } else {
     out.instruction("MOV", "E,M");
     out.instruction("INX", "H");
@@ -3475,19 +3693,9 @@ function compileMemberRead(out, n, warnings) {
   }
 }
 function compileMemberAssign(out, target, value, warnings) {
-  const field = resolveField(target);
-  if (!field) {
-    warnings.push(`cannot resolve field '${target.field}'`);
+  const field = computeMemberAddress(out, target, warnings);
+  if (!field)
     return;
-  }
-  if (target.arrow)
-    compileExpression(out, target.object, warnings);
-  else
-    compileAddrOf(out, target.object, warnings);
-  if (field.offset > 0) {
-    out.instruction("LXI", `D,${field.offset}`);
-    out.instruction("DAD", "D");
-  }
   out.instruction("PUSH", "H");
   compileExpression(out, value, warnings);
   out.instruction("POP", "D");
@@ -3500,107 +3708,31 @@ function compileMemberAssign(out, target, value, warnings) {
     out.instruction("MOV", "M,D");
   }
 }
-function resolveField(n) {
-  const st = structTypeOf(n.object, n.arrow);
-  if (!st || !st.fields)
-    return null;
-  return st.fields.find((f) => f.name === n.field) ?? null;
-}
-function structTypeOf(n, isArrowContext) {
-  if (n.kind === "var" && n.resolved) {
-    const t = n.resolved.type;
-    if (isArrowContext) {
-      if (t.kind === "pointer" && t.to.kind === "struct")
-        return t.to;
-    } else {
-      if (t.kind === "struct")
-        return t;
-    }
-  }
-  if (n.kind === "unary" && n.op === "deref") {
-    return elementStructType(n.arg);
-  }
-  if (n.kind === "member") {
-    const parent = structTypeOf(n.object, n.arrow);
-    if (parent && parent.fields) {
-      const f = parent.fields.find((ff) => ff.name === n.field);
-      if (f && f.type.kind === "struct")
-        return f.type;
-    }
-  }
-  return null;
-}
-function elementStructType(n) {
-  if (n.kind === "var" && n.resolved) {
-    const t = n.resolved.type;
-    if (t.kind === "pointer" && t.to.kind === "struct")
-      return t.to;
-    if (t.kind === "array" && t.of.kind === "struct")
-      return t.of;
-  }
-  if (n.kind === "binary" && n.op === "add") {
-    return elementStructType(n.lhs) ?? elementStructType(n.rhs);
-  }
-  if (n.kind === "unary" && (n.op === "preinc" || n.op === "predec" || n.op === "postinc" || n.op === "postdec")) {
-    return elementStructType(n.arg);
-  }
-  return null;
-}
 function compileAddrOf(out, n, warnings) {
   if (n.kind === "var") {
     const addr = variableAddress(out, n.name, n.resolved);
-    if (addr) {
-      out.instruction("LXI", `H,${addr}`);
-      return;
-    }
+    out.instruction("LXI", `H,${addr}`);
+    return;
   }
   if (n.kind === "unary" && n.op === "deref") {
     compileExpression(out, n.arg, warnings);
     return;
   }
   if (n.kind === "member") {
-    const field = resolveField(n);
-    if (field) {
-      if (n.arrow)
-        compileExpression(out, n.object, warnings);
-      else
-        compileAddrOf(out, n.object, warnings);
-      if (field.offset > 0) {
-        out.instruction("LXI", `D,${field.offset}`);
-        out.instruction("DAD", "D");
-      }
-      return;
-    }
+    computeMemberAddress(out, n, warnings);
+    return;
+  }
+  if (n.kind === "unary" && n.op === "addr" && exprType(n.arg).kind === "function") {
+    compileAddrOf(out, n.arg, warnings);
+    return;
   }
   warnings.push(`cannot take address of ${n.kind}`);
   out.instruction("LXI", "H,0");
 }
-function staticStructType(n) {
-  if (n.kind === "var" && n.resolved && n.resolved.type.kind === "struct")
-    return n.resolved.type;
-  if (n.kind === "member") {
-    const parent = structTypeOf(n.object, n.arrow);
-    if (parent && parent.fields) {
-      const f = parent.fields.find((ff) => ff.name === n.field);
-      if (f && f.type.kind === "struct")
-        return f.type;
-    }
-  }
-  if (n.kind === "unary" && n.op === "deref") {
-    if (n.arg.kind === "var" && n.arg.resolved) {
-      const t = n.arg.resolved.type;
-      if (t.kind === "pointer" && t.to.kind === "struct")
-        return t.to;
-    }
-  }
-  return null;
-}
 function assignedStructSize(target, value) {
-  const t = staticStructType(target);
-  const v = staticStructType(value);
-  if (!t || !v)
-    return null;
-  if (t.size === 0)
+  const t = exprType(target);
+  const v = exprType(value);
+  if (t.kind !== "struct" || v.kind !== "struct" || t.size === 0)
     return null;
   return t.size;
 }
@@ -3610,124 +3742,90 @@ function compileStructCopy(out, target, value, size, warnings) {
   compileAddrOf(out, target, warnings);
   out.instruction("XCHG");
   out.instruction("POP", "H");
-  out.instruction("MVI", `B,${size}`);
+  const wide = size > 256;
+  if (wide)
+    out.instruction("LXI", `B,${size}`);
+  else
+    out.instruction("MVI", `B,${size & 255}`);
   const loop = out.freshLabel("scpy");
   out.label(loop);
   out.instruction("MOV", "A,M");
   out.instruction("STAX", "D");
   out.instruction("INX", "H");
   out.instruction("INX", "D");
-  out.instruction("DCR", "B");
+  if (wide) {
+    out.instruction("DCX", "B");
+    out.instruction("MOV", "A,B");
+    out.instruction("ORA", "C");
+  } else {
+    out.instruction("DCR", "B");
+  }
   out.instruction("JNZ", loop);
 }
 function compileIncDec(out, op, arg, warnings) {
   const isPre = op === "preinc" || op === "predec";
-  const delta = op === "preinc" || op === "postinc" ? 1 : -1;
+  const isInc = op === "preinc" || op === "postinc";
+  const type = exprType(arg);
+  const step = type.kind === "pointer" ? Math.max(sizeOf(type.to), 1) : 1;
   if (arg.kind === "var") {
     const addr = variableAddress(out, arg.name, arg.resolved);
-    if (!addr) {
-      warnings.push(`unresolved ${op} target`);
-      out.instruction("LXI", "H,0");
-      return;
-    }
-    const ptrSize = arg.resolved?.type.kind === "pointer" ? typeSize(arg.resolved.type.to) : 1;
-    if (arg.resolved && isByteType(arg.resolved.type)) {
+    if (isByteType(type)) {
       out.instruction("LDA", addr);
-      if (!isPre) {
-        out.instruction("MOV", "L,A");
-        out.instruction("MVI", "H,0");
-      }
-      out.instruction(delta > 0 ? "INR" : "DCR", "A");
+      if (!isPre)
+        extendA(out, type);
+      if (!isPre && !isUnsignedType(type))
+        out.instruction("LDA", addr);
+      out.instruction(isInc ? "INR" : "DCR", "A");
       out.instruction("STA", addr);
-      if (isPre) {
-        out.instruction("MOV", "L,A");
-        out.instruction("MVI", "H,0");
-      }
+      if (isPre)
+        extendA(out, type);
       return;
     }
     out.instruction("LHLD", addr);
-    if (!isPre) {
+    if (!isPre)
       out.instruction("PUSH", "H");
-    }
-    const step = Math.max(ptrSize, 1);
     for (let i = 0;i < step; i++)
-      out.instruction(delta > 0 ? "INX" : "DCX", "H");
+      out.instruction(isInc ? "INX" : "DCX", "H");
     out.instruction("SHLD", addr);
     if (!isPre)
       out.instruction("POP", "H");
     return;
   }
-  if (arg.kind === "unary" && arg.op === "deref") {
-    compileIncDecAtAddress(out, op, arg.arg, derefIsByte(arg.arg), warnings);
-    return;
-  }
-  if (arg.kind === "member") {
-    const field = resolveField(arg);
-    if (!field) {
-      warnings.push(`${op} on unresolved member`);
-      out.instruction("LXI", "H,0");
-      return;
-    }
-    if (arg.arrow)
-      compileExpression(out, arg.object, warnings);
-    else
-      compileAddrOf(out, arg.object, warnings);
-    if (field.offset > 0) {
-      out.instruction("LXI", `D,${field.offset}`);
-      out.instruction("DAD", "D");
-    }
-    compileIncDecAtAddress(out, op, { kind: "const", pos: arg.pos, type: { kind: "base", base: "int" }, value: 0n }, isByteType(field.type), warnings, true);
-    return;
-  }
-  warnings.push(`${op} on this operand not supported`);
-  out.instruction("LXI", "H,0");
-}
-function compileIncDecAtAddress(out, op, addrExpr, byte, warnings, addrInHL = false) {
-  const isPre = op === "preinc" || op === "predec";
-  const delta = op === "preinc" || op === "postinc" ? 1 : -1;
-  if (!addrInHL)
-    compileExpression(out, addrExpr, warnings);
-  if (byte) {
+  compileAddrOf(out, arg, warnings);
+  if (isByteType(type)) {
     out.instruction("MOV", "A,M");
-    if (!isPre) {
+    if (!isPre)
       out.instruction("PUSH", "PSW");
-    }
-    out.instruction(delta > 0 ? "INR" : "DCR", "A");
+    out.instruction(isInc ? "INR" : "DCR", "A");
     out.instruction("MOV", "M,A");
-    if (!isPre) {
+    if (!isPre)
       out.instruction("POP", "PSW");
-    }
-    out.instruction("MOV", "L,A");
-    out.instruction("MVI", "H,0");
+    extendA(out, type);
     return;
   }
   out.instruction("MOV", "E,M");
   out.instruction("INX", "H");
   out.instruction("MOV", "D,M");
-  out.instruction("DCX", "H");
-  if (!isPre) {
+  if (!isPre)
     out.instruction("PUSH", "D");
-  }
-  if (delta > 0)
-    out.instruction("INX", "D");
-  else
-    out.instruction("DCX", "D");
-  out.instruction("MOV", "M,E");
-  out.instruction("INX", "H");
+  for (let i = 0;i < step; i++)
+    out.instruction(isInc ? "INX" : "DCX", "D");
   out.instruction("MOV", "M,D");
   out.instruction("DCX", "H");
-  if (isPre) {
+  out.instruction("MOV", "M,E");
+  if (isPre)
     out.instruction("XCHG");
-  } else {
+  else
     out.instruction("POP", "H");
-  }
 }
 function compileDeref(out, arg, warnings) {
   compileExpression(out, arg, warnings);
-  if (derefIsByte(arg)) {
+  const target = pointee(exprType(arg));
+  if (target && (target.kind === "array" || target.kind === "struct" || target.kind === "function"))
+    return;
+  if (target && isByteType(target)) {
     out.instruction("MOV", "A,M");
-    out.instruction("MOV", "L,A");
-    out.instruction("MVI", "H,0");
+    extendA(out, target);
   } else {
     out.instruction("MOV", "E,M");
     out.instruction("INX", "H");
@@ -3735,65 +3833,38 @@ function compileDeref(out, arg, warnings) {
     out.instruction("XCHG");
   }
 }
-function derefIsByte(addressExpr) {
-  if (addressExpr.kind === "var" && addressExpr.resolved) {
-    const t = addressExpr.resolved.type;
-    if (t.kind === "pointer")
-      return isByteType(t.to);
-    if (t.kind === "array")
-      return isByteType(t.of);
-  }
-  if (addressExpr.kind === "binary" && addressExpr.op === "add") {
-    return derefIsByte(addressExpr.lhs) || derefIsByte(addressExpr.rhs);
-  }
-  if (addressExpr.kind === "unary") {
-    if (addressExpr.op === "preinc" || addressExpr.op === "predec" || addressExpr.op === "postinc" || addressExpr.op === "postdec") {
-      return derefIsByte(addressExpr.arg);
-    }
-    if (addressExpr.op === "addr")
-      return derefIsByte(addressExpr.arg);
-  }
-  if (addressExpr.kind === "member") {
-    const field = resolveField(addressExpr);
-    if (field) {
-      if (field.type.kind === "pointer")
-        return isByteType(field.type.to);
-      if (field.type.kind === "array")
-        return isByteType(field.type.of);
-    }
-  }
-  return false;
-}
-function isByteType(t) {
-  if (t.kind !== "base")
-    return false;
-  return t.base === "char" || t.base === "schar" || t.base === "uchar" || t.base === "bool";
-}
-function pointeeByteSize(n) {
-  if (n.kind === "var" && n.resolved) {
-    const t = n.resolved.type;
-    if (t.kind === "pointer")
-      return typeSize(t.to);
-    if (t.kind === "array")
-      return typeSize(t.of);
-  }
-  if (n.kind === "binary" && n.op === "add") {
-    return pointeeByteSize(n.lhs) || pointeeByteSize(n.rhs);
-  }
-  if (n.kind === "member") {
-    const field = resolveField(n);
-    if (field) {
-      if (field.type.kind === "pointer")
-        return typeSize(field.type.to);
-      if (field.type.kind === "array")
-        return typeSize(field.type.of);
-    }
-  }
-  return 0;
-}
-function scaleHL(out, size, warnings) {
-  if (size === 1 || size === 0)
+function extendA(out, type) {
+  out.instruction("MOV", "L,A");
+  if (isUnsignedType(type)) {
+    out.instruction("MVI", "H,0");
     return;
+  }
+  out.instruction("RAL");
+  out.instruction("SBB", "A");
+  out.instruction("MOV", "H,A");
+}
+function convertHL(out, from, to) {
+  if (!isByteType(to))
+    return;
+  if (isByteType(from) && isUnsignedType(from) === isUnsignedType(to))
+    return;
+  out.instruction("MOV", "A,L");
+  extendA(out, to);
+}
+function isUnsignedOperand(n) {
+  const type = exprType(n);
+  if (type.kind === "base" && sizeOf(type) < 2)
+    return false;
+  if (isUnsignedType(type))
+    return true;
+  const value = foldConst(n);
+  return value !== null && value > 0x7fffn;
+}
+function callHelper(out, name) {
+  out.instruction("CALL", name);
+  out.noteReference(name);
+}
+function scaleHL(out, size) {
   let log = 0;
   let s = size;
   while (s > 1 && (s & 1) === 0) {
@@ -3806,8 +3877,7 @@ function scaleHL(out, size, warnings) {
     return;
   }
   out.instruction("LXI", `D,${size}`);
-  out.instruction("CALL", "__o_mul_u16");
-  out.noteCallTo("__o_mul_u16");
+  callHelper(out, "__o_mul_u16");
 }
 function compileSwitch(out, n, warnings) {
   const stmts = n.body.kind === "block" ? n.body.stmts : [n.body];
@@ -3817,7 +3887,7 @@ function compileSwitch(out, n, warnings) {
   for (let i = 0;i < stmts.length; i++) {
     const s = stmts[i];
     if (s.kind === "case") {
-      const v = foldConstExpr(s.value);
+      const v = foldConst(s.value);
       if (v === null) {
         warnings.push(`non-constant case value`);
         continue;
@@ -3862,121 +3932,87 @@ function compileSwitch(out, n, warnings) {
   out.endLoop();
   out.label(endLabel);
 }
-function foldConstExpr(n) {
-  if (n.kind === "const")
-    return typeof n.value === "bigint" ? n.value : null;
-  if (n.kind === "unary") {
-    const v = foldConstExpr(n.arg);
-    if (v === null)
-      return null;
-    if (n.op === "neg")
-      return -v;
-    if (n.op === "bnot")
-      return ~v;
-    return null;
-  }
-  if (n.kind === "binary") {
-    const l = foldConstExpr(n.lhs);
-    const r = foldConstExpr(n.rhs);
-    if (l === null || r === null)
-      return null;
-    switch (n.op) {
-      case "add":
-        return l + r;
-      case "sub":
-        return l - r;
-      case "mul":
-        return l * r;
-      case "shl":
-        return l << r;
-      case "shr":
-        return l >> r;
-      case "or":
-        return l | r;
-      case "and":
-        return l & r;
-      case "xor":
-        return l ^ r;
-    }
-  }
-  return null;
-}
 function compileCall(out, n, warnings) {
-  if (n.target.kind !== "var") {
-    warnings.push("indirect call not yet supported");
+  let target = n.target;
+  while (target.kind === "unary" && (target.op === "deref" || target.op === "addr"))
+    target = target.arg;
+  if (target.kind !== "var" || target.resolved !== null && target.resolved.type.kind !== "function") {
+    compileIndirectCall(out, n, warnings);
+    return;
+  }
+  const name = target.name;
+  out.noteReference(name);
+  const callee = out.findFunction(name);
+  const frame = callee?.storage === "stack" ? frameLayout(callee) : null;
+  const savedWords = frame ? Array.from({ length: frame.size / 2 }, (_, i) => `${frameAddr(name)}+${i * 2}`) : [];
+  for (const addr of savedWords) {
+    out.instruction("LHLD", addr);
+    out.instruction("PUSH", "H");
+  }
+  compileArguments(out, name, callee, n.args, warnings);
+  out.instruction("CALL", name);
+  if (savedWords.length > 0) {
+    out.instruction("XCHG");
+    for (const addr of savedWords.reverse()) {
+      out.instruction("POP", "H");
+      out.instruction("SHLD", addr);
+    }
+    out.instruction("XCHG");
+  }
+}
+function compileArguments(out, name, callee, args, warnings) {
+  const declared = callee?.variadic ? callee.params.length : args.length;
+  const extras = args.slice(declared).map((arg, i) => ({ arg, slot: vaArgAddr(i) }));
+  const fixed = args.slice(0, declared).map((arg, i) => ({ arg, slot: paramAddr(name, i + 1) }));
+  const stored = [...extras, ...fixed.slice(0, -1)];
+  const last = fixed.at(-1);
+  const later = [...stored.slice(1), ...last ? [last] : []];
+  const conflicts = later.length > 0 && stored.length > 0 && (out.isCurrentFunction(name) || later.some(({ arg }) => someNode(arg, (c) => c.kind === "call")));
+  for (const { arg, slot } of stored) {
+    compileExpression(out, arg, warnings);
+    if (conflicts)
+      out.instruction("PUSH", "H");
+    else
+      out.instruction("SHLD", slot);
+  }
+  if (last)
+    compileExpression(out, last.arg, warnings);
+  if (conflicts) {
+    out.instruction("XCHG");
+    for (const { slot } of stored.reverse()) {
+      out.instruction("POP", "H");
+      out.instruction("SHLD", slot);
+    }
+    out.instruction("XCHG");
+  }
+}
+function compileIndirectCall(out, n, warnings) {
+  if (calledFunctionType(n.target) === null)
+    warnings.push("called object is not a function or function pointer");
+  if (n.args.length > 1) {
+    warnings.push("calls by pointer support at most one argument");
     out.instruction("LXI", "H,0");
     return;
   }
-  const name = n.target.name;
-  out.noteCallTo(name);
-  const args = n.args;
-  const callee = out.findFunction(name);
-  if (callee && callee.variadic) {
-    const declared = callee.params.length;
-    for (let i = declared;i < args.length; i++) {
-      compileExpression(out, args[i], warnings);
-      out.instruction("SHLD", vaArgAddr(i - declared));
-    }
-    out.noteVaArgsUsed(Math.max(0, args.length - declared));
-    for (let i = 0;i < declared - 1 && i < args.length; i++) {
-      compileExpression(out, args[i], warnings);
-      out.instruction("SHLD", paramAddr(name, i + 1));
-    }
-    if (declared > 0 && declared - 1 < args.length) {
-      compileExpression(out, args[declared - 1], warnings);
-    }
-    out.instruction("CALL", name);
-    return;
-  }
-  if (callee && callee.storage === "stack") {
-    const savedSlots = [];
-    for (let i = 0;i < callee.params.length; i++)
-      savedSlots.push(paramAddr(name, i + 1));
-    for (let i = 0;i < callee.locals.length; i++) {
-      const l = callee.locals[i];
-      const sz = Math.max(typeSize(l.type), 1);
-      if (sz !== 2) {
-        warnings.push(`__stack function '${name}' has local '${l.name}' of size ${sz}; only word-sized locals are supported for recursion right now`);
-        return;
-      }
-      savedSlots.push(localAddr(name, i));
-    }
-    for (const addr of savedSlots) {
-      out.instruction("LHLD", addr);
-      out.instruction("PUSH", "H");
-    }
-    for (let i = 0;i < args.length - 1; i++) {
-      compileExpression(out, args[i], warnings);
-      out.instruction("SHLD", paramAddr(name, i + 1));
-    }
-    if (args.length > 0)
-      compileExpression(out, args[args.length - 1], warnings);
-    out.instruction("CALL", name);
+  compileExpression(out, n.target, warnings);
+  const arg = n.args[0];
+  if (arg) {
+    out.instruction("PUSH", "H");
+    compileExpression(out, arg, warnings);
+    out.instruction("POP", "D");
+  } else {
     out.instruction("XCHG");
-    for (let i = savedSlots.length - 1;i >= 0; i--) {
-      out.instruction("POP", "H");
-      out.instruction("SHLD", savedSlots[i]);
-    }
-    out.instruction("XCHG");
-    return;
   }
-  for (let i = 0;i < args.length - 1; i++) {
-    compileExpression(out, args[i], warnings);
-    out.instruction("SHLD", paramAddr(name, i + 1));
-  }
-  if (args.length > 0)
-    compileExpression(out, args[args.length - 1], warnings);
-  out.instruction("CALL", name);
+  callHelper(out, "__o_call_de");
 }
 function vaArgAddr(idx) {
   return `__va_args+${idx * 2}`;
 }
 function variableAddress(out, name, v) {
-  if (v === null) {
+  out.noteReference(name);
+  if (v === null || v.type.kind === "function")
     return name;
-  }
-  const found = out.findVariableStorage(name, v);
-  return found;
+  return out.findVariableStorage(name, v);
 }
 function isIntLike(t) {
   if (t.kind === "base") {
@@ -3986,61 +4022,22 @@ function isIntLike(t) {
     return true;
   return false;
 }
-function foldConst(n) {
-  if (n.kind === "const")
-    return typeof n.value === "bigint" ? n.value : null;
-  if (n.kind === "unary") {
-    const v = foldConst(n.arg);
-    if (v === null)
-      return null;
-    switch (n.op) {
-      case "neg":
-        return -v;
-      case "not":
-        return v === 0n ? 1n : 0n;
-      case "bnot":
-        return ~v;
-      default:
-        return null;
-    }
-  }
-  if (n.kind === "binary") {
-    const l = foldConst(n.lhs);
-    const r = foldConst(n.rhs);
-    if (l === null || r === null)
-      return null;
-    switch (n.op) {
-      case "add":
-        return l + r;
-      case "sub":
-        return l - r;
-      case "mul":
-        return l * r;
-      case "div":
-        return r === 0n ? null : l / r;
-      case "mod":
-        return r === 0n ? null : l % r;
-      case "shl":
-        return l << r;
-      case "shr":
-        return l >> r;
-      case "and":
-        return l & r;
-      case "or":
-        return l | r;
-      case "xor":
-        return l ^ r;
-      default:
-        return null;
-    }
-  }
-  return null;
-}
 function toHex(n) {
   return `${n.toString(16).toUpperCase()}h`;
 }
-function toDec(n) {
-  return n.toString();
+function toWord(n) {
+  return (n >= -0x8000n && n <= 0xffffn ? n : BigInt.asUintN(16, n)).toString();
+}
+function frameLayout(f) {
+  let size = f.params.length * 2;
+  const localOffsets = f.locals.map((l) => {
+    const offset = size;
+    size += Math.max(sizeOf(l.type), 1);
+    return offset;
+  });
+  if (f.storage === "stack" && size % 2 !== 0)
+    size++;
+  return { localOffsets, size };
 }
 
 class Emitter {
@@ -4049,8 +4046,8 @@ class Emitter {
   labelCounter = 0;
   loopStack = [];
   strings = new Map;
-  currentFrame = null;
-  frames = [];
+  currentFunction = null;
+  compiledFunctions = [];
   globalVars = new Map;
   directive(text) {
     this.lines.push(`    ${text}`);
@@ -4101,24 +4098,22 @@ class Emitter {
     return this.loopStack[this.loopStack.length - 1]?.cont ?? null;
   }
   beginFunction(f) {
-    const frame = { func: f, paramSlots: f.params.length };
-    this.currentFrame = frame;
-    this.frames.push(frame);
+    this.currentFunction = f;
+    this.compiledFunctions.push(f);
   }
   endFunction() {
-    this.currentFrame = null;
+    this.currentFunction = null;
   }
-  callsSeen = new Set;
-  noteCallTo(name) {
-    this.callsSeen.add(name);
+  isCurrentFunction(name) {
+    return this.currentFunction?.name === name;
   }
-  vaArgSlots = 0;
-  noteVaArgsUsed(count) {
-    if (count > this.vaArgSlots)
-      this.vaArgSlots = count;
+  currentReturnType() {
+    const t = this.currentFunction.type;
+    return t.kind === "function" ? t.ret : t;
   }
-  getVaArgSlots() {
-    return this.vaArgSlots;
+  references = new Set;
+  noteReference(name) {
+    this.references.add(name);
   }
   declaredFunctions = new Map;
   recordFunction(f) {
@@ -4131,29 +4126,35 @@ class Emitter {
     return this.declaredFunctions.get(name);
   }
   emitRuntimeHelpers(userDefined) {
-    for (const name of this.callsSeen) {
+    for (const name of this.references) {
       if (userDefined.has(name))
         continue;
       const helper = RUNTIME_HELPERS[name];
       if (!helper)
         continue;
+      for (const [, callee] of helper.matchAll(/CALL\s+(__o_\w+)/g))
+        this.noteReference(callee);
       this.blank();
       this.raw(helper.trimEnd());
     }
   }
   findVariableStorage(name, v) {
-    if (this.currentFrame !== null) {
-      const paramIdx = this.currentFrame.func.params.findIndex((p) => p === v || p.name === name);
+    const f = this.currentFunction;
+    if (f !== null) {
+      const paramIdx = f.params.indexOf(v);
       if (paramIdx >= 0)
-        return paramAddr(this.currentFrame.func.name, paramIdx + 1);
-      const localIdx = this.currentFrame.func.locals.findIndex((l) => l === v || l.name === name);
+        return paramAddr(f.name, paramIdx + 1);
+      const localIdx = f.locals.indexOf(v);
       if (localIdx >= 0)
-        return localAddr(this.currentFrame.func.name, localIdx);
+        return localAddr(f.name, localIdx);
     }
-    this.globalVars.set(name, v);
+    if (!this.globalVars.has(name))
+      this.globalVars.set(name, v);
     return name;
   }
   declareGlobal(v) {
+    if (this.globalVars.has(v.name) && isExternDeclaration(v))
+      return;
     this.globalVars.set(v.name, v);
   }
   internString(s) {
@@ -4165,44 +4166,43 @@ class Emitter {
     return label;
   }
   emitStaticStack() {
-    if (this.frames.length === 0 && this.strings.size === 0)
+    if (this.compiledFunctions.length === 0 && this.strings.size === 0)
       return;
     this.blank();
     this.label("__static_stack");
     let offset = 0;
-    for (const frame of this.frames) {
-      let frameBytes = frame.func.params.length * 2;
-      const localOffsets = [];
-      for (const l of frame.func.locals) {
-        localOffsets.push(frameBytes);
-        frameBytes += Math.max(typeSize(l.type), 1);
+    for (const f of this.compiledFunctions) {
+      const { localOffsets, size } = frameLayout(f);
+      if (size > 0)
+        this.directive(`DS   ${size}  ; ${f.name}`);
+      this.lines.push(`${frameAddr(f.name)}: EQU __static_stack+${offset}`);
+      for (let i = 0;i < f.params.length; i++) {
+        this.lines.push(`${paramAddr(f.name, i + 1)}: EQU ${frameAddr(f.name)}+${i * 2}`);
       }
-      if (frameBytes > 0) {
-        this.directive(`DS   ${frameBytes}  ; ${frame.func.name}`);
-      }
-      this.lines.push(`${frameAddr(frame.func.name)}: EQU __static_stack+${offset}`);
-      for (let i = 0;i < frame.func.params.length; i++) {
-        this.lines.push(`${paramAddr(frame.func.name, i + 1)}: EQU ${frameAddr(frame.func.name)}+${i * 2}`);
-      }
-      for (let i = 0;i < frame.func.locals.length; i++) {
-        this.lines.push(`${localAddr(frame.func.name, i)}: EQU ${frameAddr(frame.func.name)}+${localOffsets[i]}`);
-      }
-      offset += frameBytes;
+      localOffsets.forEach((o, i) => this.lines.push(`${localAddr(f.name, i)}: EQU ${frameAddr(f.name)}+${o}`));
+      offset += size;
     }
   }
+  emitFixedAddress(name, address) {
+    if (this.references.has(name))
+      this.lines.push(`${name}: EQU ${address}`);
+  }
   emitGlobalsStorage() {
-    const unique = new Map;
-    for (const [name, v] of this.globalVars)
-      unique.set(name, v);
-    if (unique.size === 0 && this.strings.size === 0)
-      return;
     this.blank();
-    for (const [name, v] of unique) {
+    for (const f of this.declaredFunctions.values()) {
+      if (f.body === null && f.address !== null)
+        this.emitFixedAddress(f.name, f.address);
+    }
+    for (const [name, v] of this.globalVars) {
+      if (v.address !== null) {
+        this.emitFixedAddress(name, v.address);
+        continue;
+      }
       this.label(name);
       if (v.initializer !== null) {
         emitInitializerData(this, v.type, v.initializer);
       } else {
-        const size = Math.max(typeSize(v.type), 1);
+        const size = Math.max(sizeOf(v.type), 1);
         this.directive(`DS   ${size}`);
       }
     }
@@ -4214,43 +4214,6 @@ class Emitter {
 }
 function localAddr(func, idx) {
   return `__l_${idx}_${func.toLowerCase()}`;
-}
-function typeSize(t) {
-  if (t.kind === "base") {
-    switch (t.base) {
-      case "char":
-      case "schar":
-      case "uchar":
-      case "bool":
-        return 1;
-      case "short":
-      case "ushort":
-      case "int":
-      case "uint":
-        return 2;
-      case "long":
-      case "ulong":
-        return 4;
-      case "llong":
-      case "ullong":
-        return 8;
-      case "float":
-        return 4;
-      case "double":
-        return 8;
-      case "void":
-        return 0;
-    }
-  }
-  if (t.kind === "pointer")
-    return 2;
-  if (t.kind === "array")
-    return typeSize(t.of) * (t.length ?? 0);
-  if (t.kind === "struct")
-    return t.size;
-  if (t.kind === "function")
-    return 0;
-  return 0;
 }
 var RUNTIME_HELPERS = {
   __o_mul_u16: `
@@ -4316,8 +4279,8 @@ __o_div_cnt:
 __o_shl_u16:
     MOV   A,L
     ANI   0Fh
-    RZ
     XCHG
+    RZ
     MOV   B,A
 .Lshlloop:
     DAD   H
@@ -4329,8 +4292,8 @@ __o_shl_u16:
 __o_shr_u16:
     MOV   A,L
     ANI   0Fh
-    RZ
     XCHG
+    RZ
     MOV   B,A
 .Lshrloop:
     MOV   A,H
@@ -4342,6 +4305,64 @@ __o_shr_u16:
     MOV   L,A
     DCR   B
     JNZ   .Lshrloop
+    RET
+`,
+  __o_shr_i16: `
+__o_shr_i16:
+    MOV   A,L
+    ANI   0Fh
+    XCHG
+    RZ
+    MOV   B,A
+.Lsarloop:
+    MOV   A,H
+    RAL
+    MOV   A,H
+    RAR
+    MOV   H,A
+    MOV   A,L
+    RAR
+    MOV   L,A
+    DCR   B
+    JNZ   .Lsarloop
+    RET
+`,
+  __o_div_i16: `
+__o_div_i16:
+    MOV   A,H
+    XRA   D
+    PUSH  PSW
+    MOV   A,H
+    ORA   A
+    PUSH  PSW
+    CM    __o_neg_i16
+    XCHG
+    MOV   A,H
+    ORA   A
+    CM    __o_neg_i16
+    XCHG
+    CALL  __o_div_u16
+    XCHG
+    POP   PSW
+    CM    __o_neg_i16
+    XCHG
+    POP   PSW
+    CM    __o_neg_i16
+    RET
+
+__o_neg_i16:
+    MOV   A,H
+    CMA
+    MOV   H,A
+    MOV   A,L
+    CMA
+    MOV   L,A
+    INX   H
+    RET
+`,
+  __o_call_de: `
+__o_call_de:
+    PUSH  D
     RET
 `,
   putchar: `
@@ -4376,7 +4397,9 @@ __rt_puts_p:
 };
 function emitInitializerData(out, type, init) {
   if (init.kind === "expr") {
-    const e = init.expr;
+    let e = init.expr;
+    while (e.kind === "cast" && !isByteType(e.type))
+      e = e.arg;
     if (e.kind === "const" && typeof e.value === "string") {
       if (type.kind === "pointer") {
         const label = out.internString(e.value);
@@ -4384,15 +4407,20 @@ function emitInitializerData(out, type, init) {
         return;
       }
       out.directiveRaw(`DB   ${encodeDbString(e.value)}, 0`);
-      const declared = typeSize(type);
+      const declared = sizeOf(type);
       const actual = e.value.length + 1;
       if (declared > actual)
         out.directiveRaw(`DS   ${declared - actual}`);
       return;
     }
+    const symbol = addressConstant(e);
+    if (symbol !== null && sizeOf(type) === 2) {
+      out.directiveRaw(`DW   ${symbol}`);
+      return;
+    }
     const v = foldConst(e);
     if (v === null) {
-      out.directiveRaw(`DS   ${Math.max(typeSize(type), 1)}   ; non-constant initializer dropped`);
+      out.directiveRaw(`DS   ${Math.max(sizeOf(type), 1)}   ; non-constant initializer dropped`);
       return;
     }
     emitScalarBytes(out, type, v);
@@ -4402,9 +4430,9 @@ function emitInitializerData(out, type, init) {
     let emitted = 0;
     for (const item of init.items) {
       emitInitializerData(out, type.of, item);
-      emitted += Math.max(typeSize(type.of), 1);
+      emitted += Math.max(sizeOf(type.of), 1);
     }
-    const total = Math.max(typeSize(type), 1);
+    const total = Math.max(sizeOf(type), 1);
     if (total > emitted)
       out.directiveRaw(`DS   ${total - emitted}`);
     return;
@@ -4421,9 +4449,9 @@ function emitInitializerData(out, type, init) {
       if (i < items.length) {
         emitInitializerData(out, f.type, items[i]);
       } else {
-        out.directiveRaw(`DS   ${Math.max(typeSize(f.type), 1)}`);
+        out.directiveRaw(`DS   ${Math.max(sizeOf(f.type), 1)}`);
       }
-      emitted += Math.max(typeSize(f.type), 1);
+      emitted += Math.max(sizeOf(f.type), 1);
     }
     if (type.size > emitted)
       out.directiveRaw(`DS   ${type.size - emitted}`);
@@ -4439,8 +4467,19 @@ function emitInitializerData(out, type, init) {
     }
   }
 }
+function addressConstant(n) {
+  while (n.kind === "unary" && n.op === "addr") {
+    if (n.arg.kind === "var")
+      return n.arg.name;
+    n = n.arg;
+  }
+  if (n.kind !== "var")
+    return null;
+  const kind = exprType(n).kind;
+  return kind === "function" || kind === "array" ? n.name : null;
+}
 function emitScalarBytes(out, type, value) {
-  const size = Math.max(typeSize(type), 1);
+  const size = Math.max(sizeOf(type), 1);
   if (size === 1)
     out.directiveRaw(`DB   ${Number(value) & 255}`);
   else if (size === 2)
@@ -5413,10 +5452,10 @@ function rk86CheckSum(v) {
   const sumL = sum & 255;
   return sumH | sumL + v[j] & 255;
 }
-function wrapRk86File(payload, start, end, format2, trailerPadding = 0) {
-  if (format2 === "bin")
+function wrapRk86File(payload, start, end, format, trailerPadding = 0) {
+  if (format === "bin")
     return payload;
-  const hasSync = format2 === "pki" || format2 === "gam";
+  const hasSync = format === "pki" || format === "gam";
   const out = new Uint8Array((hasSync ? 5 : 4) + payload.length + trailerPadding + 3);
   let o = 0;
   if (hasSync)
@@ -5475,7 +5514,8 @@ function compile(source) {
     const pp = new Preprocessor({ fs });
     pp.openFile("/a.c");
     const program = new Parser(new Lex(pp)).parseProgram();
-    const { asm: asmSource, warnings } = compileProgram(program, { org: PLAYGROUND_ORG });
+    const { asm: asmSource, warnings: compileWarnings } = compileProgram(program, { org: PLAYGROUND_ORG });
+    const warnings = [...pp.warnings, ...compileWarnings];
     let bytes = null;
     let rkStart = 0;
     let rkEnd = 0;
@@ -5549,10 +5589,8 @@ function saveTheme(t) {
     localStorage.setItem(THEME_KEY, t);
   } catch {}
 }
-function applyTheme(t, btn) {
+function applyTheme(t) {
   document.body.classList.toggle("theme-light", t === "light");
-  if (btn)
-    btn.textContent = t === "light" ? "dark" : "light";
 }
 function debounce(fn, ms) {
   let handle = null;
@@ -5568,7 +5606,7 @@ function toBase64(bytes) {
     s += String.fromCharCode(bytes[i]);
   return btoa(s);
 }
-var EMULATOR_URL_DEFAULT = "https://rk86.ru/beta/index.html";
+var EMULATOR_URL_DEFAULT = "https://rk86.ru/index.html";
 var EMULATOR_URL = window.c8080EmulatorUrl ?? EMULATOR_URL_DEFAULT;
 var HANDOFF_PREFIX = "c8080-handoff:";
 var HANDOFF_TTL_MS = 60 * 60 * 1000;
@@ -5618,8 +5656,8 @@ async function init() {
     confirmMessage.textContent = message;
     confirmModal.hidden = false;
     confirmOk.focus();
-    return new Promise((resolve2) => {
-      confirmResolver = resolve2;
+    return new Promise((resolve) => {
+      confirmResolver = resolve;
     });
   };
   const closeConfirm = (result) => {
@@ -5643,10 +5681,10 @@ async function init() {
     if (e.key === "Enter")
       closeConfirm(true);
   });
-  applyTheme(loadTheme(), themeBtn);
+  applyTheme(loadTheme());
   themeBtn.addEventListener("click", () => {
     const next = document.body.classList.contains("theme-light") ? "dark" : "light";
-    applyTheme(next, themeBtn);
+    applyTheme(next);
     saveTheme(next);
   });
   resetBtn.addEventListener("click", async () => {
