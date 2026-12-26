@@ -1,6 +1,8 @@
 ; ИНТРО для Радио-86РК (32 КБ, монитор mon32, без цвета).
 ;
 ; Сцены:
+;   0. Заставка:  знаменитый экран «Радио-86», один раз при запуске;
+;                 постоит и разлетится на осколки.
 ;   1. Обман:     «монитор» печатает дамп, и буквы осыпаются с экрана.
 ;   2. Сборка:    точки слетаются из-за краёв экрана в надпись РАДИО-86РК,
 ;                 вспышка, грохот, экран трясётся.
@@ -85,6 +87,7 @@ fall        equ gravity * steps * (steps - 1) / 2
 start:
             lxi sp, stack
             call release_key
+            call scene_splash
             call scene_fake
             ; очистить оба буфера вместе с запасом по краям
             lxi h, buf_low
@@ -333,6 +336,305 @@ cos_tab:    db 255, 250, 236, 212, 180, 142, 98, 50
             db 255, 250, 236, 212, 180, 142, 98, 50
             db 0, 50, 98, 142, 180, 212, 236, 250
 
+; ------------------------------------------------------ 0. заставка ---
+
+; Знаменитая заставка «Радио-86» на обычном экране монитора. Потом экран
+; разлетается на осколки по два символа. Осколок: 10 байт: vx, x, vy, y
+; (клетки, 8.8) и два символа. Кадры рисуются по очереди в видеопамяти
+; монитора и в splash_buf.
+shards      equ scratch
+splash_buf  equ 5000h
+splash_steps equ 32
+
+scene_splash:
+            mvi a, 0A0h             ; разрешить бит IR
+            sta vg75_cmd
+            call hide_cursor
+            lxi h, mon_screen
+            shld front
+            lxi d, row_tab + 200h
+            call splash_rows
+            lxi h, splash_buf
+            shld back
+            lxi d, row_tab
+            call splash_rows
+            mvi a, HIGH(row_tab)
+            sta plot_page + 1
+            lxi h, mon_screen + mon_len
+            lxi d, 0
+            call splash_fill
+
+            ; крупные буквы: бит на клетку
+            lxi h, splash_big
+            lxi d, mon_screen + 5 * row_len + 16
+@row:
+            mvi c, 6
+@byte:
+            mvi b, 8
+            mov a, m
+            inx h
+@bit:
+            add a
+            jnc @blank
+            push psw
+            mvi a, 17h
+            stax d
+            pop psw
+@blank:
+            inx d
+            dcr b
+            jnz @bit
+            dcr c
+            jnz @byte
+            push h
+            lxi h, row_len - 48
+            dad d
+            xchg
+            pop h
+            mov a, l
+            cpi LOW(splash_text)
+            jnz @row
+@text:
+            mov e, m
+            inx h
+            mov d, m
+            inx h
+            mov a, d
+            ora a
+            jz @bars
+@char:
+            mov a, m
+            inx h
+            ora a
+            jz @text
+            stax d
+            inx d
+            jmp @char
+@bars:
+            lxi h, mon_screen + 12 * row_len + 9
+            call splash_bar
+            lxi h, mon_screen + 24 * row_len + 9
+            call splash_bar
+
+            ; осколки; скорость растёт с расстоянием от центра экрана
+            lxi h, mon_screen
+            lxi d, shards
+            lxi b, 0                ; B = строка, C = колонка
+@cell:
+            mov a, m
+            ora a
+            jz @next
+            push h
+            mov a, c
+            sui row_len / 2
+            call splash_speed
+            mov h, c
+            call splash_middle
+            mov a, b
+            sui 14
+            call splash_speed
+            mov h, b
+            call splash_middle
+            pop h
+            mov a, m
+            stax d
+            inx d
+            inx h
+            inr c
+            mov a, m
+            stax d
+            inx d
+@next:
+            inx h
+            inr c
+            mov a, c
+            cpi row_len
+            jc @cell
+            mvi c, 0
+            inr b
+            mov a, b
+            cpi 30
+            jnz @cell
+            mvi a, 80h              ; признак конца: скорость 8080h
+            stax d
+            inx d
+            stax d
+
+            mvi b, 150
+            call hold
+
+            ; вспышка и взрыв
+            lxi d, 1717h
+            call splash_clear
+            call present
+            mvi b, 150
+            call noise
+            xra a
+            sta step
+@loop:
+            lda step                ; ускорение
+            add a
+            mov l, a
+            mvi h, 0
+            dad h
+            dad h
+            dad h
+            shld splash_gravity + 1
+            lxi d, 0
+            call splash_clear
+            call draw_shards
+            mvi a, splash_steps + 8 ; грохот затихает
+            lxi h, step
+            sub m
+            mov b, a
+            call noise
+            call present
+            lxi h, step
+            inr m
+            mov a, m
+            cpi splash_steps
+            jnz @loop
+
+            ; всего показов чётное число: на экране снова память монитора
+            lxi d, 0
+            call splash_clear
+            call present
+            lxi h, 0ACE1h           ; остальные сцены от заставки не зависят
+            shld seed
+            ret
+
+; Таблица адресов 30 строк экрана HL в страницах D (мл. байты) и D + 1.
+splash_rows:
+            mvi b, 30
+@row:
+            mov a, l
+            stax d
+            inr d
+            mov a, h
+            stax d
+            dcr d
+            inr e
+            push d
+            lxi d, row_len
+            dad d
+            pop d
+            dcr b
+            jnz @row
+            ret
+
+splash_bar:
+            mvi b, 61
+@cell:
+            mvi m, 03h
+            inx h
+            dcr b
+            jnz @cell
+            ret
+
+; Записать по адресу DE скорость A / 8 клетки за шаг плюс случайную
+; добавку до половины клетки.
+splash_speed:
+            push d
+            mov l, a
+            add a
+            sbb a
+            mov h, a
+            dad h
+            dad h
+            dad h
+            dad h
+            dad h
+            xchg
+            call random
+            mov l, h
+            mov a, h
+            add a
+            sbb a
+            mov h, a
+            dad d
+            pop d
+            jmp splash_store
+; Записать координату: середина клетки H.
+splash_middle:
+            mvi l, 80h
+splash_store:
+            mov a, l
+            stax d
+            inx d
+            mov a, h
+            stax d
+            inx d
+            ret
+
+; Заполнить невидимый экран парой байтов DE.
+splash_clear:
+            lhld back
+            lxi b, mon_len
+            dad b
+splash_fill:
+            mvi a, mon_len / 2 / 26
+            jmp fill_area
+
+; Сдвинуть осколки на шаг и нарисовать их, как draw_particles.
+draw_shards:
+            lda plot_page + 1
+            sta splash_page + 1
+            lxi h, 0
+            dad sp
+            shld saved_sp
+            lxi sp, shards
+shard_loop:
+            pop d                   ; x += vx
+            mov a, d
+            cpi 80h
+            jz plot_done
+            pop h
+            dad d
+            push h
+            inx sp
+            inx sp
+            mov a, h
+            pop d                   ; y += vy + ускорение
+            pop h
+            dad d
+splash_gravity: lxi d, 0
+            dad d
+            push h
+            inx sp
+            inx sp
+            pop b                   ; два символа
+            cpi row_len - 1
+            jnc shard_loop
+            mov e, a
+            mov a, h
+            cpi 30
+            jnc shard_loop
+            mov l, a
+splash_page: mvi h, 0
+            mov a, m
+            add e
+            mov e, a
+            inr h
+            mov a, m
+            aci 0
+            mov d, a
+            mov a, c
+            stax d
+            mov a, b
+            ora a
+            jz shard_loop
+            inx d
+            stax d
+            jmp shard_loop
+
+hide_cursor:
+            mvi a, 80h
+            sta vg75_cmd
+            mvi a, 0FFh
+            sta vg75_data
+            sta vg75_data
+            ret
+
 ; --------------------------------------------------------- 1. обман ---
 
 ; Экран монитора: заголовок, «набранная» команда D и настоящий дамп начала
@@ -405,11 +707,7 @@ scene_fake:
             mvi b, 60
             call hold
 
-            mvi a, 80h              ; убрать курсор
-            sta vg75_cmd
-            mvi a, 0FFh
-            sta vg75_data
-            sta vg75_data
+            call hide_cursor
 
             ; собрать видимые символы с конца экрана
             lxi h, mon_screen + mon_len - 1
@@ -3086,15 +3384,18 @@ plot_done:
 ; Заполняет невидимый буфер парой байтов HL.
 fill_back:
             xchg
-            lxi h, 0
-            dad sp
-            shld saved_sp
             lhld back
             lxi b, screen_len
             dad b
-            sphl
-            xchg
             mvi a, screen_len / 2 / 26
+; Заполняет A * 52 байта перед адресом HL парой байтов DE.
+fill_area:
+            shld fill_end + 1
+            lxi h, 0
+            dad sp
+            shld saved_sp
+fill_end:   lxi sp, 0
+            xchg
 @loop:
             push h / push h / push h / push h / push h / push h / push h
             push h / push h / push h / push h / push h / push h
@@ -3731,6 +4032,45 @@ text_this:  db 21, "ne mulxtfilxm: wse s~itaetsq na hodu", 0
 text_intro: db 27, "na assemblere kr580wm80a", 0
 ; А ТЕПЕРЬ ОТОЙДИТЕ ОТ ЭКРАНА...
 text_again: db 24, "a teperx otojdite ot |krana...", 0
+
+; Заставка «Радио-86»
+splash_big:
+            db 0F0h, 0E1h, 0C8h, 09Ch, 007h, 01Ch ; ####    ###    ###  #   #  ###       ###   ###
+            db 089h, 022h, 048h, 0A2h, 008h, 0A0h ; #   #  #  #   #  #  #   # #   #     #   # #
+            db 08Ah, 024h, 049h, 0A2h, 007h, 03Ch ; #   # #   #  #   #  #  ## #   #      ###  ####
+            db 0F3h, 0E4h, 04Ah, 0A2h, 068h, 0A2h ; ####  #####  #   #  # # # #   #  ## #   # #   #
+            db 082h, 024h, 04Ch, 0A2h, 008h, 0A2h ; #     #   #  #   #  ##  # #   #     #   # #   #
+            db 082h, 02Fh, 0E8h, 09Ch, 007h, 01Ch ; #     #   # ####### #   #  ###       ###   ###
+; Адрес на экране, текст, 0; в конце адрес 0
+splash_text:
+; ПЕРСОНАЛЬНЫЙ КОМПЬЮТЕР РАДИОЛЮБИТЕЛЯ
+            dw mon_screen + 13 * row_len + 19
+            db "personalxnyj kompx`ter radiol`bitelq", 0
+; МИКРОПРОЦЕССОР ......... КР580ИК80А
+            dw mon_screen + 15 * row_len + 19
+            db "mikroprocessor ......... kr580ik80a", 0
+; ОБ'ЕМ ОЗУ .............. 16 (32) КБАЙТ
+            dw mon_screen + 16 * row_len + 19
+            db "ob'em ozu .............. 16 (32) kbajt", 0
+; ОБ'ЕМ ПЗУ .............. 2 КБАЙТ
+            dw mon_screen + 17 * row_len + 19
+            db "ob'em pzu .............. 2 kbajt", 0
+; ПРОГРАММНОЕ ОБЕСПЕЧЕНИЕ:
+            dw mon_screen + 18 * row_len + 19
+            db "programmnoe obespe~enie:", 0
+; - МОНИТОР
+            dw mon_screen + 19 * row_len + 24
+            db "- monitor", 0
+; - ИНТЕРПРЕТАТОР БЕЙСИКА
+            dw mon_screen + 20 * row_len + 24
+            db "- interpretator bejsika", 0
+; - РЕДАКТОР ТЕКСТА
+            dw mon_screen + 21 * row_len + 24
+            db "- redaktor teksta", 0
+; - АССЕМБЛЕР
+            dw mon_screen + 22 * row_len + 24
+            db "- assembler", 0
+            dw 0
 
 ; РАДИО-86РК и приглашение, как у монитора
 fake_title: db 1Fh, 0Dh, 0Ah, "radio-86rk"
