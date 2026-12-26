@@ -1273,6 +1273,10 @@ class Preprocessor {
     this.pendingSpace = false;
     return tokens;
   }
+  get fileLine() {
+    const t = this.frames[0]?.tokenizer;
+    return t ? t.tokenLine || t.line : null;
+  }
   top() {
     const f = this.frames[this.frames.length - 1];
     if (!f)
@@ -5532,6 +5536,62 @@ function wrapRks(payload) {
   return out;
 }
 
+// docs/error-line.ts
+var code = (source) => source.replace(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, (s) => s.replace(/[^\n]/g, " "));
+function lineOfName(source, name) {
+  const word = new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`);
+  const i = code(source).split(`
+`).findIndex((s) => word.test(s));
+  return i < 0 ? null : i + 1;
+}
+function lineOfAsm(source, asm) {
+  const squeeze = (s) => s.replace(/(;|\/\/).*/, "").replace(/\s+/g, "").toLowerCase();
+  const wanted = squeeze(asm);
+  if (!wanted)
+    return null;
+  const i = source.split(`
+`).findIndex((s) => squeeze(s.replace(/^.*\b(?:__)?asm\b[^{(]*[{(]/, "").replace(/[})]\s*;?\s*$/, "")) === wanted);
+  return i < 0 ? null : i + 1;
+}
+function clampLine(source, line) {
+  const last = source.trimEnd().split(`
+`).length;
+  return Math.min(Math.max(line, 1), last);
+}
+function lineOfUndeclared(program, file, name) {
+  let line = null;
+  const visit = (n) => {
+    if (n.kind === "var" && n.name === name && n.resolved === null && n.pos.file === file)
+      line = Math.min(line ?? Infinity, n.pos.line);
+    childNodes(n).forEach(visit);
+  };
+  const visitInitializer = (init) => {
+    if (init.kind === "expr")
+      visit(init.expr);
+    else
+      init.items.forEach(visitInitializer);
+  };
+  for (const f of program.functions)
+    if (f.body)
+      visit(f.body);
+  for (const g of program.globals)
+    if (g.initializer)
+      visitInitializer(g.initializer);
+  return line;
+}
+function assemblerErrorLine(source, file, program, e) {
+  if (!(e instanceof AsmError))
+    return null;
+  const name = /^unknown symbol: (\w+)$/.exec(e.message)?.[1];
+  return lineOfAsm(source, e.source) ?? (name ? lineOfUndeclared(program, file, name) ?? lineOfName(source, name) : null);
+}
+function compilerErrorLine(source, file, pp, e) {
+  const at = e;
+  if (at.fileName === undefined || at.line === undefined)
+    return null;
+  return clampLine(source, at.fileName === file ? at.line : pp.fileLine ?? Infinity);
+}
+
 // docs/highlight.ts
 var escape = (s) => s.replace(/[&<>]/g, (c) => c === "&" ? "&amp;" : c === "<" ? "&lt;" : "&gt;");
 var span = (cls, s) => `<span class="t-${cls}">${escape(s)}</span>`;
@@ -5624,9 +5684,8 @@ async function fetchInitialSource() {
 }
 var PLAYGROUND_ORG = 0;
 function compile(source) {
+  const pp = new Preprocessor({ fs: new MemoryFileSystem({ "/a.c": source }) });
   try {
-    const fs = new MemoryFileSystem({ "/a.c": source });
-    const pp = new Preprocessor({ fs });
     pp.openFile("/a.c");
     const program = new Parser(new Lex(pp)).parseProgram();
     const { asm: asmSource, warnings: compileWarnings } = compileProgram(program, { org: PLAYGROUND_ORG, target: "rk86" });
@@ -5647,9 +5706,9 @@ function compile(source) {
       }
     } catch (e) {
       const msg = e instanceof AsmError ? `asm8080 ${e.line}:${e.column}: ${e.message}` : e.message;
-      return { asm: asmSource, warnings, bytes: null, rkStart: 0, rkEnd: 0, error: msg };
+      return { asm: asmSource, warnings, bytes: null, rkStart: 0, rkEnd: 0, error: msg, errorLine: assemblerErrorLine(source, "/a.c", program, e) };
     }
-    return { asm: asmSource, warnings, bytes, rkStart, rkEnd, error: null };
+    return { asm: asmSource, warnings, bytes, rkStart, rkEnd, error: null, errorLine: null };
   } catch (e) {
     return {
       asm: "",
@@ -5657,7 +5716,8 @@ function compile(source) {
       bytes: null,
       rkStart: 0,
       rkEnd: 0,
-      error: e.message
+      error: e.message,
+      errorLine: compilerErrorLine(source, "/a.c", pp, e)
     };
   }
 }
@@ -5755,8 +5815,10 @@ async function init() {
   const srcEl = document.getElementById("source");
   const asmEl = document.getElementById("asm");
   const colorsElement = document.getElementById("source-colors").firstElementChild;
+  const errorLineElement = document.getElementById("error-line");
   const follow = () => {
     colorsElement.style.transform = `translate(${-srcEl.scrollLeft}px, ${-srcEl.scrollTop}px)`;
+    errorLineElement.style.transform = `translateY(${-srcEl.scrollTop}px)`;
   };
   const paint = () => {
     colorsElement.innerHTML = highlightC(srcEl.value) + `
@@ -5901,6 +5963,8 @@ async function init() {
       asmEl.innerHTML = highlightAsm(result.asm);
     else
       asmEl.textContent = "(no output)";
+    errorLineElement.hidden = result.errorLine === null;
+    errorLineElement.style.setProperty("--line", String(result.errorLine ?? 1));
     if (result.error) {
       errEl.textContent = result.error;
       errEl.hidden = false;

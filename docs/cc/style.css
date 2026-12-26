@@ -24,6 +24,8 @@
   --err-bg: #3a1d1d;
   --err-fg: #ffb4b4;
   --err-border: #5a2b2b;
+  --err-line: #4b2024;
+  --err-mark: #e5534b;
   --warn-bg: #3a331d;
   --warn-fg: #ffe3a3;
   --warn-border: #5a4f2b;
@@ -69,6 +71,8 @@ body.theme-light {
   --err-bg: #ffeef0;
   --err-fg: #b31d28;
   --err-border: #f9aeb3;
+  --err-line: #ffdcdf;
+  --err-mark: #d73a49;
   --warn-bg: #fff8e1;
   --warn-fg: #7a5a00;
   --warn-border: #f3d98b;
@@ -305,6 +309,19 @@ main {
   tab-size: 4;
   white-space: pre;
   letter-spacing: normal;
+}
+
+/* The line of a compilation error, under the text; --line is set by the script. */
+#error-line {
+  position: absolute;
+  top: calc(0.75rem + (var(--line, 1) - 1) * 1.5em);
+  left: 0;
+  right: 0;
+  height: 1.5em;
+  font-size: 13px;
+  background: var(--err-line);
+  box-shadow: inset 3px 0 var(--err-mark);
+  pointer-events: none;
 }
 
 #source-colors {
