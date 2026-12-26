@@ -3,6 +3,7 @@
 // Default: 1:1 pixel scale. Use scale="auto" for browser-scaled rendering.
 
 import { I8080 } from "../core/i8080.js";
+import { DEFAULT_COLOR_MODE, programColorMode } from "../core/rk86_colors.js";
 import * as FileParser from "../core/rk86_file_parser.js";
 import { rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
@@ -236,6 +237,7 @@ export class Radio86Emulator extends HTMLElement {
 
     private placeProgram(machine: Machine, program: FileParser.RK86File, mode: Radio86Program["mode"]): void {
         this.cancelLaunch();
+        machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
         machine.memory.load_file(program);
         // Return to the monitor so Load can safely replace a running program.
         machine.reset();
@@ -355,6 +357,7 @@ export class Radio86Emulator extends HTMLElement {
                     rk86_snapshot_restore(json, machine, (commands) => this.injectCommands(keyboard, commands));
                 } else {
                     program = FileParser.parse_rk86_binary(file, content);
+                    machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
                     machine.memory.load_file(program);
                     this.lastProgram = program;
                 }

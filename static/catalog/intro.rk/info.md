@@ -6,6 +6,8 @@
 
 Работает на 32 КБ со стандартным монитором, без цвета. Вся графика собрана из символов с четвертями клетки: 156x72 точки. ВГ75 перепрограммирован на 36 строк по 8 линий, чтобы между строками не было щелей, а кадры переключаются адресом ПДП. Звук выводится через INTE.
 
+Есть цветные версии для трёх схем подключения цвета: <a href="/?run=intro-tolkalin.rk" target="rk86-emulator">Толкалина</a>, <a href="/?run=intro-akimenko.rk" target="rk86-emulator">Акименко</a>, <a href="/?run=intro-apogey.rk" target="rk86-emulator">Апогея</a>.
+
 Любая клавиша: выход в монитор.
 
 Исходный код программы <a href="https://github.com/begoon/rk86-js/blob/master/static/asm/examples/intro.asm">intro.asm</a>.

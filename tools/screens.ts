@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { hex16 } from "../src/lib/core/hex.js";
 import { I8080 } from "../src/lib/core/i8080.js";
 import { rk86char } from "../src/lib/core/rk86_charmap.js";
-import { DEFAULT_COLOR_MODE, isColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
+import { DEFAULT_COLOR_MODE, isColorMode, programColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
 import { rk86_font_image } from "../src/lib/core/rk86_font.js";
 import { Keyboard } from "../src/lib/core/rk86_keyboard.js";
@@ -329,7 +329,7 @@ function screenText(machine: Machine, color: ColorMode): string {
 function runProgram(name: string, scenario: Scenario): Shot[] {
     const canvas = new ShimCanvas(0, 0);
     const machine = buildMachine(canvas);
-    machine.screen.color_mode = scenario.color ?? DEFAULT_COLOR_MODE;
+    machine.screen.color_mode = scenario.color ?? programColorMode(name) ?? DEFAULT_COLOR_MODE;
     machine.screen.tv_crop = scenario.tv_crop ?? false;
 
     const monitorName = scenario.monitor ?? "mon32.bin";

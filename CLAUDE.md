@@ -622,6 +622,16 @@ on every build/dev.
   is drawn on the underline line.
   `renderer.ts` reads both for canvas pitch and underline-bar position;
   cache invalidates on change. РАЗМЕР gauge shows `WxH:char_height`.
+- Programs built for one colour mapping are listed in
+  `PROGRAM_COLOR_MODES` (`core/rk86_colors.ts`): loading such a file
+  switches the ЦВЕТ gauge, loading any other brings back the user's
+  stored choice (`parseAndPlaceFile`). URL `?color=mono|tolkalin|
+  akimenko|apogey` (or `color1`…`color3`) overrides both for the program
+  in the URL and is not stored; the web component and the
+  screenshot runner use the same list. `intro-tolkalin.rk`,
+  `intro-akimenko.rk` and `intro-apogey.rk` are built from
+  `static/asm/examples/intro-color.asm` by
+  `bun tools/build_intro_color.ts`.
 - FA byte attributes are implemented as follows:
   - Colour (HGLT D0 + GPA0 D2 + GPA1 D3) via `attrToRgb`. One-cell offset
     in `mono`/`color1`/`color2` visible mode — cell N reads colour from

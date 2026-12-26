@@ -56,6 +56,37 @@
                 95.1
             ]
         },
+        "intro-tolkalin.rk": {
+            "shots": [
+                3,
+                5.5,
+                12,
+                16.9,
+                19.7,
+                25,
+                36,
+                43,
+                54.1,
+                62,
+                71,
+                90.1,
+                95
+            ]
+        },
+        "intro-akimenko.rk": {
+            "shots": [
+                19.7,
+                71,
+                90.1
+            ]
+        },
+        "intro-apogey.rk": {
+            "shots": [
+                19.7,
+                71,
+                90.1
+            ]
+        },
         "vg75-card.asm": {
             "input": "*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space",
             "shots": [

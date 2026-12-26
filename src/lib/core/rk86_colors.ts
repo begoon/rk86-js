@@ -45,6 +45,33 @@ export function isColorMode(value: unknown): value is ColorMode {
     return typeof value === "string" && (COLOR_MODES as string[]).includes(value);
 }
 
+// Programs built for one colour mapping. The emulator switches to it when
+// such a file is loaded.
+const PROGRAM_COLOR_MODES: Record<string, ColorMode> = {
+    "intro-tolkalin.rk": "color1",
+    "intro-akimenko.rk": "color2",
+    "intro-apogey.rk": "color3",
+};
+
+export function programColorMode(name: string): ColorMode | undefined {
+    return Object.hasOwn(PROGRAM_COLOR_MODES, name) ? PROGRAM_COLOR_MODES[name] : undefined;
+}
+
+// Names for the `color=` URL parameter.
+const COLOR_MODE_NAMES: Record<string, ColorMode> = {
+    mono: "mono",
+    tolkalin: "color1",
+    akimenko: "color2",
+    apogey: "color3",
+};
+
+// The mode for a `color=` value: a name above or a mode id (color1…).
+export function parseColorMode(value: string): ColorMode | undefined {
+    const name = value.toLowerCase();
+    if (isColorMode(name)) return name;
+    return Object.hasOwn(COLOR_MODE_NAMES, name) ? COLOR_MODE_NAMES[name] : undefined;
+}
+
 // Computes the foreground RGB color (0xRRGGBB) for a cell given its latched
 // FA attributes. `attrs` is the FA byte (with the $80 marker bit; ignored).
 // Returns the foreground color; background is always black.

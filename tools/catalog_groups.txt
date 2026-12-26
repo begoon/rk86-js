@@ -77,3 +77,6 @@ penpen2.rkr spenpen-rus.rkr spenpen-eng.rkr
 CPM.RKR DSSM-CPM.RKR resource-cpm.json
 # Morse code: the receiver and the trainer
 MORSE16.RKR morse-trainer.json
+
+# The intro: black and white, then one build per colour mapping
+intro.rk intro-tolkalin.rk intro-akimenko.rk intro-apogey.rk

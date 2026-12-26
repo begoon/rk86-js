@@ -1,5 +1,5 @@
 import { ui } from "../../routes/state.svelte.js";
-import { isColorMode } from "../core/rk86_colors.js";
+import { DEFAULT_COLOR_MODE, isColorMode, parseColorMode, programColorMode, type ColorMode } from "../core/rk86_colors.js";
 import { hex16 } from "../core/hex.js";
 import { I8080 } from "../core/i8080.js";
 import type { RK86File } from "../core/rk86_file_parser.js";
@@ -328,6 +328,17 @@ async function load_catalog_file(name: string): Promise<RK86File | undefined> {
     return file;
 }
 
+// The colour mode the user chose with the ЦВЕТ gauge.
+function storedColorMode(): ColorMode {
+    const stored = typeof localStorage !== "undefined" ? localStorage.getItem("rk86:color-mode") : null;
+    return isColorMode(stored) ? stored : DEFAULT_COLOR_MODE;
+}
+
+function setColorMode(machine: Machine, mode: ColorMode): void {
+    machine.screen.color_mode = mode;
+    ui.colorMode = mode;
+}
+
 function parseAndPlaceFile(
     machine: Machine,
     simulate_keyboard: (commands: SequenceAction[]) => void,
@@ -336,6 +347,9 @@ function parseAndPlaceFile(
 ): void {
     ui.selectedFile = undefined;
     ui.selectedFileName = "";
+    // A program built for one colour mapping gets it; any other program gets
+    // the user's own choice back.
+    setColorMode(machine, programColorMode(name) ?? storedColorMode());
 
     console.log(`размещаем файл [${name}] длиной ${binary.length} в память эмулятора`);
     const { ok, json } = FileParser.parse(binary);
@@ -419,9 +433,7 @@ export async function main(host: HostCallbacks) {
 
     machine.screen = new Screen(machine);
     {
-        const stored = (typeof localStorage !== "undefined" && localStorage.getItem("rk86:color-mode")) || "";
-        if (isColorMode(stored)) machine.screen.color_mode = stored;
-        ui.colorMode = machine.screen.color_mode;
+        setColorMode(machine, storedColorMode());
 
         const storedRender = (typeof localStorage !== "undefined" && localStorage.getItem("rk86:render-mode")) || "";
         if (storedRender === "vg75" || storedRender === "monitor") {
@@ -523,6 +535,15 @@ export async function main(host: HostCallbacks) {
     } else if (auto_load) {
         console.log(`автозагрузка файла (без запуска) ${auto_load}`);
         await loadAutoexecFile(auto_load);
+    }
+
+    // `color=` sets the colour mode for the program in the URL, over its own
+    // and the stored one. It is not stored.
+    const color_param = (match = url.match(/[?&]color=([^&]+)/)) ? decodeURIComponent(match[1]) : null;
+    if (color_param) {
+        const mode = parseColorMode(color_param);
+        if (mode) setColorMode(machine, mode);
+        else console.warn(`неизвестная схема цвета: ${color_param}`);
     }
 
     machine.runner.execute({
