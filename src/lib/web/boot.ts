@@ -446,7 +446,8 @@ export async function main(host: HostCallbacks) {
     }
     console.log("экран инициализирован");
 
-    machine.tape = new Tape(machine);
+    const tape = new Tape(machine);
+    machine.tape = tape;
     console.log("магнитофон инициализирован");
 
     machine.runner = new Runner(machine);
@@ -608,6 +609,35 @@ export async function main(host: HostCallbacks) {
         const binary = Array.from(new Uint8Array(data));
         console.log(`загружен внешний файл [${file.name}], размер ${binary.length} байт`);
         parseAndPlaceFile(machine, simulate_keyboard, file.name, binary);
+    };
+
+    let tape_timer: ReturnType<typeof setInterval> | undefined;
+
+    machine.stopTape = () => {
+        clearInterval(tape_timer);
+        tape.stop();
+        ui.tapePlaying = false;
+    };
+
+    // Plays from the first byte at once; the program must be waiting for the
+    // tape, or get there while the leader lasts (about 2 seconds).
+    machine.playTape = async (file: File) => {
+        const content = new Uint8Array(await file.arrayBuffer());
+        machine.stopTape();
+        if (content.length === 0) throw new Error("файл пуст");
+        if (String.fromCharCode(...content.slice(0, 4)) === "RIFF") {
+            throw new Error("это звукозапись WAV, а нужен файл с байтами ленты (.bin, .rk, .gam, .pki)");
+        }
+        const player = tape.play(content);
+        console.log(`воспроизводим ленту [${file.name}], ${content.length} байт`);
+        ui.tapePlaying = true;
+        ui.tapePlayedBytes = 0;
+        ui.tapePlayLength = player.length;
+        tape_timer = setInterval(() => {
+            const ticks = machine.runner.total_ticks;
+            ui.tapePlayedBytes = player.played(ticks);
+            if (player.ended(ticks)) machine.stopTape();
+        }, 100);
     };
 
     function updateModifiers() {

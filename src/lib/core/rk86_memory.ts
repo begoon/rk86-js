@@ -257,7 +257,11 @@ export class Memory {
         const ppi_reg = addr & this.ppi_mask;
         const vg75_reg = addr & this.crtc_mask;
 
-        if (ppi_reg === this.ppi_port_c) return this.machine.keyboard.modifiers;
+        if (ppi_reg === this.ppi_port_c) {
+            const modifiers = this.machine.keyboard.modifiers;
+            const level = this.machine.tape?.read_bit?.();
+            return level === undefined ? modifiers : (modifiers & ~0x10) | (level << 4);
+        }
 
         if (ppi_reg === this.ppi_port_b) {
             const keyboard_state = this.machine.keyboard.state;

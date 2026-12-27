@@ -78,6 +78,7 @@ GitHub Pages публикует [`docs/`](docs/) на <https://rk86.ru>.
 - Ассемблер Intel 8080 (встроенный [asm8](https://github.com/begoon/asm8) playground)
 - Компилятор C для i8080 (встроенный [c8080-js](https://github.com/begoon/c8080-js) playground)
 - Компилятор PL/M-80 (встроенный [plm80](https://github.com/begoon/plm80) playground)
+- Запись на ленту в файл и воспроизведение такого файла как ленты
 - Визуализатор WAV-лент (встроенный [rk86-tape](https://github.com/begoon/rk86-tape) playground)
 - Дизассемблер с навигацией по коду и данным
 - Визуализатор набора команд

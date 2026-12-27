@@ -256,6 +256,7 @@
         profileDialog?.close();
     }
     let uploadInput = $state<HTMLInputElement>();
+    let tapeInput = $state<HTMLInputElement>();
 
     let canvas = $state<HTMLCanvasElement>();
 
@@ -423,6 +424,11 @@
 
     function openPlm80() {
         window.open(staticUrl("/plm80/"), "_blank", "noopener");
+    }
+
+    function toggleTapePlay() {
+        if (ui.tapePlaying) machine?.stopTape();
+        else tapeInput?.click();
     }
 
     function openTape() {
@@ -1031,6 +1037,7 @@
         // Программа
         { id: "catalog", group: "program", label: "Выбрать файл из каталога…", icon: icons["catalog"], key: "l", quick: true, keywords: "catalog load", run: () => openCatalog() },
         { id: "upload", group: "program", label: "Загрузить внешний файл…", icon: icons["upload"], key: "u", quick: true, keywords: "upload open file", run: () => uploadInput?.click() },
+        { id: "tape-play", group: "program", label: ui.tapePlaying ? "Остановить ленту" : "Воспроизвести ленту из файла…", icon: icons["tape-data"], active: ui.tapePlaying, keywords: "tape play load cassette лента кассета магнитофон", run: toggleTapePlay },
         { id: "run", group: "program", label: "Запустить программу", icon: icons["run"], key: "g", quick: true, keywords: "run go", run: () => machine?.runLoadedFile() },
         { id: "catalog-page", group: "program", label: "Каталог программ (новая вкладка)", icon: icons["open-catalog"], key: "o", keywords: "catalog", run: () => openUrl(resolve("/catalog")) },
         // Состояние
@@ -1112,6 +1119,9 @@
                         alt="Запись на ленту"
                         title="Запись на ленту"
                     />
+                {/if}
+                {#if ui.tapePlaying}
+                    <img class="icon" src={icons["tape-data"]} alt="Воспроизведение ленты" title="Воспроизведение ленты" />
                 {/if}
                 <span class="toolbar-version"><span class="dimmed">ВЕРСИЯ</span> {version}</span>
             {/snippet}
@@ -1272,7 +1282,16 @@
         </div>
         <div class="gauge">
             <span class="dimmed">ЛЕНТА</span>
-            <span class={ui.tapeHighlight ? "tape_active" : ""}>{ui.tapeWrittenBytes.toString(16).toUpperCase().padStart(4, "0")}</span>
+            {#if ui.tapePlaying}
+                <span class="tape_active" title="Воспроизведение: байт сыграно / всего"
+                    >{ui.tapePlayedBytes.toString(16).toUpperCase().padStart(4, "0")}/{ui.tapePlayLength
+                        .toString(16)
+                        .toUpperCase()
+                        .padStart(4, "0")}</span
+                >
+            {:else}
+                <span class={ui.tapeHighlight ? "tape_active" : ""}>{ui.tapeWrittenBytes.toString(16).toUpperCase().padStart(4, "0")}</span>
+            {/if}
         </div>
         {#if ui.profileName !== CLASSIC_PROFILE_NAME}
             <div class="gauge">
@@ -1324,6 +1343,22 @@
         const file = (e.target as HTMLInputElement).files?.[0];
         if (file) await machine?.uploadFile(file);
         if (uploadInput) uploadInput.value = "";
+    }}
+/>
+
+<input
+    bind:this={tapeInput}
+    style="display: none"
+    type="file"
+    onchange={async (e) => {
+        const file = (e.target as HTMLInputElement).files?.[0];
+        if (tapeInput) tapeInput.value = "";
+        if (!file) return;
+        try {
+            await machine?.playTape(file);
+        } catch (error) {
+            alert(`Не удалось воспроизвести ленту: ${(error as Error).message}`);
+        }
     }}
 />
 

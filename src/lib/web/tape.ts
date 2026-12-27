@@ -1,5 +1,6 @@
 import type { Machine } from "../core/rk86_machine.js";
 import type { TapeInterface } from "../core/rk86_tape_interface.js";
+import { TapePlayer } from "../core/rk86_tape_player.js";
 
 export class Tape implements TapeInterface {
     machine: Machine;
@@ -11,10 +12,22 @@ export class Tape implements TapeInterface {
     written_bytes_from_e6 = 0;
     output_block_count = 0;
     output_timer: ReturnType<typeof setTimeout> | null = null;
+    player: TapePlayer | null = null;
 
     constructor(machine: Machine) {
         this.machine = machine;
     }
+
+    play(content: ArrayLike<number>): TapePlayer {
+        this.player = new TapePlayer(content, this.machine.runner.total_ticks);
+        return this.player;
+    }
+
+    stop(): void {
+        this.player = null;
+    }
+
+    read_bit = (): number | undefined => this.player?.level(this.machine.runner.total_ticks);
 
     save(bytes: number[]): void {
         const binary = new Uint8Array(bytes);

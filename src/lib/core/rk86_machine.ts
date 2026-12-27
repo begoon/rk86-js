@@ -25,6 +25,8 @@ export interface Machine {
     loadCatalogFile: (name: string) => Promise<void>;
     runLoadedFile: () => void;
     uploadFile: (file: File) => Promise<void>;
+    playTape: (file: File) => Promise<void>;
+    stopTape: () => void;
 }
 
 export type MachineBuilder = Partial<Machine>;

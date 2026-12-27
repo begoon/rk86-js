@@ -85,7 +85,8 @@ way.
 src/lib/core/       — emulator core (CPU, memory, screen, keyboard,
                       sound interface, runner, disassembler)
 src/lib/web/        — browser layer (boot, canvas renderer, Web Audio
-                      sound, tape with save-to-file)
+                      sound, tape with save-to-file and
+                      playback)
 src/lib/terminal/   — terminal emulator (Node.js/Bun, Unicode screen
                       rendering; --headless, --turbo, --timeout,
                       --exit-halt, --exit-address, --screen,
