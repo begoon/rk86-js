@@ -1447,13 +1447,13 @@ if (false) {}
 
 // src/lib/terminal/rk86_terminal.ts
 import { spawn } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, writeFileSync } from "fs";
 import { readFile, writeFile } from "fs/promises";
 import { basename } from "path";
 // packages/rk86/package.json
 var package_default = {
   name: "rk86",
-  version: "2.0.36",
+  version: "2.0.37",
   description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
@@ -3058,8 +3058,11 @@ class Memory {
     this.tracer?.("read", addr);
     const ppi_reg = addr & this.ppi_mask;
     const vg75_reg = addr & this.crtc_mask;
-    if (ppi_reg === this.ppi_port_c)
-      return this.machine.keyboard.modifiers;
+    if (ppi_reg === this.ppi_port_c) {
+      const modifiers = this.machine.keyboard.modifiers;
+      const level = this.machine.tape?.read_bit?.();
+      return level === undefined ? modifiers : modifiers & ~16 | level << 4;
+    }
     if (ppi_reg === this.ppi_port_b) {
       const keyboard_state = this.machine.keyboard.state;
       let ch = 255;
@@ -3166,6 +3169,7 @@ class Memory {
         this.machine.screen.set_geometry(this.video_screen_size_x, this.video_screen_size_y);
       }
       this.machine.screen.transparent_attr = (byte & 64) === 0;
+      this.machine.screen.line_offset = (byte & 128) !== 0;
       this.machine.screen.hrtc_chars = ((byte & 15) + 1) * 2;
       return;
     }
@@ -3384,7 +3388,8 @@ class Screen {
   video_memory_size = 0;
   transparent_attr = false;
   char_height = 10;
-  underline_scanline = 7;
+  underline_scanline = 9;
+  line_offset = true;
   color_mode = DEFAULT_COLOR_MODE;
   tv_crop = false;
   ready = false;
@@ -3853,6 +3858,55 @@ function rk86_snapshot_restore(snapshot, machine, keys_injector) {
   }
 }
 
+// src/lib/core/rk86_tape_player.ts
+var SYNC = 230;
+var LEADER = 256;
+var TRAILER = 2;
+var HALF_BIT_TICKS = 800;
+var BYTE_TICKS = HALF_BIT_TICKS * 16;
+function tape_image(content) {
+  let start = 0;
+  while (start < content.length && content[start] === 0)
+    start += 1;
+  const has_sync = content[start] === SYNC;
+  const data = Array.from(content).slice(has_sync ? start + 1 : 0);
+  return [...new Array(LEADER).fill(0), SYNC, ...data, ...new Array(TRAILER).fill(0)];
+}
+function tape_file_problem(content) {
+  if (content.length === 0)
+    return "\u0444\u0430\u0439\u043B \u043F\u0443\u0441\u0442";
+  if (String.fromCharCode(...Array.from(content).slice(0, 4)) === "RIFF") {
+    return "\u044D\u0442\u043E \u0437\u0432\u0443\u043A\u043E\u0437\u0430\u043F\u0438\u0441\u044C WAV, \u0430 \u043D\u0443\u0436\u0435\u043D \u0444\u0430\u0439\u043B \u0441 \u0431\u0430\u0439\u0442\u0430\u043C\u0438 \u043B\u0435\u043D\u0442\u044B (.bin, .rk, .gam, .pki)";
+  }
+  return;
+}
+
+class TapePlayer {
+  start_ticks;
+  length;
+  image;
+  constructor(content, start_ticks) {
+    this.start_ticks = start_ticks;
+    this.image = tape_image(content);
+    this.length = this.image.length - LEADER - TRAILER;
+  }
+  level(ticks) {
+    const half = Math.floor((ticks - this.start_ticks) / HALF_BIT_TICKS);
+    const byte = this.image[half >> 4];
+    if (byte === undefined)
+      return;
+    const bit = byte >> 7 - (half >> 1 & 7) & 1;
+    return half & 1 ? bit : bit ^ 1;
+  }
+  ended(ticks) {
+    return ticks - this.start_ticks >= this.image.length * BYTE_TICKS;
+  }
+  played(ticks) {
+    const bytes = Math.floor((ticks - this.start_ticks) / BYTE_TICKS) - LEADER;
+    return Math.max(0, Math.min(this.length, bytes));
+  }
+}
+
 // src/lib/web/tape.ts
 class Tape {
   machine;
@@ -3863,21 +3917,39 @@ class Tape {
   written_bytes = [];
   written_bytes_from_e6 = 0;
   output_block_count = 0;
+  report = (...args) => console.log(...args);
+  save_file = (bytes, count) => Tape.saveAs(new Blob([bytes], { type: "image/gif" }), `rk86-tape-${count}.bin`);
   output_timer = null;
+  player = null;
+  inserted = null;
   constructor(machine) {
     this.machine = machine;
   }
+  insert(content) {
+    this.inserted = content;
+  }
+  play(content) {
+    this.inserted = null;
+    this.player = new TapePlayer(content, this.machine.runner.total_ticks);
+    return this.player;
+  }
+  stop() {
+    this.player = null;
+    this.inserted = null;
+  }
+  read_bit = () => {
+    if (this.inserted && this.machine.memory.tape_8002_as_output)
+      this.play(this.inserted);
+    return this.player?.level(this.machine.runner.total_ticks);
+  };
   save(bytes) {
-    const binary = new Uint8Array(bytes);
-    const blob = new Blob([binary], { type: "image/gif" });
-    const filename = `rk86-tape-${this.output_block_count}.bin`;
-    Tape.saveAs(blob, filename);
+    this.save_file(new Uint8Array(bytes), this.output_block_count);
     this.output_block_count += 1;
   }
   log(bytes) {
     for (let i = 0;i < bytes.length; i += 16) {
       const line = bytes.slice(i, i + 16);
-      console.log(i.toString(16).padStart(4, "0").toUpperCase() + ":", line.map((byte) => byte.toString(16).padStart(2, "0")).join(" "));
+      this.report(i.toString(16).padStart(4, "0").toUpperCase() + ":", line.map((byte) => byte.toString(16).padStart(2, "0")).join(" "));
     }
   }
   write_ended = () => {
@@ -3890,13 +3962,22 @@ class Tape {
     ui.update_activity_indicator(false);
     ui.hightlight_written_bytes(false);
   };
+  flush_if_idle(ticks) {
+    if (this.written_bytes.length === 0)
+      return;
+    if (this.machine.runner.total_ticks - this.previous_bit_ticks >= ticks)
+      this.flush();
+  }
   flush = () => {
+    if (this.output_timer)
+      clearTimeout(this.output_timer);
+    this.output_timer = null;
     const sync_byte_index = this.written_bytes.findIndex((byte) => byte === 230);
     if (sync_byte_index === -1) {
-      console.error("sync byte E6 is not found");
+      this.report("sync byte E6 is not found");
       this.log(this.written_bytes);
     } else {
-      console.log(`${sync_byte_index} bytes before sync byte`);
+      this.report(`${sync_byte_index} bytes before sync byte`);
       const bytes = this.written_bytes.slice(sync_byte_index);
       this.log(bytes);
       this.save(bytes);
@@ -3907,7 +3988,7 @@ class Tape {
     const runner_ticks = this.machine.runner.total_ticks;
     const time = runner_ticks - this.previous_bit_ticks;
     if (time > 1e4) {
-      console.log("reset tape buffer due to timeout");
+      this.report("reset tape buffer due to timeout");
       this.write_ended();
     }
     if (!this.bit_started) {
@@ -4252,6 +4333,10 @@ function i8080_opcode(opcode, byte2 = 0, byte3 = 0) {
   instr.instr = instr.instr.trim();
   return instr;
 }
+var LENGTHS = Uint8Array.from({ length: 256 }, (_, op) => i8080_opcode(op).length);
+function i8080_length(opcode) {
+  return LENGTHS[opcode & 255];
+}
 
 // src/lib/core/rk86_expr.ts
 class ExprError extends Error {
@@ -4453,7 +4538,8 @@ class History {
     const i = this.head;
     this.pc[i] = cpu.pc;
     this.sp[i] = cpu.sp;
-    this.regs.set(cpu.regs.slice(0, 8), i * 8);
+    for (let r = 0;r < 8; r++)
+      this.regs[i * 8 + r] = cpu.regs[r];
     this.flags[i] = cpu.sf << 7 | cpu.zf << 6 | cpu.hf << 4 | cpu.pf << 2 | cpu.iff << 1 | cpu.cf;
     for (let j = 0;j < 3; j++)
       this.bytes[i * 3 + j] = readByte(cpu.pc + j & 65535);
@@ -4659,6 +4745,7 @@ class Debugger {
       else
         this.hasActiveReadWrite = true;
     }
+    this.syncTracer();
   }
   save() {
     if (typeof localStorage === "undefined")
@@ -4705,7 +4792,7 @@ class Debugger {
       this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.total_ticks);
       this.spBefore = cpu.sp;
       this.fetchStart = cpu.pc;
-      this.fetchLength = i8080_opcode(op, 0, 0).length;
+      this.fetchLength = i8080_length(op);
       if (this.accessHits.size)
         this.accessHits.clear();
       const guarded = this.resumeGuard === cpu.pc;
@@ -4899,6 +4986,8 @@ class Debugger {
     this.record(reason);
     if (!this.machine.runner.paused)
       this.machine.pause(true);
+    if (!this.panelAttached)
+      this.machine.ui.showDebugger?.();
     this.machine.ui.refreshDebugger?.();
     this.notify();
   }
@@ -4953,16 +5042,33 @@ class Debugger {
     if (this.breaks.length !== before)
       this.notify();
   }
+  panelAttached = false;
+  tracing = false;
   attach() {
-    this.machine.runner.tracer = (when) => this.onInstruction(when);
-    this.machine.memory.tracer = (op, addr, value) => this.onMemoryAccess(op, addr, value);
+    this.panelAttached = true;
+    this.syncTracer();
   }
   detach() {
-    this.machine.runner.tracer = null;
-    this.machine.memory.tracer = null;
+    this.panelAttached = false;
     this.cancel();
-    this.resumeGuard = -1;
-    this.accessStop = null;
+    this.syncTracer();
+  }
+  syncTracer() {
+    const on = this.panelAttached || this.hasActiveExec || this.hasActiveOpcode || this.hasActiveReadWrite;
+    if (on === this.tracing)
+      return;
+    this.tracing = on;
+    const { runner, memory } = this.machine;
+    if (on) {
+      runner.tracer = (when) => this.onInstruction(when);
+      memory.tracer = (op, addr, value) => this.onMemoryAccess(op, addr, value);
+    } else {
+      runner.tracer = null;
+      memory.tracer = null;
+      this.resumeGuard = -1;
+      this.accessStop = null;
+      this.history?.discard();
+    }
   }
   step() {
     this.clearPending();
@@ -4977,7 +5083,7 @@ class Debugger {
       return;
     }
     this.clearPending();
-    const next = cpu.pc + i8080_opcode(op, 0, 0).length & 65535;
+    const next = cpu.pc + i8080_length(op) & 65535;
     this.pendingIds.set(this.add({ type: "exec", address: next, temp: true, sp: cpu.sp }).id, "step-over");
     this.resume();
   }
@@ -5563,7 +5669,7 @@ var KEY_MAP = {
   "\x1B[20~": "F9",
   "\x1B[21~": "F10"
 };
-function setupKeyboard(keyboard) {
+function setupKeyboard(keyboard, onExit) {
   if (!process.stdin.isTTY)
     return;
   process.stdin.setRawMode(true);
@@ -5571,6 +5677,7 @@ function setupKeyboard(keyboard) {
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (data) => {
     if (data === "\x03") {
+      onExit();
       process.stdout.write("\x1B[?25h");
       process.stdout.write("\x1B[2J\x1B[H");
       process.exit(0);
@@ -5613,6 +5720,20 @@ async function fetchFile(name) {
   const data = await readFile(name);
   return Array.from(data);
 }
+function saveTape(bytes) {
+  for (let i = 0;; i++) {
+    const name = `rk86-tape-${i}.bin`;
+    try {
+      writeFileSync(name, bytes, { flag: "wx" });
+      return name;
+    } catch (e) {
+      if (e.code === "EEXIST")
+        continue;
+      console.error(`\u043E\u0448\u0438\u0431\u043A\u0430: \u043B\u0435\u043D\u0442\u0430 \u043D\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430: ${e.message}`);
+      return "-";
+    }
+  }
+}
 function printHelp() {
   console.log(`\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (\u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B)
 
@@ -5645,6 +5766,10 @@ function printHelp() {
   --trace-limit <n>        \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 n \u0441\u0442\u0440\u043E\u043A \u0442\u0440\u0430\u0441\u0441\u044B (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E 1000000)
   --input <seq>            \u0438\u043D\u044A\u0435\u043A\u0446\u0438\u044F \u043A\u043B\u0430\u0432\u0438\u0448 (\u0447\u0435\u0440\u0435\u0437 \u0437\u0430\u043F\u044F\u0442\u0443\u044E): KeyA,Digit1,Enter,...
                            \u0442\u043E\u043A\u0435\u043D *N \u0437\u0430\u0434\u0430\u0451\u0442 \u043F\u0430\u0443\u0437\u0443 N \u043C\u0441 (\u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 *200)
+  --tape <\u0444\u0430\u0439\u043B>            \u043B\u0435\u043D\u0442\u0430 \u0432 \u043C\u0430\u0433\u043D\u0438\u0442\u043E\u0444\u043E\u043D\u0435 (.rk, .gam, .pki, rk86-tape-N.bin):
+                           \u0438\u0433\u0440\u0430\u0435\u0442, \u043A\u043E\u0433\u0434\u0430 \u043F\u0440\u043E\u0433\u0440\u0430\u043C\u043C\u0430 \u043D\u0430\u0447\u043D\u0451\u0442 \u0447\u0438\u0442\u0430\u0442\u044C \u043B\u0435\u043D\u0442\u0443
+                           (\u0437\u0430\u043F\u0438\u0441\u044C \u043D\u0430 \u043B\u0435\u043D\u0442\u0443 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442\u0441\u044F \u0432 rk86-tape-N.bin
+                           \u0432 \u0442\u0435\u043A\u0443\u0449\u0435\u043C \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0435)
   --color <0|1|2|3>        \u0440\u0435\u0436\u0438\u043C \u0446\u0432\u0435\u0442\u0430: 0=\u0447/\u0431 (\u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E), 1=\u0422\u043E\u043B\u043A\u0430\u043B\u0438\u043D,
                            2=\u0410\u043A\u0438\u043C\u0435\u043D\u043A\u043E, 3=\u0410\u043F\u043E\u0433\u0435\u0439
   --online                 \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 \u043E\u043D\u043B\u0430\u0439\u043D-\u044D\u043C\u0443\u043B\u044F\u0442\u043E\u0440\u0435 rk86.ru (.asm \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F \u0432 .rk)
@@ -5658,6 +5783,7 @@ function printHelp() {
   bunx rk86 --exit-address prog.bin  \u0432\u044B\u0445\u043E\u0434 \u043F\u0440\u0438 JMP FFFEh
   bunx rk86 --exit-halt prog.asm     \u0441\u043E\u0431\u0440\u0430\u0442\u044C \u0438 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C .asm \u0444\u0430\u0439\u043B
   bunx rk86 -g 0x100 prog.bin        \u0437\u0430\u043F\u0443\u0441\u043A \u0441 \u0430\u0434\u0440\u0435\u0441\u0430 100h
+  bunx rk86 --tape prog.rk           \u043B\u0435\u043D\u0442\u0430 \u0434\u043B\u044F \u043A\u043E\u043C\u0430\u043D\u0434\u044B I \u043C\u043E\u043D\u0438\u0442\u043E\u0440\u0430
 
 \u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435:
   Ctrl+C       \u0432\u044B\u0445\u043E\u0434
@@ -5769,6 +5895,12 @@ async function main() {
   const goViaMonitor = arg(args, "-G", undefined, addrRe, parseAddr);
   const colorIdx = arg(args, "--color", "0", /^[0-3]$/, (v) => parseInt(v, 10)) ?? 0;
   const colorMode = COLOR_MODES[colorIdx];
+  const tapeWanted = args.includes("--tape");
+  const tapeFile = arg(args, "--tape");
+  if (tapeWanted && tapeFile === undefined) {
+    console.error("\u043E\u0448\u0438\u0431\u043A\u0430: --tape \u0442\u0440\u0435\u0431\u0443\u0435\u0442 \u0438\u043C\u044F \u0444\u0430\u0439\u043B\u0430");
+    process.exit(1);
+  }
   let inputSeq = arg(args, "--input");
   if (goViaMonitor !== undefined) {
     const hex = goViaMonitor.toString(16).toUpperCase();
@@ -5800,7 +5932,25 @@ async function main() {
   machine.cpu = new I8080(machine);
   machine.screen = new Screen(machine);
   machine.screen.color_mode = colorMode;
-  machine.tape = new Tape(machine);
+  const tape = new Tape(machine);
+  machine.tape = tape;
+  const savedTapes = [];
+  tape.report = () => {};
+  tape.save_file = (bytes) => {
+    const name = saveTape(bytes);
+    savedTapes.push(name);
+    if (headless)
+      console.log(`\u043B\u0435\u043D\u0442\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430: ${name}`);
+  };
+  if (tapeFile !== undefined) {
+    const content = await fetchFile(tapeFile);
+    const problem = tape_file_problem(content);
+    if (problem) {
+      console.error(`\u043E\u0448\u0438\u0431\u043A\u0430: ${tapeFile}: ${problem}`);
+      process.exit(1);
+    }
+    tape.insert(content);
+  }
   machine.runner = new Runner(machine);
   machine.memory.update_ruslat = machine.ui.update_ruslat;
   const monitorContent = monitorFile_ ? await fetchFile(monitorFile_) : decodeMon32();
@@ -5852,7 +6002,7 @@ async function main() {
   if (!headless) {
     process.stdout.write("\x1B[?25l");
     process.stdout.write("\x1B[2J");
-    setupKeyboard(keyboard);
+    setupKeyboard(keyboard, () => tape.flush_if_idle(0));
   } else {
     process.on("SIGINT", () => doExit(null));
   }
@@ -5863,6 +6013,7 @@ async function main() {
     if (exiting)
       return;
     exiting = true;
+    tape.flush_if_idle(0);
     if (screenFile)
       await writeFile(screenFile, dumpScreen(machine));
     if (memoryFile)
@@ -5875,6 +6026,9 @@ async function main() {
       console.log();
       console.log(message);
     }
+    if (!headless)
+      for (const name of savedTapes)
+        console.log(`\u043B\u0435\u043D\u0442\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430: ${name}`);
     process.exit(0);
   };
   const onTerminate = exitOnHalt || exitAddr ? () => {
@@ -5938,6 +6092,7 @@ async function main() {
     turbo,
     on_batch_complete: () => {
       const now = machine.runner.total_ticks;
+      tape.flush_if_idle(machine.runner.FREQ);
       while (tickEvents.length > 0 && tickEvents[0].at_ticks <= now) {
         tickEvents.shift().action();
       }
