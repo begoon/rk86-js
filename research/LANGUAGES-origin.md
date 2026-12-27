@@ -99,4 +99,5 @@ python3 keywords.py 8k32.tap           # keyword matrix
 bun bench.ts                           # error messages and speed
 ```
 
-`LANGUAGES-origin.bbcode` is the forum post made from this note.
+The forum post made from this note is `docs/LANGUAGES-origin.bbcode` in the
+[nedopc.org](https://github.com/begoon/nedopc.org) repository.
