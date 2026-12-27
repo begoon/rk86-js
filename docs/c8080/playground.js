@@ -142,6 +142,9 @@ function sizeOf(t) {
 function isByteType(t) {
   return t.kind === "base" && BASE_SIZES[t.base] === 1;
 }
+function isBoolType(t) {
+  return t.kind === "base" && t.base === "bool";
+}
 function isWideType(t) {
   return t.kind === "base" && (t.base === "long" || t.base === "ulong" || t.base === "llong" || t.base === "ullong");
 }
@@ -254,6 +257,8 @@ function exprType(n) {
   }
 }
 function wrapToType(v, t) {
+  if (isBoolType(t))
+    return bool(v !== 0n);
   const bits = sizeOf(t) * 8;
   if (bits === 0 || t.kind !== "base" && t.kind !== "pointer")
     return v;
@@ -466,6 +471,7 @@ function checkProgram(program) {
   for (const f of defined)
     checkStructParameters(f);
   checkRecursion(defined);
+  return pointerRecursion(defined, addressTakenFunctions(program));
 }
 function checkStructParameters(f) {
   for (const p of f.params) {
@@ -481,15 +487,50 @@ function checkStructParameters(f) {
 }
 function checkRecursion(functions) {
   const calls = new Map(functions.map((f) => [f.name, directCalls(f)]));
-  for (const f of functions) {
-    if (f.storage !== "global" || f.params.length + f.locals.length === 0)
-      continue;
+  for (const f of functions.filter(hasStaticFrame)) {
     const cycle = findCycle(f.name, calls);
     if (cycle === null)
       continue;
     const path = [f.name, ...cycle.map(({ name }) => name)].join(" -> ");
     fail(cycle[0].pos, `recursion in __global function '${f.name}' (${path}), declare it __stack or compile with -S`);
   }
+}
+function pointerRecursion(functions, targets) {
+  const calls = new Map(functions.map((f) => [f.name, callsIn(f.body).flatMap((call) => {
+    const name = calledName(call);
+    if (name !== null)
+      return [{ name, pos: call.pos }];
+    return targets.filter((t) => t.params.length === call.args.length).map((t) => ({ name: t.name, pos: call.pos }));
+  })]));
+  return functions.filter(hasStaticFrame).flatMap((f) => {
+    const cycle = findCycle(f.name, calls);
+    if (cycle === null)
+      return [];
+    const { file, line, column } = cycle[0].pos;
+    const path = [f.name, ...cycle.map(({ name }) => name)].join(" -> ");
+    return [`${file}:${line}:${column}: __global function '${f.name}' may be called through a pointer while it is running (${path}), declare it __stack if so`];
+  });
+}
+function hasStaticFrame(f) {
+  return f.storage === "global" && f.params.length + f.locals.length > 0;
+}
+function addressTakenFunctions(program) {
+  const names = new Set;
+  const visit = (n) => {
+    if (n.kind === "var" && (n.resolved === null || n.resolved.type.kind === "function"))
+      names.add(n.name);
+    if (n.kind === "call" && calledName(n) !== null)
+      n.args.forEach(visit);
+    else
+      childNodes(n).forEach(visit);
+  };
+  for (const f of program.functions)
+    if (f.body)
+      visit(f.body);
+  for (const g of program.globals)
+    if (g.initializer)
+      initializerExprs(g.initializer).forEach(visit);
+  return program.functions.filter((f) => f.body !== null && names.has(f.name));
 }
 function findCycle(start, calls) {
   const seen = new Set;
@@ -3780,10 +3821,10 @@ __o_call_bc:
 
 // src/codegen/i8080/compile.ts
 function compileProgram(p, options = {}) {
-  checkProgram(p);
+  const checkWarnings = checkProgram(p);
   p = linkBuiltins(p);
   const out = new Emitter(new SymbolNames(programNames(p)));
-  const warnings = [];
+  const warnings = [...checkWarnings];
   const org = options.org ?? 256;
   const rk86 = options.target === "rk86";
   out.directive(`ORG ${toHex(org)}`);
@@ -3802,11 +3843,17 @@ function compileProgram(p, options = {}) {
     out.recordFunction(f);
   for (const g of p.globals)
     out.declareGlobal(g);
+  for (const f of addressTakenFunctions(p)) {
+    if (f.storage === "stack" && frameLayout(f).size > 0)
+      out.usePointerEntry(f.name);
+  }
   const userFuncNames = new Set(p.functions.filter((f) => f.body !== null).map((f) => f.name));
   for (const f of p.functions) {
     if (f.body === null)
       continue;
     compileFunction(out, f, warnings);
+    if (out.hasPointerEntry(f.name))
+      emitPointerEntry(out, f);
     out.blank();
   }
   for (const name of collectReferencedNames({ functions: [], globals: p.globals }))
@@ -3830,6 +3877,37 @@ function compileFunction(out, f, warnings) {
   if (!out.lastWasReturn())
     out.instruction("RET");
   out.endFunction();
+}
+function emitPointerEntry(out, f) {
+  const words = frameWords(out, f);
+  out.blank();
+  out.label(out.functionPointer(f.name));
+  const save = () => {
+    for (const addr of words) {
+      out.instruction("LHLD", addr);
+      out.instruction("PUSH", "H");
+    }
+  };
+  const argument = f.params.at(-1);
+  if (argument)
+    keepingValue(out, argument.type, save);
+  else
+    save();
+  out.instruction("CALL", out.names.label(f.name));
+  restoreFrame(out, f.type.kind === "function" ? f.type.ret : f.type, words);
+  out.instruction("RET");
+}
+function frameWords(out, f) {
+  const frame = frameAddr(out.names.unique(f.name));
+  return Array.from({ length: frameLayout(f).size / 2 }, (_, i) => `${frame}+${i * 2}`);
+}
+function restoreFrame(out, returned, words) {
+  keepingValue(out, returned, () => {
+    for (const addr of [...words].reverse()) {
+      out.instruction("POP", "H");
+      out.instruction("SHLD", addr);
+    }
+  });
 }
 function findLastIntParam(f) {
   for (let i = f.params.length - 1;i >= 0; i--) {
@@ -4116,10 +4194,13 @@ function compileAssign(out, n, used, warnings) {
   out.instruction("PUSH", "H");
   if (n.kind === "compound") {
     loadFromHL(out, type);
-    const operands = !isWideType(type) && keepsLowBits(n.op, n.value) ? UINT : operandType(n.op, target, n.value);
+    const lowBits = !isWideType(type) && !isBoolType(type) && keepsLowBits(n.op, n.value);
+    const operands = lowBits ? UINT : operandType(n.op, target, n.value);
     convertValue(out, type, operands);
     compileOperation(out, n.op, target, n.value, operands, warnings);
-    if (!isWideType(operands))
+    if (isBoolType(type))
+      convertToBool(out, operands);
+    else if (!isWideType(operands))
       convertValue(out, operands, type);
   } else {
     compileForStore(out, value, type, warnings);
@@ -4141,7 +4222,7 @@ function compileAssign(out, n, used, warnings) {
   }
 }
 function compileForStore(out, n, type, warnings) {
-  if (isWideType(type))
+  if (isWideType(type) || isBoolType(type))
     compileAs(out, n, type, warnings);
   else
     compileWord(out, n, warnings);
@@ -4196,6 +4277,17 @@ function loadWideConst(out, value) {
 }
 function compileAs(out, n, type, warnings) {
   const from = exprType(n);
+  if (isBoolType(type)) {
+    const value = foldConst(n);
+    if (value !== null) {
+      out.instruction("LXI", `H,${value === 0n ? 0 : 1}`);
+      return;
+    }
+    compileExpression(out, n, warnings);
+    if (!isZeroOrOne(n))
+      convertToBool(out, from);
+    return;
+  }
   if (!isWideType(type)) {
     compileWord(out, n, warnings);
     convertHL(out, from, type);
@@ -4257,12 +4349,26 @@ function convertValue(out, from, to) {
 }
 function compileCondition(out, n, warnings) {
   compileExpression(out, n, warnings);
+  testValue(out, exprType(n));
+}
+function testValue(out, type) {
   out.instruction("MOV", "A,H");
   out.instruction("ORA", "L");
-  if (isWideType(exprType(n))) {
+  if (isWideType(type)) {
     out.instruction("ORA", "D");
     out.instruction("ORA", "E");
   }
+}
+function convertToBool(out, from) {
+  testValue(out, from);
+  setBoolFromFlag(out, "JNZ");
+}
+function isZeroOrOne(n) {
+  if (isBoolType(exprType(n)))
+    return true;
+  if (n.kind === "unary")
+    return n.op === "not";
+  return n.kind === "binary" && (isCompare(n.op) || n.op === "logand" || n.op === "logor");
 }
 function operandType(op, lhs, rhs) {
   if (op === "shl" || op === "shr")
@@ -4684,6 +4790,14 @@ function compileIncDec(out, op, arg, warnings) {
       callHelper(out, isInc ? "__o_dec_32" : "__o_inc_32");
     return;
   }
+  const changeByte = () => {
+    if (!isBoolType(type))
+      out.instruction(isInc ? "INR" : "DCR", "A");
+    else if (isInc)
+      out.instruction("MVI", "A,1");
+    else
+      out.instruction("XRI", "1");
+  };
   if (arg.kind === "var") {
     const addr = variableAddress(out, arg.name, arg.resolved);
     if (isByteType(type)) {
@@ -4692,7 +4806,7 @@ function compileIncDec(out, op, arg, warnings) {
         extendA(out, type);
       if (!isPre && !isUnsignedType(type))
         out.instruction("LDA", addr);
-      out.instruction(isInc ? "INR" : "DCR", "A");
+      changeByte();
       out.instruction("STA", addr);
       if (isPre)
         extendA(out, type);
@@ -4713,7 +4827,7 @@ function compileIncDec(out, op, arg, warnings) {
     out.instruction("MOV", "A,M");
     if (!isPre)
       out.instruction("PUSH", "PSW");
-    out.instruction(isInc ? "INR" : "DCR", "A");
+    changeByte();
     out.instruction("MOV", "M,A");
     if (!isPre)
       out.instruction("POP", "PSW");
@@ -4750,6 +4864,8 @@ function extendA(out, type) {
   out.instruction("MOV", "H,A");
 }
 function convertHL(out, from, to) {
+  if (isBoolType(to))
+    return;
   if (!isByteType(to))
     return;
   if (isByteType(from) && isUnsignedType(from) === isUnsignedType(to))
@@ -4838,8 +4954,7 @@ function compileCall(out, n, warnings) {
   }
   out.noteReference(name);
   const callee = out.findFunction(name);
-  const frame = callee?.storage === "stack" ? frameLayout(callee) : null;
-  const savedWords = frame ? Array.from({ length: frame.size / 2 }, (_, i) => `${frameAddr(out.names.unique(name))}+${i * 2}`) : [];
+  const savedWords = callee?.storage === "stack" ? frameWords(out, callee) : [];
   for (const addr of savedWords) {
     out.instruction("LHLD", addr);
     out.instruction("PUSH", "H");
@@ -4847,14 +4962,8 @@ function compileCall(out, n, warnings) {
   const paramTypes = callee?.params.map((p) => p.type) ?? calledFunctionType(n.target)?.params ?? [];
   compileArguments(out, name, callee?.variadic ?? false, paramTypes, n.args, warnings);
   out.instruction("CALL", out.names.label(name));
-  if (savedWords.length > 0) {
-    keepingValue(out, exprType(n), () => {
-      for (const addr of savedWords.reverse()) {
-        out.instruction("POP", "H");
-        out.instruction("SHLD", addr);
-      }
-    });
-  }
+  if (savedWords.length > 0)
+    restoreFrame(out, exprType(n), savedWords);
 }
 function keepingValue(out, type, body) {
   const wide = isWideType(type);
@@ -4872,7 +4981,7 @@ function keepingValue(out, type, body) {
 }
 function compileArguments(out, name, variadic, paramTypes, args, warnings) {
   const declared = variadic ? paramTypes.length : args.length;
-  const slotType = (t) => isWideType(t) ? t : INT;
+  const slotType = (t) => isWideType(t) || isBoolType(t) ? t : INT;
   const fixed = args.slice(0, declared).map((arg, i) => ({
     arg,
     slot: paramAddr(out.names.unique(name), i + 1),
@@ -4880,7 +4989,7 @@ function compileArguments(out, name, variadic, paramTypes, args, warnings) {
   }));
   let extraSize = 0;
   const extras = args.slice(declared).map((arg) => {
-    const type = slotType(exprType(arg));
+    const type = slotType(promote(exprType(arg)));
     const slot = `__va_args+${extraSize}`;
     extraSize += sizeOf(type);
     return { arg, slot, type };
@@ -4937,7 +5046,7 @@ function compileIndirectCall(out, n, warnings) {
   }
   if (arg) {
     out.instruction("PUSH", "H");
-    compileWord(out, arg, warnings);
+    compileForStore(out, arg, type ?? INT, warnings);
     out.instruction("POP", "D");
   } else {
     out.instruction("XCHG");
@@ -4947,7 +5056,7 @@ function compileIndirectCall(out, n, warnings) {
 function variableAddress(out, name, v) {
   out.noteReference(name);
   if (v === null || v.type.kind === "function")
-    return out.names.label(name);
+    return out.functionPointer(name);
   return out.findVariableStorage(name, v);
 }
 function isIntLike(t) {
@@ -5064,11 +5173,21 @@ class Emitter {
     this.references.add(name);
   }
   declaredFunctions = new Map;
+  pointerEntries = new Set;
   recordFunction(f) {
     const existing = this.declaredFunctions.get(f.name);
     if (!existing || f.body !== null && existing.body === null) {
       this.declaredFunctions.set(f.name, f);
     }
+  }
+  usePointerEntry(name) {
+    this.pointerEntries.add(name);
+  }
+  hasPointerEntry(name) {
+    return this.pointerEntries.has(name);
+  }
+  functionPointer(name) {
+    return this.hasPointerEntry(name) ? `__p_${this.names.unique(name)}` : this.names.label(name);
   }
   findFunction(name) {
     return this.declaredFunctions.get(name);
@@ -5394,6 +5513,10 @@ function emitInitializerData(out, type, init) {
     let e = init.expr;
     while (e.kind === "cast" && !isByteType(e.type))
       e = e.arg;
+    if (isBoolType(type) && (e.kind === "const" && typeof e.value === "string" || pointerValue(e) !== null)) {
+      emitScalarBytes(out, type, 1n);
+      return;
+    }
     if (e.kind === "const" && typeof e.value === "string") {
       if (type.kind === "pointer") {
         const label = out.internString(e.value);
@@ -5412,12 +5535,12 @@ function emitInitializerData(out, type, init) {
       out.directiveRaw(`DW   ${symbol}`);
       return;
     }
-    const v = foldConst(e);
+    const v = foldConst(init.expr);
     if (v === null) {
       out.directiveRaw(`DS   ${Math.max(sizeOf(type), 1)}   ; non-constant initializer dropped`);
       return;
     }
-    emitScalarBytes(out, type, v);
+    emitScalarBytes(out, type, wrapToType(v, type));
     return;
   }
   emitLeaves(out, initializerLeaves(type, init), Math.max(sizeOf(type), 1));
@@ -5436,13 +5559,13 @@ function emitLeaves(out, leaves, size) {
 function isStaticValue(type, e) {
   while (e.kind === "cast" && !isByteType(e.type))
     e = e.arg;
-  return foldConst(e) !== null || e.kind === "const" && typeof e.value === "string" || sizeOf(type) === 2 && pointerValue(e) !== null;
+  return foldConst(e) !== null || e.kind === "const" && typeof e.value === "string" || (sizeOf(type) === 2 || isBoolType(type)) && pointerValue(e) !== null;
 }
 function addressConstant(out, n) {
   const a = pointerValue(n);
   if (a === null)
     return null;
-  const symbol = out.names.label(a.name);
+  const symbol = out.functionPointer(a.name);
   return a.offset === 0 ? symbol : `${symbol}${a.offset > 0 ? "+" : ""}${a.offset}`;
 }
 function pointerValue(n) {
