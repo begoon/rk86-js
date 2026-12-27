@@ -29,6 +29,10 @@ screens *names='':
 screens-update *names='':
     bun tools/screens.ts --update {{ names }}
 
+# Demo video of a program from a story file (tools/record.ts); needs ffmpeg and uv.
+record story out:
+    bun tools/record.ts {{ story }} {{ out }}
+
 #
 
 build:

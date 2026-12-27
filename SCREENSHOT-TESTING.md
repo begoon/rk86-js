@@ -108,6 +108,8 @@ The two layers tell changes apart:
     is one press. A key the program doesn't read within 5 s fails the
     scenario with an error. This differs from the terminal's `--input`,
     which holds every key for a fixed 50 ms;
+  - `Shift+` before a key, as in `Shift+Minus`, holds the shift key
+    around it;
   - `*N` waits N ms. Use it where the program needs time after a key,
     for example to draw the next screen before a shot;
   - `!` takes a shot at that moment. In `*12000,!,ArrowRight,*3000,!`

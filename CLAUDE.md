@@ -46,6 +46,10 @@ for other platforms.
 - `just screens [names]` / `just screens-update [names]` — catalog
   screenshot regression check / accept new goldens (see
   [SCREENSHOT-TESTING.md](SCREENSHOT-TESTING.md)); also run by `bun test`
+- `just record <story.json> <out.mp4>` — demo video of a program with
+  sound and captions, played headless from a story file; the format is
+  at the top of `tools/record.ts`, `tools/record/tally.json` is an
+  example. Needs `ffmpeg` and `uv`
 - `just release` / `just release-root` — production deploy to `docs/`
   (no BASE_PATH)
 - `just serve [port]` — static HTTP server from `docs/`

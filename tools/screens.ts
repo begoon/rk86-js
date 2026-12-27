@@ -14,32 +14,24 @@
 // (tests/screens/<name>/<t>s.png). Emulation is synchronous and driven by
 // CPU ticks only, so every run gives the same bytes.
 
-import { asm } from "asm8080";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { hex16 } from "../src/lib/core/hex.js";
-import { I8080 } from "../src/lib/core/i8080.js";
 import { rk86char } from "../src/lib/core/rk86_charmap.js";
 import { DEFAULT_COLOR_MODE, isColorMode, programColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
-import { rk86_font_image } from "../src/lib/core/rk86_font.js";
-import { Keyboard } from "../src/lib/core/rk86_keyboard.js";
 import { monitor_go_sequence } from "../src/lib/core/rk86_keyboard_injector.js";
-import type { Machine, MachineBuilder } from "../src/lib/core/rk86_machine.js";
-import { Memory } from "../src/lib/core/rk86_memory.js";
-import { Runner } from "../src/lib/core/rk86_runner.js";
-import { Screen } from "../src/lib/core/rk86_screen.js";
+import type { Machine } from "../src/lib/core/rk86_machine.js";
 import { decode_screen } from "../src/lib/core/rk86_screen_cells.js";
-import { rk86_snapshot_restore } from "../src/lib/core/rk86_snapshot.js";
 import { CanvasRenderer } from "../src/lib/web/renderer.js";
 import { installCanvasShim, ShimCanvas } from "./screens/canvas_shim.js";
+import { InputDriver, SHOT_MARK, splitInput } from "./screens/input.js";
+import { buildMachine, CARDS, FILES, loadProgram } from "./screens/machine.js";
 import { decodePng, encodePng, type RGBAImage } from "./screens/png.js";
 
 const ROOT = join(import.meta.dir, "..");
-const FILES = join(ROOT, "static/files");
-const CARDS = join(import.meta.dir, "screens/cards");
 const GOLDEN = join(ROOT, "tests/screens");
 const OUT = join(ROOT, "tests/screens.out");
 const SCENARIOS = join(import.meta.dir, "screens/scenarios.json");
@@ -49,6 +41,7 @@ const SCENARIOS = join(import.meta.dir, "screens/scenarios.json");
 const LAUNCH_AT_S = 1;
 const KEY_DOWN_MS = 50;
 const KEY_GAP_MS = 50;
+const MAX_RUN_S = 120;
 
 interface Scenario {
     shots: number[];
@@ -104,169 +97,7 @@ function programNames(): string[] {
     return [...files, ...cards].sort();
 }
 
-// Places the program in memory. Returns the entry point to start through
-// the monitor, or undefined for a restored snapshot.
-function loadProgram(machine: Machine, name: string): number | undefined {
-    if (name.endsWith(".asm")) {
-        const sections = asm(readFileSync(join(CARDS, name), "utf-8"));
-        if (sections.length === 0) throw new Error(`${name}: the assembler returned no sections`);
-        for (const section of sections) {
-            const data = section.data as number[];
-            for (let i = 0; i < data.length; i++) machine.memory.write_raw(section.start + i, data[i]);
-        }
-        return sections[0].start;
-    }
-    const content = [...readFileSync(join(FILES, name))];
-    const { ok, json } = FileParser.parse(content);
-    if (ok) {
-        rk86_snapshot_restore(json, machine);
-        return undefined;
-    }
-    const file = FileParser.parse_rk86_binary(name, content);
-    machine.memory.load_file(file);
-    return file.entry;
-}
-
-// --- Machine ---
-
-function buildMachine(canvas: ShimCanvas): Machine {
-    const keyboard = new Keyboard();
-    const io = {
-        input: (_port: number) => 0,
-        output: (_port: number, _w8: number) => {},
-        interrupt: (_iff: number) => {},
-    };
-    const builder: MachineBuilder = { font: rk86_font_image(), keyboard, io: io as Machine["io"], log: () => {} };
-    const machine = builder as Machine;
-    const ui = {
-        canvas,
-        visualizer_visible: false,
-        resize_canvas(width: number, height: number) {
-            canvas.width = width;
-            canvas.height = height;
-        },
-    };
-    // Every other UI callback the core makes is a no-op here.
-    machine.ui = new Proxy(ui, {
-        get: (target, key) => (key in target ? target[key as keyof typeof target] : () => {}),
-    }) as unknown as Machine["ui"];
-    machine.memory = new Memory(machine);
-    io.input = (port) => machine.memory.read(port | (port << 8));
-    io.output = (port, w8) => machine.memory.write(port | (port << 8), w8);
-    machine.cpu = new I8080(machine);
-    machine.screen = new Screen(machine);
-    // Tape output is ignored: the web Tape would schedule a download.
-    machine.tape = { write_bit: () => {} };
-    machine.runner = new Runner(machine);
-    machine.memory.update_ruslat = () => {};
-    return machine;
-}
-
 // --- Input ---
-
-// The scenario input, run so that every key lands. A key stays pressed
-// until a keyboard read by the program returns it pressed, then KEY_HOLD_MS
-// more (for programs that debounce), and is released; the next token waits
-// until a read returns it released (at most RELEASE_WAIT_MS), so two
-// presses can't merge. "*N" waits N ms, "!" takes a shot. A key nobody
-// reads within KEY_TIMEOUT_MS fails the scenario.
-const SHOT_MARK = "!";
-const KEY_HOLD_MS = 50;
-const KEY_TIMEOUT_MS = 5000;
-const RELEASE_WAIT_MS = 1000;
-const MAX_RUN_S = 120;
-// Port C bits of the modifier keys (rk86_keyboard.ts).
-const MODIFIER_BITS: Record<string, number> = { ShiftLeft: 0x20, ShiftRight: 0x20, ControlLeft: 0x40, F10: 0x80 };
-
-class InputDriver {
-    private index = 0;
-    private phase: "next" | "wait" | "press" | "release" = "next";
-    private until = 0;
-    private since = 0;
-    private seen = false;
-    private code = "";
-    done: boolean;
-
-    constructor(
-        private readonly machine: Machine,
-        private readonly tokens: string[],
-        private readonly shoot: () => void,
-    ) {
-        for (const token of tokens) {
-            if (token === SHOT_MARK || token.startsWith("*")) continue;
-            if (!Keyboard.key_table[token] && MODIFIER_BITS[token] === undefined) {
-                throw new Error(`unknown key in input: ${token}`);
-            }
-        }
-        this.done = tokens.length === 0;
-    }
-
-    // Called from Memory.read for every CPU read.
-    observe(address: number, value: number): void {
-        if (this.phase !== "press" && this.phase !== "release") return;
-        const { memory } = this.machine;
-        const port = address & memory.ppi_mask;
-        const pressed = this.phase === "press";
-        const modifier = MODIFIER_BITS[this.code];
-        if (modifier !== undefined) {
-            if (port === memory.ppi_port_c && ((value & modifier) === 0) === pressed) this.seen = true;
-            return;
-        }
-        if (port !== memory.ppi_port_b) return;
-        const [column, bit] = Keyboard.key_table[this.code];
-        if ((~memory.buf[memory.ppi_port_a] & (1 << column)) === 0) return;
-        if (((value & bit) === 0) === pressed) this.seen = true;
-    }
-
-    // Called on every batch boundary (10 ms of emulated time).
-    step(now: number, ticksPerMs: number): void {
-        while (!this.done) {
-            if (this.phase === "wait") {
-                if (now < this.until) return;
-            } else if (this.phase === "press") {
-                if (!this.seen) return this.checkTimeout(now, ticksPerMs, "key");
-                if (this.until === 0) this.until = now + KEY_HOLD_MS * ticksPerMs;
-                if (now < this.until) return;
-                this.machine.keyboard.onkeyup(this.code);
-                this.phase = "release";
-                this.seen = false;
-                this.since = now;
-                return;
-            } else if (this.phase === "release") {
-                // Programs often stop scanning a key's column once they have
-                // taken it, so the wait for the release is capped.
-                if (!this.seen && now - this.since <= RELEASE_WAIT_MS * ticksPerMs) return;
-            }
-            this.phase = "next";
-            if (this.index >= this.tokens.length) {
-                this.done = true;
-                return;
-            }
-            const token = this.tokens[this.index++];
-            if (token === SHOT_MARK) {
-                this.shoot();
-            } else if (token.startsWith("*")) {
-                const ms = parseInt(token.slice(1), 10);
-                if (!Number.isFinite(ms) || ms < 0) throw new Error(`bad delay in input: ${token}`);
-                this.phase = "wait";
-                this.until = now + ms * ticksPerMs;
-            } else {
-                this.code = token;
-                this.machine.keyboard.onkeydown(token);
-                this.phase = "press";
-                this.seen = false;
-                this.since = now;
-                this.until = 0;
-                return;
-            }
-        }
-    }
-
-    private checkTimeout(now: number, ticksPerMs: number, what: string): void {
-        if (now - this.since <= KEY_TIMEOUT_MS * ticksPerMs) return;
-        throw new Error(`${what} ${this.code} (input token ${this.index}) not read by the program in ${KEY_TIMEOUT_MS} ms`);
-    }
-}
 
 // The monitor's G command keeps a fixed timing, as the terminal's --input
 // types it: the monitor reads every key.
@@ -286,13 +117,6 @@ function keyEvents(tokens: string[], startTicks: number, ticksPerMs: number): { 
         t += KEY_GAP_MS * ticksPerMs;
     }
     return { events, end: t };
-}
-
-function splitInput(input: string | undefined): string[] {
-    return (input ?? "")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
 }
 
 // --- Capture ---
