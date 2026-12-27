@@ -90,6 +90,7 @@ function exprType(n) {
     case "cast":
       return n.type;
     case "assign":
+    case "compound":
       return exprType(n.target);
     case "call":
       return calledFunctionType(n.target)?.ret ?? INT;
@@ -283,6 +284,83 @@ function literalBase(octalOrHex, v, unsigned, longs) {
   return v > INT_MAX || longs === 1 ? "long" : "int";
 }
 
+// src/frontend/initializer.ts
+function normalizeInitializer(type, init, fail) {
+  if (type.kind !== "array" && type.kind !== "struct") {
+    if (init.kind === "expr")
+      return init;
+    if (init.items.length > 1)
+      fail("excess elements in initializer");
+    const [item] = init.items;
+    return item ? normalizeInitializer(type, item, fail) : fail("empty scalar initializer");
+  }
+  if (init.kind === "expr") {
+    if (type.kind === "array" && !isStringFor(type, init))
+      fail("invalid initializer");
+    return init;
+  }
+  const [first] = init.items;
+  if (init.items.length === 1 && first && isStringFor(type, first))
+    return first;
+  const cursor = { items: init.items, next: 0 };
+  const list = takeElements(type, cursor, fail);
+  if (cursor.next < init.items.length)
+    fail("excess elements in initializer");
+  return list;
+}
+function takeElements(type, cursor, fail) {
+  const elements = [];
+  const limit = type.kind === "array" ? type.length ?? Infinity : structFields(type, fail).length;
+  while (elements.length < limit && cursor.next < cursor.items.length) {
+    const item = cursor.items[cursor.next];
+    const element = type.kind === "array" ? type.of : structFields(type, fail)[elements.length].type;
+    if (item.kind === "list" || fitsWhole(element, item)) {
+      cursor.next++;
+      elements.push(normalizeInitializer(element, item, fail));
+    } else {
+      const before = cursor.next;
+      elements.push(takeElements(element, cursor, fail));
+      if (cursor.next === before)
+        fail("invalid initializer");
+    }
+  }
+  return { kind: "list", items: elements };
+}
+function fitsWhole(type, item) {
+  if (type.kind === "array")
+    return isStringFor(type, item);
+  return type.kind !== "struct" || exprType(item.expr).kind === "struct";
+}
+function isStringFor(type, init) {
+  return type.kind === "array" && isByteType(type.of) && init.kind === "expr" && init.expr.kind === "const" && typeof init.expr.value === "string";
+}
+function structFields(type, fail) {
+  if (type.kind !== "struct" || type.fields === null)
+    return fail("initializer for an incomplete type");
+  const isUnion = type.fields.length > 1 && type.fields[1].offset === 0;
+  return isUnion ? type.fields.slice(0, 1) : type.fields;
+}
+function completeArray(type, init) {
+  if (type.kind !== "array" || type.length !== null || init === null)
+    return type;
+  if (init.kind === "list")
+    return { ...type, length: init.items.length };
+  const e = init.expr;
+  return e.kind === "const" && typeof e.value === "string" ? { ...type, length: e.value.length + 1 } : type;
+}
+function initializerLeaves(type, init, offset = 0) {
+  if (init.kind === "expr")
+    return [{ offset, type, expr: init.expr }];
+  if (type.kind === "array") {
+    return init.items.flatMap((item, i) => initializerLeaves(type.of, item, offset + i * sizeOf(type.of)));
+  }
+  if (type.kind === "struct" && type.fields) {
+    const fields = type.fields;
+    return init.items.flatMap((item, i) => initializerLeaves(fields[i].type, item, offset + fields[i].offset));
+  }
+  return [];
+}
+
 // src/frontend/walk.ts
 function childNodes(n) {
   switch (n.kind) {
@@ -299,7 +377,10 @@ function childNodes(n) {
     case "return":
       return n.value ? [n.value] : [];
     case "assign":
+    case "compound":
       return [n.target, n.value];
+    case "init":
+      return initializerExprs(n.value);
     case "unary":
       return [n.arg];
     case "cast":
@@ -324,6 +405,9 @@ function childNodes(n) {
       return [];
   }
 }
+function initializerExprs(init) {
+  return init.kind === "expr" ? [init.expr] : init.items.flatMap(initializerExprs);
+}
 function someNode(n, predicate) {
   return predicate(n) || childNodes(n).some((c) => someNode(c, predicate));
 }
@@ -334,18 +418,12 @@ function collectReferencedNames(program) {
       names.add(n.name);
     childNodes(n).forEach(visit);
   };
-  const visitInitializer = (init) => {
-    if (init.kind === "expr")
-      visit(init.expr);
-    else
-      init.items.forEach(visitInitializer);
-  };
   for (const f of program.functions)
     if (f.body)
       visit(f.body);
   for (const g of program.globals)
     if (g.initializer)
-      visitInitializer(g.initializer);
+      initializerExprs(g.initializer).forEach(visit);
   return names;
 }
 function isExternDeclaration(v) {
@@ -1942,8 +2020,8 @@ class SymbolTable {
     if (this.stack.length > 1)
       this.stack.pop();
   }
-  declareVariable(v) {
-    this.top().variables.set(v.name, v);
+  declareVariable(v, name = v.name) {
+    this.top().variables.set(name, v);
   }
   lookupVariable(name) {
     for (let i = this.stack.length - 1;i >= 0; i--) {
@@ -2019,6 +2097,8 @@ class Parser {
   symbols = new SymbolTable;
   functionLinks = new Map;
   currentFunctionLocals = [];
+  currentFunctionName = "";
+  staticLocals = [];
   defaultMode;
   constructor(lex, options = {}) {
     this.lex = lex;
@@ -2029,7 +2109,7 @@ class Parser {
     const functions = [];
     while (!this.lex.atEnd())
       this.parseTopLevel(globals, functions);
-    return { globals, functions, cmm: false };
+    return { globals: [...globals, ...this.staticLocals], functions, cmm: false };
   }
   parseTopLevel(globals, functions) {
     const pos = this.pos();
@@ -2057,7 +2137,7 @@ class Parser {
       if (attributes.address !== null && ts.storage !== "extern") {
         this.lex.throwHere("__address can only be used for external variables");
       }
-      const initializer = this.lex.ifText("=") ? this.parseInitializer() : null;
+      const initializer = this.lex.ifText("=") ? this.parseInitializerFor(d.type) : null;
       const variable = {
         name: d.name,
         type: completeArray(d.type, initializer),
@@ -2170,6 +2250,7 @@ class Parser {
     this.symbols.declareFunction(func);
     this.symbols.pushScope();
     this.currentFunctionLocals = [];
+    this.currentFunctionName = func.name;
     for (const p of params)
       if (p.name)
         this.symbols.declareVariable(p);
@@ -2556,32 +2637,59 @@ class Parser {
     for (;; ) {
       const declPos = this.pos();
       const { name, type } = this.parseNamedDeclarator(ts.base);
-      const local = {
-        name,
-        type,
-        pos: declPos,
-        storage: ts.storage,
-        address: null,
-        linkFile: null,
-        initializer: null
-      };
-      this.symbols.declareVariable(local);
-      this.currentFunctionLocals.push(local);
-      let initExpr = null;
-      if (this.lex.ifText("=")) {
-        const init = this.parseInitializer();
-        if (init.kind === "expr")
-          initExpr = init.expr;
-      }
-      if (initExpr !== null) {
-        const target = { kind: "var", pos: declPos, name, resolved: local };
-        stmts.push({ kind: "assign", pos: declPos, target, value: initExpr });
+      if (ts.storage === "static") {
+        this.parseStaticLocal(name, type, declPos);
+      } else {
+        const init = this.parseAutoLocal({
+          name,
+          type,
+          pos: declPos,
+          storage: ts.storage,
+          address: null,
+          linkFile: null,
+          initializer: null
+        });
+        if (init)
+          stmts.push(init);
       }
       if (!this.lex.ifText(","))
         break;
     }
     this.lex.needText(";");
     return { kind: "block", pos, stmts };
+  }
+  parseAutoLocal(declared) {
+    this.symbols.declareVariable(declared);
+    const value = this.lex.ifText("=") ? this.parseInitializerFor(declared.type) : null;
+    const type = completeArray(declared.type, value);
+    const local = type === declared.type ? declared : { ...declared, type };
+    this.symbols.declareVariable(local);
+    this.currentFunctionLocals.push(local);
+    if (value === null)
+      return null;
+    const { pos, name } = local;
+    if (value.kind === "list" || type.kind === "array")
+      return { kind: "init", pos, variable: local, value };
+    return { kind: "assign", pos, target: { kind: "var", pos, name, resolved: local }, value: value.expr };
+  }
+  parseStaticLocal(name, type, pos) {
+    const declared = {
+      name: `__v_${this.staticLocals.length}_${this.currentFunctionName}`,
+      type,
+      pos,
+      storage: "static",
+      address: null,
+      linkFile: null,
+      initializer: null
+    };
+    this.symbols.declareVariable(declared, name);
+    const initializer = this.lex.ifText("=") ? this.parseInitializerFor(type) : null;
+    const variable = { ...declared, type: completeArray(type, initializer), initializer };
+    this.symbols.declareVariable(variable, name);
+    this.staticLocals.push(variable);
+  }
+  parseInitializerFor(type) {
+    return normalizeInitializer(type, this.parseInitializer(), (message) => this.lex.throwHere(message));
   }
   parseInitializer() {
     if (this.lex.ifText("{")) {
@@ -2769,8 +2877,7 @@ class Parser {
     for (const [op, bop] of COMPOUND_ASSIGN) {
       if (this.lex.ifText(op)) {
         const rhs = this.parseAssign();
-        const combined = { kind: "binary", pos, op: bop, lhs, rhs };
-        return { kind: "assign", pos, target: lhs, value: combined };
+        return { kind: "compound", pos, op: bop, target: lhs, value: rhs };
       }
     }
     return lhs;
@@ -2968,7 +3075,7 @@ class Parser {
         return { kind: "const", pos, type: INT, value: enumValue };
       }
       const resolved = this.symbols.lookupVariable(name);
-      return { kind: "var", pos, name, resolved };
+      return { kind: "var", pos, name: resolved?.name ?? name, resolved };
     }
     this.lex.throwUnexpected("expected expression");
   }
@@ -2978,14 +3085,6 @@ class Parser {
 }
 function arrayOf(base, dims) {
   return dims.reduceRight((of, length) => ({ kind: "array", of, length }), base);
-}
-function completeArray(type, init) {
-  if (type.kind !== "array" || type.length !== null || init === null)
-    return type;
-  if (init.kind === "list")
-    return { ...type, length: init.items.length };
-  const e = init.expr;
-  return e.kind === "const" && typeof e.value === "string" ? { ...type, length: e.value.length + 1 } : type;
 }
 var COMPOUND_ASSIGN = [
   ["+=", "add"],
@@ -3176,13 +3275,13 @@ function compileProgram(p, options = {}) {
   const helpers = rk86 ? { ...RUNTIME_HELPERS, ...RK86_CONSOLE_HELPERS } : RUNTIME_HELPERS;
   out.emitRuntimeHelpers(userFuncNames, helpers);
   out.emitStaticStack();
-  out.emitGlobalsStorage();
+  out.emitGlobalsStorage(warnings);
   out.directive("END");
   return { asm: out.render(), warnings };
 }
 function compileFunction(out, f, warnings) {
   out.beginFunction(f);
-  out.label(f.name);
+  out.label(asmSymbol(f.name));
   const lastParam = findLastIntParam(f);
   if (lastParam !== null) {
     out.instruction("SHLD", paramAddr(f.name, lastParam));
@@ -3205,6 +3304,9 @@ function paramAddr(func, n) {
 function frameAddr(func) {
   return `__s_${func.toLowerCase()}`;
 }
+function asmSymbol(name) {
+  return /^(high|low)$/i.test(name) ? `__n_${name}` : name;
+}
 function compileNode(out, n, warnings) {
   switch (n.kind) {
     case "block":
@@ -3222,7 +3324,11 @@ function compileNode(out, n, warnings) {
       out.raw(indentAsmBlock(n.text));
       return;
     case "assign":
-      compileExpression(out, n, warnings);
+    case "compound":
+      compileAssign(out, n, false, warnings);
+      return;
+    case "init":
+      compileLocalInit(out, n.variable, n.value, warnings);
       return;
     case "if": {
       compileExpression(out, n.cond, warnings);
@@ -3288,7 +3394,7 @@ function compileNode(out, n, warnings) {
       compileNode(out, n.body, warnings);
       out.label(contLabel);
       if (n.step)
-        compileExpression(out, n.step, warnings);
+        compileNode(out, n.step, warnings);
       out.instruction("JMP", loopLabel);
       out.label(endLabel);
       out.endLoop();
@@ -3350,7 +3456,7 @@ function indentAsmBlock(text) {
 `);
 }
 function isExpressionKind(k) {
-  return k === "const" || k === "var" || k === "binary" || k === "unary" || k === "call" || k === "load" || k === "assign" || k === "member" || k === "ternary" || k === "cast";
+  return k === "const" || k === "var" || k === "binary" || k === "unary" || k === "call" || k === "load" || k === "assign" || k === "compound" || k === "member" || k === "ternary" || k === "cast";
 }
 function compileExpression(out, n, warnings) {
   const folded = foldConst(n);
@@ -3412,50 +3518,76 @@ function compileExpression(out, n, warnings) {
       out.label(endLabel);
       return;
     }
-    case "assign": {
-      const structSize = assignedStructSize(n.target, n.value);
-      if (structSize !== null) {
-        compileStructCopy(out, n.target, n.value, structSize, warnings);
-        return;
-      }
-      if (n.target.kind === "var") {
-        compileExpression(out, n.value, warnings);
-        const addr = variableAddress(out, n.target.name, n.target.resolved);
-        if (isByteType(exprType(n.target))) {
-          out.instruction("MOV", "A,L");
-          out.instruction("STA", addr);
-        } else {
-          out.instruction("SHLD", addr);
-        }
-        return;
-      }
-      if (n.target.kind === "member") {
-        compileMemberAssign(out, n.target, n.value, warnings);
-        return;
-      }
-      if (n.target.kind === "unary" && n.target.op === "deref") {
-        compileExpression(out, n.target.arg, warnings);
-        out.instruction("PUSH", "H");
-        compileExpression(out, n.value, warnings);
-        out.instruction("POP", "D");
-        out.instruction("XCHG");
-        if (isByteType(exprType(n.target))) {
-          out.instruction("MOV", "M,E");
-        } else {
-          out.instruction("MOV", "M,E");
-          out.instruction("INX", "H");
-          out.instruction("MOV", "M,D");
-        }
-        return;
-      }
-      warnings.push(`unsupported assignment target: ${n.target.kind}`);
+    case "assign":
+    case "compound":
+      compileAssign(out, n, true, warnings);
       return;
-    }
     default:
       warnings.push(`unhandled expression kind '${n.kind}'`);
       out.instruction("LXI", "H,0");
       return;
   }
+}
+function compileAssign(out, n, used, warnings) {
+  const { target } = n;
+  const type = exprType(target);
+  const value = n.kind === "assign" ? n.value : { kind: "binary", pos: n.pos, op: n.op, lhs: target, rhs: n.value };
+  const structSize = assignedStructSize(target, value);
+  if (structSize !== null) {
+    compileStructCopy(out, target, value, structSize, warnings);
+    return;
+  }
+  if (target.kind === "var") {
+    compileExpression(out, value, warnings);
+    storeAt(out, variableAddress(out, target.name, target.resolved), type);
+    if (used)
+      convertHL(out, exprType(value), type);
+    return;
+  }
+  if (target.kind !== "member" && !(target.kind === "unary" && target.op === "deref")) {
+    warnings.push(`unsupported assignment target: ${target.kind}`);
+    return;
+  }
+  compileAddrOf(out, target, warnings);
+  out.instruction("PUSH", "H");
+  if (n.kind === "compound") {
+    loadFromHL(out, type);
+    compileOperation(out, n.op, target, n.value, warnings);
+  } else {
+    compileExpression(out, value, warnings);
+  }
+  out.instruction("POP", "D");
+  out.instruction("XCHG");
+  out.instruction("MOV", "M,E");
+  if (!isByteType(type)) {
+    out.instruction("INX", "H");
+    out.instruction("MOV", "M,D");
+  }
+  if (used) {
+    out.instruction("XCHG");
+    convertHL(out, exprType(value), type);
+  }
+}
+function storeAt(out, addr, type) {
+  if (isByteType(type)) {
+    out.instruction("MOV", "A,L");
+    out.instruction("STA", addr);
+  } else {
+    out.instruction("SHLD", addr);
+  }
+}
+function loadFromHL(out, type) {
+  if (type.kind === "array" || type.kind === "struct" || type.kind === "function")
+    return;
+  if (isByteType(type)) {
+    out.instruction("MOV", "A,M");
+    extendA(out, type);
+    return;
+  }
+  out.instruction("MOV", "E,M");
+  out.instruction("INX", "H");
+  out.instruction("MOV", "D,M");
+  out.instruction("XCHG");
 }
 function compileBinary(out, op, lhs, rhs, warnings) {
   if (op === "comma") {
@@ -3465,9 +3597,12 @@ function compileBinary(out, op, lhs, rhs, warnings) {
   }
   if (op === "add" && !pointee(exprType(lhs)) && pointee(exprType(rhs)))
     [lhs, rhs] = [rhs, lhs];
+  compileExpression(out, lhs, warnings);
+  compileOperation(out, op, lhs, rhs, warnings);
+}
+function compileOperation(out, op, lhs, rhs, warnings) {
   const elementSize = sizeOf(pointee(exprType(lhs)) ?? { kind: "base", base: "void" });
   const isPointerDifference = op === "sub" && pointee(exprType(rhs)) !== null;
-  compileExpression(out, lhs, warnings);
   out.instruction("PUSH", "H");
   compileExpression(out, rhs, warnings);
   if ((op === "add" || op === "sub") && elementSize > 1 && !isPointerDifference)
@@ -3689,35 +3824,8 @@ function computeMemberAddress(out, n, warnings) {
 }
 function compileMemberRead(out, n, warnings) {
   const field = computeMemberAddress(out, n, warnings);
-  if (!field)
-    return;
-  if (field.type.kind === "array" || field.type.kind === "struct")
-    return;
-  if (isByteType(field.type)) {
-    out.instruction("MOV", "A,M");
-    extendA(out, field.type);
-  } else {
-    out.instruction("MOV", "E,M");
-    out.instruction("INX", "H");
-    out.instruction("MOV", "D,M");
-    out.instruction("XCHG");
-  }
-}
-function compileMemberAssign(out, target, value, warnings) {
-  const field = computeMemberAddress(out, target, warnings);
-  if (!field)
-    return;
-  out.instruction("PUSH", "H");
-  compileExpression(out, value, warnings);
-  out.instruction("POP", "D");
-  out.instruction("XCHG");
-  if (isByteType(field.type)) {
-    out.instruction("MOV", "M,E");
-  } else {
-    out.instruction("MOV", "M,E");
-    out.instruction("INX", "H");
-    out.instruction("MOV", "M,D");
-  }
+  if (field)
+    loadFromHL(out, field.type);
 }
 function compileAddrOf(out, n, warnings) {
   if (n.kind === "var") {
@@ -3753,17 +3861,25 @@ function compileStructCopy(out, target, value, size, warnings) {
   compileAddrOf(out, target, warnings);
   out.instruction("XCHG");
   out.instruction("POP", "H");
-  const wide = size > 256;
+  copyBytes(out, size);
+}
+function copyBytes(out, size) {
+  repeat(out, "scpy", size, () => {
+    out.instruction("MOV", "A,M");
+    out.instruction("STAX", "D");
+    out.instruction("INX", "H");
+    out.instruction("INX", "D");
+  });
+}
+function repeat(out, label, count, body) {
+  const wide = count > 256;
   if (wide)
-    out.instruction("LXI", `B,${size}`);
+    out.instruction("LXI", `B,${count}`);
   else
-    out.instruction("MVI", `B,${size & 255}`);
-  const loop = out.freshLabel("scpy");
+    out.instruction("MVI", `B,${count & 255}`);
+  const loop = out.freshLabel(label);
   out.label(loop);
-  out.instruction("MOV", "A,M");
-  out.instruction("STAX", "D");
-  out.instruction("INX", "H");
-  out.instruction("INX", "D");
+  body();
   if (wide) {
     out.instruction("DCX", "B");
     out.instruction("MOV", "A,B");
@@ -3772,6 +3888,40 @@ function compileStructCopy(out, target, value, size, warnings) {
     out.instruction("DCR", "B");
   }
   out.instruction("JNZ", loop);
+}
+function compileLocalInit(out, v, init, warnings) {
+  const size = sizeOf(v.type);
+  const addr = variableAddress(out, v.name, v);
+  const leaves = initializerLeaves(v.type, init);
+  const isConstant = ({ expr }) => foldConst(expr) !== null || expr.kind === "const" && typeof expr.value === "string";
+  const image = leaves.filter((leaf) => isConstant(leaf) && foldConst(leaf.expr) !== 0n);
+  const last = image.at(-1);
+  const copied = last ? last.offset + sizeOf(last.type) : 0;
+  if (copied > 0) {
+    out.instruction("LXI", `H,${out.internImage(image)}`);
+    out.instruction("LXI", `D,${addr}`);
+    copyBytes(out, copied);
+  }
+  if (size > copied) {
+    out.instruction("LXI", `H,${addr}+${copied}`);
+    repeat(out, "zero", size - copied, () => {
+      out.instruction("MVI", "M,0");
+      out.instruction("INX", "H");
+    });
+  }
+  for (const leaf of leaves) {
+    if (isConstant(leaf))
+      continue;
+    const place = `${addr}+${leaf.offset}`;
+    if (leaf.type.kind === "struct") {
+      compileAddrOf(out, leaf.expr, warnings);
+      out.instruction("LXI", `D,${place}`);
+      copyBytes(out, leaf.type.size);
+      continue;
+    }
+    compileExpression(out, leaf.expr, warnings);
+    storeAt(out, place, leaf.type);
+  }
 }
 function compileIncDec(out, op, arg, warnings) {
   const isPre = op === "preinc" || op === "predec";
@@ -3831,18 +3981,7 @@ function compileIncDec(out, op, arg, warnings) {
 }
 function compileDeref(out, arg, warnings) {
   compileExpression(out, arg, warnings);
-  const target = pointee(exprType(arg));
-  if (target && (target.kind === "array" || target.kind === "struct" || target.kind === "function"))
-    return;
-  if (target && isByteType(target)) {
-    out.instruction("MOV", "A,M");
-    extendA(out, target);
-  } else {
-    out.instruction("MOV", "E,M");
-    out.instruction("INX", "H");
-    out.instruction("MOV", "D,M");
-    out.instruction("XCHG");
-  }
+  loadFromHL(out, pointee(exprType(arg)) ?? INT);
 }
 function extendA(out, type) {
   out.instruction("MOV", "L,A");
@@ -3961,7 +4100,7 @@ function compileCall(out, n, warnings) {
     out.instruction("PUSH", "H");
   }
   compileArguments(out, name, callee, n.args, warnings);
-  out.instruction("CALL", name);
+  out.instruction("CALL", asmSymbol(name));
   if (savedWords.length > 0) {
     out.instruction("XCHG");
     for (const addr of savedWords.reverse()) {
@@ -4022,7 +4161,7 @@ function vaArgAddr(idx) {
 function variableAddress(out, name, v) {
   out.noteReference(name);
   if (v === null || v.type.kind === "function")
-    return name;
+    return asmSymbol(name);
   return out.findVariableStorage(name, v);
 }
 function isIntLike(t) {
@@ -4161,7 +4300,7 @@ class Emitter {
     }
     if (!this.globalVars.has(name))
       this.globalVars.set(name, v);
-    return name;
+    return asmSymbol(name);
   }
   declareGlobal(v) {
     if (this.globalVars.has(v.name) && isExternDeclaration(v))
@@ -4175,6 +4314,11 @@ class Emitter {
     const label = `__str${this.strings.size}`;
     this.strings.set(s, label);
     return label;
+  }
+  images = [];
+  internImage(leaves) {
+    this.images.push(leaves);
+    return imageLabel(this.images.length - 1);
   }
   emitStaticStack() {
     if (this.compiledFunctions.length === 0 && this.strings.size === 0)
@@ -4196,9 +4340,9 @@ class Emitter {
   }
   emitFixedAddress(name, address) {
     if (this.references.has(name))
-      this.lines.push(`${name}: EQU ${address}`);
+      this.lines.push(`${asmSymbol(name)}: EQU ${address}`);
   }
-  emitGlobalsStorage() {
+  emitGlobalsStorage(warnings) {
     this.blank();
     for (const f of this.declaredFunctions.values()) {
       if (f.body === null && f.address !== null)
@@ -4209,19 +4353,35 @@ class Emitter {
         this.emitFixedAddress(name, v.address);
         continue;
       }
-      this.label(name);
+      this.label(asmSymbol(name));
       if (v.initializer !== null) {
+        if (initializerLeaves(v.type, v.initializer).some(({ type, expr }) => !isStaticValue(type, expr))) {
+          warnings.push(`${v.pos.file}:${v.pos.line}: initializer element is not constant`);
+        }
         emitInitializerData(this, v.type, v.initializer);
       } else {
         const size = Math.max(sizeOf(v.type), 1);
         this.directive(`DS   ${size}`);
       }
     }
+    this.images.forEach((leaves, i) => {
+      this.label(imageLabel(i));
+      let emitted = 0;
+      for (const { offset, type, expr } of leaves) {
+        if (offset > emitted)
+          this.directive(`DS   ${offset - emitted}`);
+        emitInitializerData(this, type, { kind: "expr", expr });
+        emitted = offset + sizeOf(type);
+      }
+    });
     for (const [text, label] of this.strings) {
       this.label(label);
       this.directive(`DB   ${encodeDbString(text)}, 0`);
     }
   }
+}
+function imageLabel(idx) {
+  return `__init${idx}`;
 }
 function localAddr(func, idx) {
   return `__l_${idx}_${func.toLowerCase()}`;
@@ -4448,11 +4608,11 @@ function emitInitializerData(out, type, init) {
         out.directiveRaw(`DW   ${label}`);
         return;
       }
-      out.directiveRaw(`DB   ${encodeDbString(e.value)}, 0`);
       const declared = sizeOf(type);
-      const actual = e.value.length + 1;
-      if (declared > actual)
-        out.directiveRaw(`DS   ${declared - actual}`);
+      const data = `${e.value}\x00`.slice(0, declared);
+      out.directiveRaw(`DB   ${encodeDbString(data)}`);
+      if (declared > data.length)
+        out.directiveRaw(`DS   ${declared - data.length}`);
       return;
     }
     const symbol = addressConstant(e);
@@ -4482,17 +4642,13 @@ function emitInitializerData(out, type, init) {
   if (type.kind === "struct" && type.fields) {
     let emitted = 0;
     const items = init.items;
-    for (let i = 0;i < type.fields.length; i++) {
+    for (let i = 0;i < items.length; i++) {
       const f = type.fields[i];
       if (f.offset > emitted) {
         out.directiveRaw(`DS   ${f.offset - emitted}`);
         emitted = f.offset;
       }
-      if (i < items.length) {
-        emitInitializerData(out, f.type, items[i]);
-      } else {
-        out.directiveRaw(`DS   ${Math.max(sizeOf(f.type), 1)}`);
-      }
+      emitInitializerData(out, f.type, items[i]);
       emitted += Math.max(sizeOf(f.type), 1);
     }
     if (type.size > emitted)
@@ -4509,16 +4665,49 @@ function emitInitializerData(out, type, init) {
     }
   }
 }
+function isStaticValue(type, e) {
+  while (e.kind === "cast" && !isByteType(e.type))
+    e = e.arg;
+  return foldConst(e) !== null || e.kind === "const" && typeof e.value === "string" || sizeOf(type) === 2 && addressConstant(e) !== null;
+}
 function addressConstant(n) {
-  while (n.kind === "unary" && n.op === "addr") {
-    if (n.arg.kind === "var")
-      return n.arg.name;
-    n = n.arg;
-  }
-  if (n.kind !== "var")
+  const a = pointerValue(n);
+  if (a === null)
     return null;
+  const symbol = asmSymbol(a.name);
+  return a.offset === 0 ? symbol : `${symbol}${a.offset > 0 ? "+" : ""}${a.offset}`;
+}
+function pointerValue(n) {
+  if (n.kind === "unary" && n.op === "addr")
+    return lvalueAddress(n.arg);
+  if (n.kind === "cast")
+    return isByteType(n.type) ? null : pointerValue(n.arg);
+  if (n.kind === "binary" && (n.op === "add" || n.op === "sub")) {
+    const swapped = n.op === "add" && !pointee(exprType(n.lhs));
+    const [pointer, index] = swapped ? [n.rhs, n.lhs] : [n.lhs, n.rhs];
+    const element = pointee(exprType(pointer));
+    const base = pointerValue(pointer);
+    const count = foldConst(index);
+    if (!element || !base || count === null)
+      return null;
+    return { ...base, offset: base.offset + Number(count) * sizeOf(element) * (n.op === "sub" ? -1 : 1) };
+  }
   const kind = exprType(n).kind;
-  return kind === "function" || kind === "array" ? n.name : null;
+  return kind === "function" || kind === "array" ? lvalueAddress(n) : null;
+}
+function lvalueAddress(n) {
+  if (n.kind === "var")
+    return { name: n.name, offset: 0 };
+  if (n.kind === "unary" && n.op === "deref")
+    return pointerValue(n.arg);
+  if (n.kind === "unary" && n.op === "addr")
+    return lvalueAddress(n.arg);
+  if (n.kind !== "member")
+    return null;
+  const struct = memberStruct(n);
+  const field = struct && findField(struct, n.field);
+  const base = n.arrow ? pointerValue(n.object) : lvalueAddress(n.object);
+  return field && base && { ...base, offset: base.offset + field.offset };
 }
 function emitScalarBytes(out, type, value) {
   const size = Math.max(sizeOf(type), 1);
