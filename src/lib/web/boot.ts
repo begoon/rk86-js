@@ -18,6 +18,7 @@ import { CanvasRenderer } from "./renderer.js";
 import { saveAs } from "./saver.js";
 import { Sound } from "./sound.js";
 import { loadActiveProfile } from "./profile_store.js";
+import { tape_file_problem } from "../core/rk86_tape_player.js";
 import { Tape } from "./tape.js";
 const elements = new Map();
 
@@ -624,10 +625,8 @@ export async function main(host: HostCallbacks) {
     machine.playTape = async (file: File) => {
         const content = new Uint8Array(await file.arrayBuffer());
         machine.stopTape();
-        if (content.length === 0) throw new Error("файл пуст");
-        if (String.fromCharCode(...content.slice(0, 4)) === "RIFF") {
-            throw new Error("это звукозапись WAV, а нужен файл с байтами ленты (.bin, .rk, .gam, .pki)");
-        }
+        const problem = tape_file_problem(content);
+        if (problem) throw new Error(problem);
         const player = tape.play(content);
         console.log(`воспроизводим ленту [${file.name}], ${content.length} байт`);
         ui.tapePlaying = true;

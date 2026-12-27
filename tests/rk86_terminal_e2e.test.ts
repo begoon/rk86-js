@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { rk86_check_sum } from "../src/lib/core/rk86_check_sum.js";
 
 // Compares two multi-line JSON strings line-by-line and throws with a readable
 // diff if they differ. The snapshot JSON is pretty-printed with one value per
@@ -27,12 +29,12 @@ function assertSnapshotsEqual(actual: string, expected: string, label = "line") 
     throw new Error(`snapshot mismatch:\n${diffs.join("\n")}`);
 }
 
-const TERMINAL = "src/lib/terminal/rk86_terminal.ts";
+const TERMINAL = join(import.meta.dir, "../src/lib/terminal/rk86_terminal.ts");
 
-function runTerminal(args: string[], timeoutMs: number): Promise<{ code: number | null; elapsedMs: number }> {
+function runTerminal(args: string[], timeoutMs: number, cwd?: string): Promise<{ code: number | null; elapsedMs: number }> {
     return new Promise((resolve, reject) => {
         const start = Date.now();
-        const child = spawn("bun", [TERMINAL, ...args], { stdio: ["ignore", "ignore", "pipe"] });
+        const child = spawn("bun", [TERMINAL, ...args], { stdio: ["ignore", "ignore", "pipe"], cwd });
         let stderr = "";
         child.stderr.on("data", (d) => (stderr += d.toString()));
         const killer = setTimeout(() => {
@@ -231,3 +233,58 @@ test("snapshot matches golden after M-command program entry and halt", async () 
         assertSnapshotMatchesGolden(snapshot, "tests/data/snapshot-command-m.json");
     });
 }, 60000);
+
+test("--tape: the monitor's I command loads a program, G runs it", async () => {
+    await withTmpDir(async (dir) => {
+        const tape = join(dir, "prog.rk");
+        const mem = join(dir, "mem.bin");
+        // 0100: mvi a, 5Ah; sta 0200h; hlt. Then the sync byte and the sum.
+        const code = [0x3e, 0x5a, 0x32, 0x00, 0x02, 0x76];
+        const sum = rk86_check_sum(code);
+        writeFileSync(tape, new Uint8Array([0x01, 0x00, 0x01, 0x05, ...code, 0, 0, 0xe6, sum >> 8, sum & 0xff]));
+        const args = ["--headless", "--turbo", "--exit-halt", "--timeout", "12", "--tape", tape];
+        const input = "KeyI,Enter,*5000,KeyG,Digit1,Digit0,Digit0,Enter";
+        const dump = ["--memory", mem, "--memory-from", "0x0200", "--memory-to", "0x0200"];
+        const result = await runTerminal([...args, "--input", input, ...dump], 20000);
+        expect(result.code).toBe(0);
+        expect(result.elapsedMs).toBeLessThan(8000);
+        expect(readFileSync(mem)[0]).toBe(0x5a);
+    });
+});
+
+test("--tape refuses a missing name and a WAV file", async () => {
+    await withTmpDir(async (dir) => {
+        const wav = join(dir, "tape.wav");
+        writeFileSync(wav, "RIFF1234WAVE");
+        const results = await Promise.all([
+            runTerminal(["--headless", "--timeout", "1", "--tape"], 10000),
+            runTerminal(["--headless", "--timeout", "1", "--tape", wav], 10000),
+        ]);
+        expect(results.map((result) => result.code)).toEqual([1, 1]);
+    });
+});
+
+test("tape output goes to new rk86-tape-N.bin files, which --tape loads back", async () => {
+    await withTmpDir(async (dir) => {
+        writeFileSync(join(dir, "rk86-tape-0.bin"), "mine");
+        // The first 16 bytes of the monitor ROM, recorded twice.
+        const save = "KeyO,KeyF,Digit8,Digit0,Digit0,Comma,KeyF,Digit8,Digit0,KeyF,Enter,*6000";
+        const halt = "KeyM,Enter,Digit7,Digit6,Enter,Period,KeyG,Digit0,Enter";
+        const base = ["--headless", "--turbo", "--timeout", "12"];
+        const first = await runTerminal([...base, "--exit-halt", "--input", `${save},${save},${halt}`], 20000, dir);
+        expect(first.code).toBe(0);
+        expect(readdirSync(dir).sort()).toEqual(["rk86-tape-0.bin", "rk86-tape-1.bin", "rk86-tape-2.bin"]);
+        expect(readFileSync(join(dir, "rk86-tape-0.bin"), "utf-8")).toBe("mine");
+        const [one, two] = [1, 2].map((i) => readFileSync(join(dir, `rk86-tape-${i}.bin`)));
+        expect(one.equals(two)).toBe(true);
+        expect([...one.subarray(0, 5)]).toEqual([0xe6, 0xf8, 0x00, 0xf8, 0x0f]);
+
+        // The ROM can't be written, so I loads the block with the offset
+        // 1000h: F800h + 1000h = 0800h.
+        const input = "KeyI,Digit1,Digit0,Digit0,Digit0,Enter,*6000," + halt;
+        const dump = ["--memory", "mem.bin", "--memory-from", "0x0800", "--memory-to", "0x080F"];
+        const second = await runTerminal([...base, "--exit-halt", "--tape", "rk86-tape-1.bin", "--input", input, ...dump], 20000, dir);
+        expect(second.code).toBe(0);
+        expect(readFileSync(join(dir, "mem.bin")).equals(one.subarray(5, 21))).toBe(true);
+    });
+}, 45000);

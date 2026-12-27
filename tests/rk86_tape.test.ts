@@ -97,6 +97,17 @@ test("port C is the keyboard's again after the tape", () => {
     expect(machine.memory.read(0x8002)).toBe(0xff);
 });
 
+test("an inserted tape waits until a program starts to read it", () => {
+    const { machine, tape } = new Rig();
+    tape.insert([0xe6]);
+    machine.memory.read(0x8002); // the keyboard's modifiers
+    expect(tape.player).toBeNull();
+    machine.memory.write(0xe008, 0x80); // DMA off, as the Monitor's F806 does
+    machine.memory.read(0x8002);
+    expect(tape.player?.played(machine.runner.total_ticks)).toBe(0);
+    expect(tape.inserted).toBeNull();
+});
+
 test("the Monitor's I command loads a .rk file from the tape", () => {
     const name = "lantern.rk";
     const file = FileParser.parse_rk86_binary(name, read(name));

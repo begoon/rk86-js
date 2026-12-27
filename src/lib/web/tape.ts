@@ -11,36 +11,50 @@ export class Tape implements TapeInterface {
     written_bytes: number[] = [];
     written_bytes_from_e6 = 0;
     output_block_count = 0;
+    // The terminal emulator replaces these two: it writes the file itself and
+    // keeps the messages off the screen.
+    report: (...args: unknown[]) => void = (...args) => console.log(...args);
+    save_file: (bytes: Uint8Array<ArrayBuffer>, count: number) => void = (bytes, count) =>
+        Tape.saveAs(new Blob([bytes], { type: "image/gif" }), `rk86-tape-${count}.bin`);
     output_timer: ReturnType<typeof setTimeout> | null = null;
     player: TapePlayer | null = null;
+    inserted: ArrayLike<number> | null = null;
 
     constructor(machine: Machine) {
         this.machine = machine;
     }
 
+    // Plays by itself once a program starts to read the tape: the Monitor
+    // turns the video DMA off first, and then polls port C.
+    insert(content: ArrayLike<number>): void {
+        this.inserted = content;
+    }
+
     play(content: ArrayLike<number>): TapePlayer {
+        this.inserted = null;
         this.player = new TapePlayer(content, this.machine.runner.total_ticks);
         return this.player;
     }
 
     stop(): void {
         this.player = null;
+        this.inserted = null;
     }
 
-    read_bit = (): number | undefined => this.player?.level(this.machine.runner.total_ticks);
+    read_bit = (): number | undefined => {
+        if (this.inserted && this.machine.memory.tape_8002_as_output) this.play(this.inserted);
+        return this.player?.level(this.machine.runner.total_ticks);
+    };
 
     save(bytes: number[]): void {
-        const binary = new Uint8Array(bytes);
-        const blob = new Blob([binary], { type: "image/gif" });
-        const filename = `rk86-tape-${this.output_block_count}.bin`;
-        Tape.saveAs(blob, filename);
+        this.save_file(new Uint8Array(bytes), this.output_block_count);
         this.output_block_count += 1;
     }
 
     log(bytes: number[]): void {
         for (let i = 0; i < bytes.length; i += 16) {
             const line = bytes.slice(i, i + 16);
-            console.log(
+            this.report(
                 i.toString(16).padStart(4, "0").toUpperCase() + ":",
                 line.map((byte) => byte.toString(16).padStart(2, "0")).join(" "),
             );
@@ -59,13 +73,22 @@ export class Tape implements TapeInterface {
         ui.hightlight_written_bytes(false);
     };
 
+    // Saves the recording once nothing has been written for `ticks`. The timer
+    // in write_bit does it by the wall clock, which is late in turbo mode.
+    flush_if_idle(ticks: number): void {
+        if (this.written_bytes.length === 0) return;
+        if (this.machine.runner.total_ticks - this.previous_bit_ticks >= ticks) this.flush();
+    }
+
     flush = (): void => {
+        if (this.output_timer) clearTimeout(this.output_timer);
+        this.output_timer = null;
         const sync_byte_index = this.written_bytes.findIndex((byte) => byte === 0xe6);
         if (sync_byte_index === -1) {
-            console.error("sync byte E6 is not found");
+            this.report("sync byte E6 is not found");
             this.log(this.written_bytes);
         } else {
-            console.log(`${sync_byte_index} bytes before sync byte`);
+            this.report(`${sync_byte_index} bytes before sync byte`);
             const bytes = this.written_bytes.slice(sync_byte_index);
             this.log(bytes);
             this.save(bytes);
@@ -80,7 +103,7 @@ export class Tape implements TapeInterface {
         if (time > 10000) {
             // If there is no writes in ~5ms, reset the buffer, current
             // current_byte and bit counter.
-            console.log("reset tape buffer due to timeout");
+            this.report("reset tape buffer due to timeout");
             this.write_ended();
         }
 

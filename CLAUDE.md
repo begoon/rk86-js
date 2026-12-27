@@ -91,7 +91,9 @@ src/lib/terminal/   — terminal emulator (Node.js/Bun, Unicode screen
                       rendering; --headless, --turbo, --timeout,
                       --exit-halt, --exit-address, --screen,
                       --memory[-from|-to], --snapshot,
-                      --input "Key…[,*ms…]", -g <addr> (CPU jump),
+                      --input "Key…[,*ms…]", --tape <file> (plays when
+                      a program starts to read the tape),
+                      -g <addr> (CPU jump),
                       -G <addr> (route through monitor G command)
                       for e2e testing; terminal_debug.ts adds
                       --break/--watch <exprs> (stop, print reason,

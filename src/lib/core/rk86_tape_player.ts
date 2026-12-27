@@ -22,6 +22,15 @@ export function tape_image(content: ArrayLike<number>): number[] {
     return [...new Array(LEADER).fill(0), SYNC, ...data, ...new Array(TRAILER).fill(0)];
 }
 
+// Why a file can't be played, or undefined when it can.
+export function tape_file_problem(content: ArrayLike<number>): string | undefined {
+    if (content.length === 0) return "файл пуст";
+    if (String.fromCharCode(...Array.from(content).slice(0, 4)) === "RIFF") {
+        return "это звукозапись WAV, а нужен файл с байтами ленты (.bin, .rk, .gam, .pki)";
+    }
+    return undefined;
+}
+
 export class TapePlayer {
     readonly length: number;
     private readonly image: number[];

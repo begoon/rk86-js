@@ -3,7 +3,7 @@
 
 import { asm, AsmError } from "asm8080";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import pkg from "../../../packages/rk86/package.json";
@@ -29,6 +29,7 @@ import { Runner } from "../core/rk86_runner.js";
 import { Screen } from "../core/rk86_screen.js";
 import { decode_screen, vg75_ends_screen } from "../core/rk86_screen_cells.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
+import { tape_file_problem } from "../core/rk86_tape_player.js";
 import { Tape } from "../web/tape.js";
 import { asm_to_rk } from "./asm_rk.js";
 import { setupTerminalDebug, terminalDebugWanted, type TerminalDebugOptions } from "./terminal_debug.js";
@@ -229,7 +230,7 @@ const KEY_MAP: Record<string, string> = {
     "\x1b[21~": "F10",
 };
 
-function setupKeyboard(keyboard: Keyboard) {
+function setupKeyboard(keyboard: Keyboard, onExit: () => void) {
     if (!process.stdin.isTTY) return;
 
     process.stdin.setRawMode(true);
@@ -239,6 +240,7 @@ function setupKeyboard(keyboard: Keyboard) {
     process.stdin.on("data", (data: string) => {
         // Ctrl+C to exit
         if (data === "\x03") {
+            onExit();
             process.stdout.write("\x1b[?25h"); // show cursor
             process.stdout.write("\x1b[2J\x1b[H"); // clear screen
             process.exit(0);
@@ -351,6 +353,22 @@ async function fetchFile(name: string): Promise<number[]> {
     return Array.from(data);
 }
 
+// Writes a recorded tape to the first free rk86-tape-N.bin in the current
+// directory; existing files stay as they are.
+function saveTape(bytes: Uint8Array): string {
+    for (let i = 0; ; i++) {
+        const name = `rk86-tape-${i}.bin`;
+        try {
+            writeFileSync(name, bytes, { flag: "wx" });
+            return name;
+        } catch (e) {
+            if ((e as NodeJS.ErrnoException).code === "EEXIST") continue;
+            console.error(`ошибка: лента не сохранена: ${(e as Error).message}`);
+            return "-";
+        }
+    }
+}
+
 // --- Help and file listing ---
 
 function printHelp() {
@@ -385,6 +403,10 @@ function printHelp() {
   --trace-limit <n>        не больше n строк трассы (по умолчанию 1000000)
   --input <seq>            инъекция клавиш (через запятую): KeyA,Digit1,Enter,...
                            токен *N задаёт паузу N мс (например *200)
+  --tape <файл>            лента в магнитофоне (.rk, .gam, .pki, rk86-tape-N.bin):
+                           играет, когда программа начнёт читать ленту
+                           (запись на ленту сохраняется в rk86-tape-N.bin
+                           в текущем каталоге)
   --color <0|1|2|3>        режим цвета: 0=ч/б (по умолчанию), 1=Толкалин,
                            2=Акименко, 3=Апогей
   --online                 открыть в онлайн-эмуляторе rk86.ru (.asm собирается в .rk)
@@ -398,6 +420,7 @@ function printHelp() {
   bunx rk86 --exit-address prog.bin  выход при JMP FFFEh
   bunx rk86 --exit-halt prog.asm     собрать и запустить .asm файл
   bunx rk86 -g 0x100 prog.bin        запуск с адреса 100h
+  bunx rk86 --tape prog.rk           лента для команды I монитора
 
 Управление:
   Ctrl+C       выход
@@ -535,6 +558,12 @@ async function main() {
     const goViaMonitor = arg(args, "-G", undefined, addrRe, parseAddr) as number | undefined;
     const colorIdx = (arg(args, "--color", "0", /^[0-3]$/, (v) => parseInt(v, 10)) as number | undefined) ?? 0;
     const colorMode: ColorMode = COLOR_MODES[colorIdx];
+    const tapeWanted = args.includes("--tape");
+    const tapeFile = arg(args, "--tape") as string | undefined;
+    if (tapeWanted && tapeFile === undefined) {
+        console.error("ошибка: --tape требует имя файла");
+        process.exit(1);
+    }
     let inputSeq = arg(args, "--input") as string | undefined;
     if (goViaMonitor !== undefined) {
         const hex = goViaMonitor.toString(16).toUpperCase();
@@ -571,7 +600,24 @@ async function main() {
     machine.cpu = new I8080(machine);
     machine.screen = new Screen(machine);
     machine.screen.color_mode = colorMode;
-    machine.tape = new Tape(machine);
+    const tape = new Tape(machine);
+    machine.tape = tape;
+    const savedTapes: string[] = [];
+    tape.report = () => {};
+    tape.save_file = (bytes) => {
+        const name = saveTape(bytes);
+        savedTapes.push(name);
+        if (headless) console.log(`лента сохранена: ${name}`);
+    };
+    if (tapeFile !== undefined) {
+        const content = await fetchFile(tapeFile);
+        const problem = tape_file_problem(content);
+        if (problem) {
+            console.error(`ошибка: ${tapeFile}: ${problem}`);
+            process.exit(1);
+        }
+        tape.insert(content);
+    }
     machine.runner = new Runner(machine);
 
     machine.memory.update_ruslat = machine.ui.update_ruslat;
@@ -628,7 +674,7 @@ async function main() {
     if (!headless) {
         process.stdout.write("\x1b[?25l"); // hide cursor
         process.stdout.write("\x1b[2J"); // clear screen
-        setupKeyboard(keyboard);
+        setupKeyboard(keyboard, () => tape.flush_if_idle(0));
     } else {
         process.on("SIGINT", () => doExit(null));
     }
@@ -640,6 +686,7 @@ async function main() {
     const doExit = async (message: string | null) => {
         if (exiting) return;
         exiting = true;
+        tape.flush_if_idle(0);
         if (screenFile) await writeFile(screenFile, dumpScreen(machine));
         if (memoryFile) await writeFile(memoryFile, new Uint8Array(machine.memory.buf.slice(memoryFrom, memoryTo + 1)));
         if (snapshotFile) await writeFile(snapshotFile, rk86_snapshot(machine, pkg.version));
@@ -648,6 +695,7 @@ async function main() {
             console.log();
             console.log(message);
         }
+        if (!headless) for (const name of savedTapes) console.log(`лента сохранена: ${name}`);
         process.exit(0);
     };
 
@@ -727,6 +775,7 @@ async function main() {
         turbo,
         on_batch_complete: () => {
             const now = machine.runner.total_ticks;
+            tape.flush_if_idle(machine.runner.FREQ);
             while (tickEvents.length > 0 && tickEvents[0].at_ticks <= now) {
                 tickEvents.shift()!.action();
             }
