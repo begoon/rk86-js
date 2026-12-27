@@ -1,3 +1,107 @@
+// src/frontend/lex.ts
+class ParserError extends Error {
+  fileName;
+  line;
+  column;
+  constructor(message, fileName, line, column) {
+    super(`${fileName}:${line}:${column}: ${message}`);
+    this.fileName = fileName;
+    this.line = line;
+    this.column = column;
+  }
+}
+
+class Lex {
+  pp;
+  buffer = [];
+  cursor = 0;
+  constructor(pp) {
+    this.pp = pp;
+  }
+  get token() {
+    return this.at(0);
+  }
+  get kind() {
+    return this.at(0).kind;
+  }
+  get text() {
+    return this.at(0).text;
+  }
+  get line() {
+    return this.at(0).line;
+  }
+  get column() {
+    return this.at(0).column;
+  }
+  get fileName() {
+    return this.at(0).fileName;
+  }
+  at(offset) {
+    while (this.buffer.length <= this.cursor + offset) {
+      this.buffer.push(this.pp.next());
+    }
+    return this.buffer[this.cursor + offset];
+  }
+  advance() {
+    this.cursor++;
+  }
+  atEnd() {
+    return this.at(0).kind === "eof";
+  }
+  ifText(text) {
+    if (this.at(0).text === text) {
+      this.advance();
+      return true;
+    }
+    return false;
+  }
+  needText(text) {
+    if (!this.ifText(text))
+      this.throwUnexpected(`expected '${text}'`);
+  }
+  ifKind(kind) {
+    if (this.at(0).kind === kind) {
+      this.advance();
+      return true;
+    }
+    return false;
+  }
+  ifIdent() {
+    if (this.at(0).kind !== "ident")
+      return null;
+    const t = this.at(0).text;
+    this.advance();
+    return t;
+  }
+  needIdent() {
+    const id = this.ifIdent();
+    if (id === null)
+      this.throwUnexpected("expected identifier");
+    return id;
+  }
+  ifInteger() {
+    if (this.at(0).kind !== "integer")
+      return null;
+    const v = this.at(0).integer ?? 0n;
+    this.advance();
+    return v;
+  }
+  peekText(text, offset = 0) {
+    return this.at(offset).text === text;
+  }
+  peekIdent(name, offset = 0) {
+    const t = this.at(offset);
+    return t.kind === "ident" && t.text === name;
+  }
+  throwHere(message) {
+    throw new ParserError(message, this.at(0).fileName, this.at(0).line, this.at(0).column);
+  }
+  throwUnexpected(expected) {
+    const t = this.at(0);
+    this.throwHere(`${expected}, got '${t.text || t.kind}'`);
+  }
+}
+
 // src/frontend/types.ts
 var INT = { kind: "base", base: "int" };
 var UINT = { kind: "base", base: "uint" };
@@ -287,6 +391,143 @@ function literalBase(octalOrHex, v, unsigned, longs) {
   return v > INT_MAX || longs === 1 ? "long" : "int";
 }
 
+// src/frontend/walk.ts
+function childNodes(n) {
+  switch (n.kind) {
+    case "block":
+      return [...n.stmts];
+    case "if":
+      return n.else ? [n.cond, n.then, n.else] : [n.cond, n.then];
+    case "while":
+      return [n.cond, n.body];
+    case "do":
+      return [n.body, n.cond];
+    case "for":
+      return [n.init, n.cond, n.step, n.body].filter((x) => x !== null);
+    case "return":
+      return n.value ? [n.value] : [];
+    case "assign":
+    case "compound":
+      return [n.target, n.value];
+    case "init":
+      return initializerExprs(n.value);
+    case "unary":
+      return [n.arg];
+    case "cast":
+      return [n.arg];
+    case "binary":
+      return [n.lhs, n.rhs];
+    case "ternary":
+      return [n.cond, n.then, n.else];
+    case "call":
+      return [n.target, ...n.args];
+    case "member":
+      return [n.object];
+    case "switch":
+      return [n.expr, n.body];
+    case "case":
+      return [n.value];
+    case "load":
+      return [n.target];
+    case "pushPop":
+      return [...n.regs, n.body];
+    default:
+      return [];
+  }
+}
+function initializerExprs(init) {
+  return init.kind === "expr" ? [init.expr] : init.items.flatMap(initializerExprs);
+}
+function someNode(n, predicate) {
+  return predicate(n) || childNodes(n).some((c) => someNode(c, predicate));
+}
+function collectReferencedNames(program) {
+  const names = new Set;
+  const visit = (n) => {
+    if (n.kind === "var")
+      names.add(n.name);
+    childNodes(n).forEach(visit);
+  };
+  for (const f of program.functions)
+    if (f.body)
+      visit(f.body);
+  for (const g of program.globals)
+    if (g.initializer)
+      initializerExprs(g.initializer).forEach(visit);
+  return names;
+}
+function isExternDeclaration(v) {
+  return v.storage === "extern" && v.initializer === null;
+}
+
+// src/frontend/check.ts
+function checkProgram(program) {
+  const defined = program.functions.filter((f) => f.body !== null);
+  for (const f of defined)
+    checkStructParameters(f);
+  checkRecursion(defined);
+}
+function checkStructParameters(f) {
+  for (const p of f.params) {
+    if (p.type.kind === "struct")
+      fail(p.pos, `struct parameter '${p.name}' by value is not supported, pass a pointer`);
+  }
+  for (const { args } of callsIn(f.body)) {
+    for (const arg of args) {
+      if (exprType(arg).kind === "struct")
+        fail(arg.pos, "struct argument by value is not supported, pass a pointer");
+    }
+  }
+}
+function checkRecursion(functions) {
+  const calls = new Map(functions.map((f) => [f.name, directCalls(f)]));
+  for (const f of functions) {
+    if (f.storage !== "global" || f.params.length + f.locals.length === 0)
+      continue;
+    const cycle = findCycle(f.name, calls);
+    if (cycle === null)
+      continue;
+    const path = [f.name, ...cycle.map(({ name }) => name)].join(" -> ");
+    fail(cycle[0].pos, `recursion in __global function '${f.name}' (${path}), declare it __stack or compile with -S`);
+  }
+}
+function findCycle(start, calls) {
+  const seen = new Set;
+  const queue = [[]];
+  for (const path of queue) {
+    for (const call of calls.get(path.at(-1)?.name ?? start) ?? []) {
+      if (call.name === start)
+        return [...path, call];
+      if (seen.has(call.name))
+        continue;
+      seen.add(call.name);
+      queue.push([...path, call]);
+    }
+  }
+  return null;
+}
+function directCalls(f) {
+  return callsIn(f.body).flatMap((call) => {
+    const name = calledName(call);
+    return name === null ? [] : [{ name, pos: call.pos }];
+  });
+}
+function calledName(call) {
+  let target = call.target;
+  while (target.kind === "unary" && (target.op === "deref" || target.op === "addr"))
+    target = target.arg;
+  if (target.kind !== "var")
+    return null;
+  return target.resolved === null || target.resolved.type.kind === "function" ? target.name : null;
+}
+function callsIn(n) {
+  const inner = childNodes(n).flatMap(callsIn);
+  return n.kind === "call" ? [n, ...inner] : inner;
+}
+function fail(pos, message) {
+  throw new ParserError(message, pos.file, pos.line, pos.column);
+}
+
 // src/frontend/initializer.ts
 var ZERO = { kind: "list", items: [] };
 function normalizeInitializer(type, init, fail) {
@@ -404,179 +645,6 @@ function initializerLeaves(type, init, offset = 0) {
     return init.items.flatMap((item, i) => initializerLeaves(fields[i].type, item, offset + fields[i].offset));
   }
   return [];
-}
-
-// src/frontend/walk.ts
-function childNodes(n) {
-  switch (n.kind) {
-    case "block":
-      return [...n.stmts];
-    case "if":
-      return n.else ? [n.cond, n.then, n.else] : [n.cond, n.then];
-    case "while":
-      return [n.cond, n.body];
-    case "do":
-      return [n.body, n.cond];
-    case "for":
-      return [n.init, n.cond, n.step, n.body].filter((x) => x !== null);
-    case "return":
-      return n.value ? [n.value] : [];
-    case "assign":
-    case "compound":
-      return [n.target, n.value];
-    case "init":
-      return initializerExprs(n.value);
-    case "unary":
-      return [n.arg];
-    case "cast":
-      return [n.arg];
-    case "binary":
-      return [n.lhs, n.rhs];
-    case "ternary":
-      return [n.cond, n.then, n.else];
-    case "call":
-      return [n.target, ...n.args];
-    case "member":
-      return [n.object];
-    case "switch":
-      return [n.expr, n.body];
-    case "case":
-      return [n.value];
-    case "load":
-      return [n.target];
-    case "pushPop":
-      return [...n.regs, n.body];
-    default:
-      return [];
-  }
-}
-function initializerExprs(init) {
-  return init.kind === "expr" ? [init.expr] : init.items.flatMap(initializerExprs);
-}
-function someNode(n, predicate) {
-  return predicate(n) || childNodes(n).some((c) => someNode(c, predicate));
-}
-function collectReferencedNames(program) {
-  const names = new Set;
-  const visit = (n) => {
-    if (n.kind === "var")
-      names.add(n.name);
-    childNodes(n).forEach(visit);
-  };
-  for (const f of program.functions)
-    if (f.body)
-      visit(f.body);
-  for (const g of program.globals)
-    if (g.initializer)
-      initializerExprs(g.initializer).forEach(visit);
-  return names;
-}
-function isExternDeclaration(v) {
-  return v.storage === "extern" && v.initializer === null;
-}
-
-// src/frontend/lex.ts
-class ParserError extends Error {
-  fileName;
-  line;
-  column;
-  constructor(message, fileName, line, column) {
-    super(`${fileName}:${line}:${column}: ${message}`);
-    this.fileName = fileName;
-    this.line = line;
-    this.column = column;
-  }
-}
-
-class Lex {
-  pp;
-  buffer = [];
-  cursor = 0;
-  constructor(pp) {
-    this.pp = pp;
-  }
-  get token() {
-    return this.at(0);
-  }
-  get kind() {
-    return this.at(0).kind;
-  }
-  get text() {
-    return this.at(0).text;
-  }
-  get line() {
-    return this.at(0).line;
-  }
-  get column() {
-    return this.at(0).column;
-  }
-  get fileName() {
-    return this.at(0).fileName;
-  }
-  at(offset) {
-    while (this.buffer.length <= this.cursor + offset) {
-      this.buffer.push(this.pp.next());
-    }
-    return this.buffer[this.cursor + offset];
-  }
-  advance() {
-    this.cursor++;
-  }
-  atEnd() {
-    return this.at(0).kind === "eof";
-  }
-  ifText(text) {
-    if (this.at(0).text === text) {
-      this.advance();
-      return true;
-    }
-    return false;
-  }
-  needText(text) {
-    if (!this.ifText(text))
-      this.throwUnexpected(`expected '${text}'`);
-  }
-  ifKind(kind) {
-    if (this.at(0).kind === kind) {
-      this.advance();
-      return true;
-    }
-    return false;
-  }
-  ifIdent() {
-    if (this.at(0).kind !== "ident")
-      return null;
-    const t = this.at(0).text;
-    this.advance();
-    return t;
-  }
-  needIdent() {
-    const id = this.ifIdent();
-    if (id === null)
-      this.throwUnexpected("expected identifier");
-    return id;
-  }
-  ifInteger() {
-    if (this.at(0).kind !== "integer")
-      return null;
-    const v = this.at(0).integer ?? 0n;
-    this.advance();
-    return v;
-  }
-  peekText(text, offset = 0) {
-    return this.at(offset).text === text;
-  }
-  peekIdent(name, offset = 0) {
-    const t = this.at(offset);
-    return t.kind === "ident" && t.text === name;
-  }
-  throwHere(message) {
-    throw new ParserError(message, this.at(0).fileName, this.at(0).line, this.at(0).column);
-  }
-  throwUnexpected(expected) {
-    const t = this.at(0);
-    this.throwHere(`${expected}, got '${t.text || t.kind}'`);
-  }
 }
 
 // node:path
@@ -3712,6 +3780,7 @@ __o_call_bc:
 
 // src/codegen/i8080/compile.ts
 function compileProgram(p, options = {}) {
+  checkProgram(p);
   p = linkBuiltins(p);
   const out = new Emitter(new SymbolNames(programNames(p)));
   const warnings = [];
@@ -4762,14 +4831,11 @@ function compileSwitch(out, n, warnings) {
   out.label(endLabel);
 }
 function compileCall(out, n, warnings) {
-  let target = n.target;
-  while (target.kind === "unary" && (target.op === "deref" || target.op === "addr"))
-    target = target.arg;
-  if (target.kind !== "var" || target.resolved !== null && target.resolved.type.kind !== "function") {
+  const name = calledName(n);
+  if (name === null) {
     compileIndirectCall(out, n, warnings);
     return;
   }
-  const name = target.name;
   out.noteReference(name);
   const callee = out.findFunction(name);
   const frame = callee?.storage === "stack" ? frameLayout(callee) : null;
@@ -4778,7 +4844,7 @@ function compileCall(out, n, warnings) {
     out.instruction("LHLD", addr);
     out.instruction("PUSH", "H");
   }
-  const paramTypes = callee?.params.map((p) => p.type) ?? calledFunctionType(target)?.params ?? [];
+  const paramTypes = callee?.params.map((p) => p.type) ?? calledFunctionType(n.target)?.params ?? [];
   compileArguments(out, name, callee?.variadic ?? false, paramTypes, n.args, warnings);
   out.instruction("CALL", out.names.label(name));
   if (savedWords.length > 0) {
