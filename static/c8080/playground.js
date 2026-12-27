@@ -38,6 +38,9 @@ function sizeOf(t) {
 function isByteType(t) {
   return t.kind === "base" && BASE_SIZES[t.base] === 1;
 }
+function isWideType(t) {
+  return t.kind === "base" && (t.base === "long" || t.base === "ulong" || t.base === "llong" || t.base === "ullong");
+}
 function isUnsignedType(t) {
   return t.kind === "base" ? UNSIGNED.has(t.base) : true;
 }
@@ -285,14 +288,19 @@ function literalBase(octalOrHex, v, unsigned, longs) {
 }
 
 // src/frontend/initializer.ts
+var ZERO = { kind: "list", items: [] };
 function normalizeInitializer(type, init, fail) {
   if (type.kind !== "array" && type.kind !== "struct") {
     if (init.kind === "expr")
       return init;
+    const [item] = init.items;
+    if (!item)
+      return fail("empty scalar initializer");
+    if (item.path.length > 0)
+      fail("designator in initializer for a scalar");
     if (init.items.length > 1)
       fail("excess elements in initializer");
-    const [item] = init.items;
-    return item ? normalizeInitializer(type, item, fail) : fail("empty scalar initializer");
+    return normalizeInitializer(type, item.value, fail);
   }
   if (init.kind === "expr") {
     if (type.kind === "array" && !isStringFor(type, init))
@@ -300,31 +308,68 @@ function normalizeInitializer(type, init, fail) {
     return init;
   }
   const [first] = init.items;
-  if (init.items.length === 1 && first && isStringFor(type, first))
-    return first;
+  if (init.items.length === 1 && first && first.path.length === 0 && isStringFor(type, first.value)) {
+    return normalizeInitializer(type, first.value, fail);
+  }
   const cursor = { items: init.items, next: 0 };
-  const list = takeElements(type, cursor, fail);
+  const elements = takeElements(type, cursor, [], null, fail);
   if (cursor.next < init.items.length)
     fail("excess elements in initializer");
-  return list;
+  return { kind: "list", items: elements };
 }
-function takeElements(type, cursor, fail) {
-  const elements = [];
-  const limit = type.kind === "array" ? type.length ?? Infinity : structFields(type, fail).length;
-  while (elements.length < limit && cursor.next < cursor.items.length) {
+function takeElements(type, cursor, elements, path, fail) {
+  const braced = path === null;
+  const isUnion = type.kind === "struct" && isUnionType(type);
+  const limit = type.kind === "array" ? type.length ?? Infinity : isUnion ? 1 : structFields(type, fail).length;
+  let index = 0;
+  let pending = path;
+  while (cursor.next < cursor.items.length) {
     const item = cursor.items[cursor.next];
-    const element = type.kind === "array" ? type.of : structFields(type, fail)[elements.length].type;
-    if (item.kind === "list" || fitsWhole(element, item)) {
+    if (!braced && pending === null && item.path.length > 0)
+      break;
+    const [designator, ...rest] = pending ?? item.path;
+    pending = null;
+    if (designator)
+      index = designatedIndex(type, designator, fail);
+    else if (index >= limit)
+      break;
+    const element = type.kind === "array" ? type.of : structFields(type, fail)[index].type;
+    if (isUnion)
+      elements.length = 0;
+    while (elements.length <= index)
+      elements.push(ZERO);
+    if (rest.length === 0 && (item.value.kind === "list" || fitsWhole(element, item.value))) {
       cursor.next++;
-      elements.push(normalizeInitializer(element, item, fail));
+      elements[index] = normalizeInitializer(element, item.value, fail);
     } else {
+      if (element.kind !== "array" && element.kind !== "struct")
+        fail("designator in initializer for a scalar");
       const before = cursor.next;
-      elements.push(takeElements(element, cursor, fail));
+      const current = elements[index];
+      const inner = current.kind === "list" ? [...current.items] : [];
+      elements[index] = { kind: "list", items: takeElements(element, cursor, inner, rest, fail) };
       if (cursor.next === before)
         fail("invalid initializer");
     }
+    index++;
   }
-  return { kind: "list", items: elements };
+  return elements;
+}
+function designatedIndex(type, designator, fail) {
+  if (designator.kind === "field") {
+    if (type.kind !== "struct")
+      return fail("field name not in struct or union initializer");
+    const index = structFields(type, fail).findIndex((f) => f.name === designator.field);
+    return index < 0 ? fail(`unknown field '${designator.field}' in initializer`) : index;
+  }
+  if (type.kind !== "array")
+    return fail("array index in non-array initializer");
+  if (designator.index === null)
+    return fail("array index in initializer is not constant");
+  if (designator.index < 0n || designator.index >= BigInt(type.length ?? 65536)) {
+    return fail("array index in initializer exceeds array bounds");
+  }
+  return Number(designator.index);
 }
 function fitsWhole(type, item) {
   if (type.kind === "array")
@@ -335,10 +380,10 @@ function isStringFor(type, init) {
   return type.kind === "array" && isByteType(type.of) && init.kind === "expr" && init.expr.kind === "const" && typeof init.expr.value === "string";
 }
 function structFields(type, fail) {
-  if (type.kind !== "struct" || type.fields === null)
-    return fail("initializer for an incomplete type");
-  const isUnion = type.fields.length > 1 && type.fields[1].offset === 0;
-  return isUnion ? type.fields.slice(0, 1) : type.fields;
+  return type.kind === "struct" && type.fields !== null ? type.fields : fail("initializer for an incomplete type");
+}
+function isUnionType(type) {
+  return type.fields !== null && type.fields.length > 1 && type.fields[1].offset === 0;
 }
 function completeArray(type, init) {
   if (type.kind !== "array" || type.length !== null || init === null)
@@ -2692,23 +2737,34 @@ class Parser {
     return normalizeInitializer(type, this.parseInitializer(), (message) => this.lex.throwHere(message));
   }
   parseInitializer() {
-    if (this.lex.ifText("{")) {
-      const items = [];
-      if (!this.lex.ifText("}")) {
-        for (;; ) {
-          items.push(this.parseInitializer());
-          if (this.lex.ifText(",")) {
-            if (this.lex.ifText("}"))
-              break;
-            continue;
-          }
-          this.lex.needText("}");
-          break;
-        }
-      }
-      return { kind: "list", items };
+    if (!this.lex.ifText("{"))
+      return { kind: "expr", expr: this.parseAssign() };
+    const items = [];
+    while (!this.lex.ifText("}")) {
+      const path = this.parseDesignators();
+      items.push({ path, value: this.parseInitializer() });
+      if (this.lex.ifText(","))
+        continue;
+      this.lex.needText("}");
+      break;
     }
-    return { kind: "expr", expr: this.parseAssign() };
+    return { kind: "list", items };
+  }
+  parseDesignators() {
+    const path = [];
+    for (;; ) {
+      if (this.lex.ifText("[")) {
+        path.push({ kind: "index", index: foldConst(this.parseTernary()) });
+        this.lex.needText("]");
+      } else if (this.lex.ifText(".")) {
+        path.push({ kind: "field", field: this.lex.needIdent() });
+      } else {
+        break;
+      }
+    }
+    if (path.length > 0)
+      this.lex.needText("=");
+    return path;
   }
   parseSwitch() {
     const pos = this.pos();
@@ -3129,9 +3185,10 @@ function decodeEscapes(text) {
 }
 
 // src/runtime/printf.ts
+var VA_ARGS_WORDS = 16;
 var PRINTF_SOURCE = `
 // Auto-generated by c8080-js: mini printf/sprintf runtime.
-int __va_args[8];
+int __va_args[${VA_ARGS_WORDS}];
 char *__printf_out_ptr;
 
 int __printf_putchar(int c) {
@@ -3161,6 +3218,30 @@ int __printf_putint(int val) {
     return 0;
 }
 
+#ifdef __PRINTF_LONG
+int __printf_putulong(unsigned long rest) {
+    char buf[10];
+    int j;
+    j = 0;
+    do {
+        buf[j] = '0' + (int)(rest % 10);
+        j = j + 1;
+        rest = rest / 10;
+    } while (rest != 0);
+    while (j > 0) {
+        j = j - 1;
+        __printf_putchar(buf[j]);
+    }
+    return 0;
+}
+
+int __printf_putlong(long val) {
+    if (val < 0) { __printf_putchar('-'); val = -val; }
+    __printf_putulong(val);
+    return 0;
+}
+#endif
+
 int __printf_core(char *fmt) {
     int i;
     int c;
@@ -3183,6 +3264,14 @@ int __printf_core(char *fmt) {
             while (*s != 0) { __printf_putchar(*s); s = s + 1; }
         }
         else if (c == 'c') { __printf_putchar(__va_args[i]); i = i + 1; }
+#ifdef __PRINTF_LONG
+        else if (c == 'l' && (*fmt == 'd' || *fmt == 'u')) {
+            if (*fmt == 'd') __printf_putlong(*(long*)&__va_args[i]);
+            else __printf_putulong(*(long*)&__va_args[i]);
+            fmt = fmt + 1;
+            i = i + 2;
+        }
+#endif
         else if (c == '%') { __printf_putchar('%'); }
         else { __printf_putchar('%'); __printf_putchar(c); }
     }
@@ -3218,7 +3307,8 @@ function linkBuiltins(program) {
     const needs = provides.some((n) => called.has(n) && !defined.has(n));
     if (!needs)
       continue;
-    const sub = parseEmbedded(source);
+    const sub = parseEmbedded(passesLong(program) ? `#define __PRINTF_LONG
+${source}` : source);
     for (const f of sub.functions) {
       if (defined.has(f.name))
         continue;
@@ -3233,6 +3323,9 @@ function linkBuiltins(program) {
   }
   return { ...program, functions: extraFns, globals: extraGlobals };
 }
+function passesLong(program) {
+  return program.functions.some((f) => f.body !== null && someNode(f.body, (n) => n.kind === "call" && n.target.kind === "var" && (n.target.name === "printf" || n.target.name === "sprintf") && n.args.some((arg) => isWideType(exprType(arg)))));
+}
 function parseEmbedded(source) {
   const fs = new MemoryFileSystem({ "/__builtin.c": source });
   const pp = new Preprocessor({ fs });
@@ -3240,10 +3333,387 @@ function parseEmbedded(source) {
   return new Parser(new Lex(pp)).parseProgram();
 }
 
+// src/codegen/i8080/long.ts
+var RAL = ["E", "D"].map((r) => `
+    MOV   A,${r}
+    RAL
+    MOV   ${r},A`).join("");
+var RAR = ["D", "E", "H", "L"].map((r) => `
+    MOV   A,${r}
+    RAR
+    MOV   ${r},A`).join("");
+function bytewise(name, low, high = low) {
+  return `
+${name}:
+    MOV   B,H
+    MOV   C,L
+    POP   H
+    XTHL
+    MOV   A,L
+    ${low}   C
+    MOV   C,A
+    MOV   A,H
+    ${high}   B
+    MOV   B,A
+    POP   H
+    XTHL
+    MOV   A,L
+    ${high}   E
+    MOV   E,A
+    MOV   A,H
+    ${high}   D
+    MOV   D,A
+    MOV   H,B
+    MOV   L,C
+    RET
+`;
+}
+function less(name, signed) {
+  return `
+${name}:
+    MOV   B,H
+    MOV   C,L
+    POP   H
+    XTHL
+    MOV   A,L
+    SUB   C
+    MOV   A,H
+    SBB   B
+    POP   H
+    XTHL
+    MOV   A,L
+    SBB   E
+    MOV   A,H
+    SBB   D${signed ? `
+    RAR
+    XRA   H
+    XRA   D
+    RAL` : ""}
+    RET
+`;
+}
+function shift(name, step) {
+  return `
+${name}:
+    MOV   A,L
+    POP   B
+    POP   H
+    POP   D
+    PUSH  B
+    ANI   31
+    RZ
+    MOV   B,A
+.L32shift:${step}
+    DCR   B
+    JNZ   .L32shift
+    RET
+`;
+}
+var LONG_HELPERS = {
+  __o_load_32: `
+__o_load_32:
+    MOV   E,M
+    INX   H
+    MOV   D,M
+    INX   H
+    MOV   A,M
+    INX   H
+    MOV   H,M
+    MOV   L,A
+    XCHG
+    RET
+`,
+  __o_store_32: `
+__o_store_32:
+    MOV   B,H
+    MOV   C,L
+    POP   H
+    XTHL
+    MOV   M,C
+    INX   H
+    MOV   M,B
+    INX   H
+    MOV   M,E
+    INX   H
+    MOV   M,D
+    MOV   H,B
+    MOV   L,C
+    RET
+`,
+  __o_store_64: `
+__o_store_64:
+    MOV   B,H
+    MOV   C,L
+    POP   H
+    XTHL
+    MOV   M,C
+    INX   H
+    MOV   M,B
+    INX   H
+    MOV   M,E
+    INX   H
+    MOV   M,D
+    INX   H
+    MOV   M,A
+    INX   H
+    MOV   M,A
+    INX   H
+    MOV   M,A
+    INX   H
+    MOV   M,A
+    MOV   H,B
+    MOV   L,C
+    RET
+`,
+  __o_add_32: bytewise("__o_add_32", "ADD", "ADC"),
+  __o_sub_32: bytewise("__o_sub_32", "SUB", "SBB"),
+  __o_and_32: bytewise("__o_and_32", "ANA"),
+  __o_or_32: bytewise("__o_or_32", "ORA"),
+  __o_xor_32: bytewise("__o_xor_32", "XRA"),
+  __o_less_u32: less("__o_less_u32", false),
+  __o_less_i32: less("__o_less_i32", true),
+  __o_equal_32: `
+__o_equal_32:
+    MOV   B,H
+    MOV   C,L
+    POP   H
+    XTHL
+    MOV   A,L
+    XRA   C
+    MOV   C,A
+    MOV   A,H
+    XRA   B
+    ORA   C
+    MOV   C,A
+    POP   H
+    XTHL
+    MOV   A,L
+    XRA   E
+    ORA   C
+    MOV   C,A
+    MOV   A,H
+    XRA   D
+    ORA   C
+    RET
+`,
+  __o_shl_32: shift("__o_shl_32", `
+    DAD   H${RAL}`),
+  __o_shr_u32: shift("__o_shr_u32", `
+    ORA   A${RAR}`),
+  __o_shr_i32: shift("__o_shr_i32", `
+    MOV   A,D
+    RAL${RAR}`),
+  __o_inc_32: `
+__o_inc_32:
+    INX   H
+    MOV   A,H
+    ORA   L
+    RNZ
+    INX   D
+    RET
+`,
+  __o_dec_32: `
+__o_dec_32:
+    MOV   A,H
+    ORA   L
+    DCX   H
+    RNZ
+    DCX   D
+    RET
+`,
+  __o_not_32: `
+__o_not_32:${["L", "H", "E", "D"].map((r) => `
+    MOV   A,${r}
+    CMA
+    MOV   ${r},A`).join("")}
+    RET
+`,
+  __o_neg_32: `
+__o_neg_32:
+    CALL  __o_not_32
+    CALL  __o_inc_32
+    RET
+`,
+  __o_right_32: `
+__o_right_32:
+    DS    4
+`,
+  __o_left_32: `
+__o_left_32:
+    DS    4
+`,
+  __o_rest_32: `
+__o_rest_32:
+    DS    4
+`,
+  __o_operands_32: `
+__o_operands_32:
+    SHLD  __o_right_32
+    XCHG
+    SHLD  __o_right_32+2
+    POP   D
+    POP   B
+    POP   H
+    SHLD  __o_left_32
+    POP   H
+    SHLD  __o_left_32+2
+    PUSH  B
+    PUSH  D
+    RET
+`,
+  __o_next_bit_32: `
+__o_next_bit_32:
+    LHLD  __o_left_32
+    DAD   H
+    SHLD  __o_left_32
+    LHLD  __o_left_32+2
+    MOV   A,L
+    RAL
+    MOV   L,A
+    MOV   A,H
+    RAL
+    MOV   H,A
+    SHLD  __o_left_32+2
+    RET
+`,
+  __o_mul_32: `
+__o_mul_32:
+    CALL  __o_operands_32
+    LXI   H,0
+    LXI   D,0
+    MVI   B,32
+.L32mul:
+    DAD   H${RAL}
+    PUSH  H
+    CALL  __o_next_bit_32
+    POP   H
+    JNC   .L32mulskip
+    PUSH  D
+    XCHG
+    LHLD  __o_right_32
+    DAD   D
+    POP   D
+    LDA   __o_right_32+2
+    ADC   E
+    MOV   E,A
+    LDA   __o_right_32+3
+    ADC   D
+    MOV   D,A
+.L32mulskip:
+    DCR   B
+    JNZ   .L32mul
+    RET
+`,
+  __o_divide_32: `
+__o_divide_32:
+    LXI   H,0
+    LXI   D,0
+    MVI   B,32
+.L32div:
+    PUSH  H
+    CALL  __o_next_bit_32
+    POP   H${["L", "H"].map((r) => `
+    MOV   A,${r}
+    RAL
+    MOV   ${r},A`).join("")}${RAL}
+    PUSH  D
+    PUSH  H${["L", "H", "E", "D"].map((r, i) => `
+    LDA   __o_right_32+${i}
+    MOV   C,A
+    MOV   A,${r}
+    ${i === 0 ? "SUB" : "SBB"}   C
+    MOV   ${r},A`).join("")}
+    JC    .L32divless
+    INX   SP
+    INX   SP
+    INX   SP
+    INX   SP
+    LDA   __o_left_32
+    ORI   1
+    STA   __o_left_32
+    JMP   .L32divnext
+.L32divless:
+    POP   H
+    POP   D
+.L32divnext:
+    DCR   B
+    JNZ   .L32div
+    SHLD  __o_rest_32
+    XCHG
+    SHLD  __o_rest_32+2
+    LHLD  __o_left_32+2
+    XCHG
+    LHLD  __o_left_32
+    RET
+`,
+  __o_div_u32: `
+__o_div_u32:
+    CALL  __o_operands_32
+    CALL  __o_divide_32
+    RET
+`,
+  __o_mod_u32: `
+__o_mod_u32:
+    CALL  __o_operands_32
+    CALL  __o_divide_32
+    LHLD  __o_rest_32+2
+    XCHG
+    LHLD  __o_rest_32
+    RET
+`,
+  __o_abs_32: `
+__o_abs_32:${["__o_right_32", "__o_left_32"].map((operand) => `
+    LHLD  ${operand}+2
+    XCHG
+    LHLD  ${operand}
+    MOV   A,D
+    ORA   A
+    CM    __o_neg_32
+    SHLD  ${operand}
+    XCHG
+    SHLD  ${operand}+2`).join("")}
+    RET
+`,
+  __o_div_i32: `
+__o_div_i32:
+    CALL  __o_operands_32
+    LDA   __o_right_32+3
+    MOV   C,A
+    LDA   __o_left_32+3
+    XRA   C
+    PUSH  PSW
+    CALL  __o_abs_32
+    CALL  __o_divide_32
+    POP   PSW
+    CM    __o_neg_32
+    RET
+`,
+  __o_mod_i32: `
+__o_mod_i32:
+    CALL  __o_operands_32
+    LDA   __o_left_32+3
+    ORA   A
+    PUSH  PSW
+    CALL  __o_abs_32
+    CALL  __o_divide_32
+    LHLD  __o_rest_32+2
+    XCHG
+    LHLD  __o_rest_32
+    POP   PSW
+    CM    __o_neg_32
+    RET
+`,
+  __o_call_bc: `
+__o_call_bc:
+    PUSH  B
+    RET
+`
+};
+
 // src/codegen/i8080/compile.ts
 function compileProgram(p, options = {}) {
   p = linkBuiltins(p);
-  const out = new Emitter;
+  const out = new Emitter(new SymbolNames(programNames(p)));
   const warnings = [];
   const org = options.org ?? 256;
   const rk86 = options.target === "rk86";
@@ -3281,10 +3751,11 @@ function compileProgram(p, options = {}) {
 }
 function compileFunction(out, f, warnings) {
   out.beginFunction(f);
-  out.label(asmSymbol(f.name));
+  out.label(out.names.label(f.name));
   const lastParam = findLastIntParam(f);
   if (lastParam !== null) {
-    out.instruction("SHLD", paramAddr(f.name, lastParam));
+    const { type } = f.params[lastParam - 1];
+    storeAt(out, paramAddr(out.names.unique(f.name), lastParam), isWideType(type) ? type : INT);
   }
   compileNode(out, f.body, warnings);
   if (!out.lastWasReturn())
@@ -3293,19 +3764,43 @@ function compileFunction(out, f, warnings) {
 }
 function findLastIntParam(f) {
   for (let i = f.params.length - 1;i >= 0; i--) {
-    if (isIntLike(f.params[i].type))
+    if (isIntLike(f.params[i].type) || isWideType(f.params[i].type))
       return i + 1;
   }
   return null;
+}
+
+class SymbolNames {
+  spellings = new Map;
+  constructor(names) {
+    for (const name of names) {
+      const key = name.toLowerCase();
+      const known = this.spellings.get(key);
+      if (!known)
+        this.spellings.set(key, [name]);
+      else if (!known.includes(name))
+        known.push(name);
+    }
+  }
+  unique(name) {
+    const index = this.spellings.get(name.toLowerCase())?.indexOf(name) ?? 0;
+    return index > 0 ? `__n${index}_${name}` : name;
+  }
+  label(name) {
+    const unique = this.unique(name);
+    return /^(high|low)$/i.test(unique) ? `__n_${unique}` : unique;
+  }
+}
+function programNames(p) {
+  const defined = [...p.functions, ...p.globals].map(({ name }) => name);
+  const external = [...collectReferencedNames(p)].filter((name) => !defined.includes(name));
+  return ["main", ...external, ...defined];
 }
 function paramAddr(func, n) {
   return `__a_${n}_${func.toLowerCase()}`;
 }
 function frameAddr(func) {
   return `__s_${func.toLowerCase()}`;
-}
-function asmSymbol(name) {
-  return /^(high|low)$/i.test(name) ? `__n_${name}` : name;
 }
 function compileNode(out, n, warnings) {
   switch (n.kind) {
@@ -3315,8 +3810,7 @@ function compileNode(out, n, warnings) {
       return;
     case "return":
       if (n.value !== null) {
-        compileExpression(out, n.value, warnings);
-        convertHL(out, exprType(n.value), out.currentReturnType());
+        compileAs(out, n.value, out.currentReturnType(), warnings);
       }
       out.instruction("RET");
       return;
@@ -3331,11 +3825,9 @@ function compileNode(out, n, warnings) {
       compileLocalInit(out, n.variable, n.value, warnings);
       return;
     case "if": {
-      compileExpression(out, n.cond, warnings);
+      compileCondition(out, n.cond, warnings);
       const elseLabel = out.freshLabel("else");
       const endLabel = out.freshLabel("endif");
-      out.instruction("MOV", "A,H");
-      out.instruction("ORA", "L");
       out.instruction("JZ", n.else ? elseLabel : endLabel);
       compileNode(out, n.then, warnings);
       if (n.else) {
@@ -3351,9 +3843,7 @@ function compileNode(out, n, warnings) {
       const endLabel = out.freshLabel("endwhile");
       out.beginLoop(loopLabel, endLabel);
       out.label(loopLabel);
-      compileExpression(out, n.cond, warnings);
-      out.instruction("MOV", "A,H");
-      out.instruction("ORA", "L");
+      compileCondition(out, n.cond, warnings);
       out.instruction("JZ", endLabel);
       compileNode(out, n.body, warnings);
       out.instruction("JMP", loopLabel);
@@ -3369,9 +3859,7 @@ function compileNode(out, n, warnings) {
       out.label(loopLabel);
       compileNode(out, n.body, warnings);
       out.label(contLabel);
-      compileExpression(out, n.cond, warnings);
-      out.instruction("MOV", "A,H");
-      out.instruction("ORA", "L");
+      compileCondition(out, n.cond, warnings);
       out.instruction("JNZ", loopLabel);
       out.label(endLabel);
       out.endLoop();
@@ -3386,9 +3874,7 @@ function compileNode(out, n, warnings) {
       out.beginLoop(contLabel, endLabel);
       out.label(loopLabel);
       if (n.cond) {
-        compileExpression(out, n.cond, warnings);
-        out.instruction("MOV", "A,H");
-        out.instruction("ORA", "L");
+        compileCondition(out, n.cond, warnings);
         out.instruction("JZ", endLabel);
       }
       compileNode(out, n.body, warnings);
@@ -3422,10 +3908,10 @@ function compileNode(out, n, warnings) {
       compileSwitch(out, n, warnings);
       return;
     case "label":
-      out.label(`.Lu_${n.name}`);
+      out.label(out.gotoLabel(n.name));
       return;
     case "goto":
-      out.instruction("JMP", `.Lu_${n.label}`);
+      out.instruction("JMP", out.gotoLabel(n.label));
       return;
     case "case":
     case "default":
@@ -3461,7 +3947,10 @@ function isExpressionKind(k) {
 function compileExpression(out, n, warnings) {
   const folded = foldConst(n);
   if (folded !== null) {
-    out.instruction("LXI", `H,${toWord(folded)}`);
+    if (isWideType(exprType(n)))
+      loadWideConst(out, folded);
+    else
+      out.instruction("LXI", `H,${toWord(folded)}`);
     return;
   }
   switch (n.kind) {
@@ -3481,6 +3970,10 @@ function compileExpression(out, n, warnings) {
         extendA(out, type);
         return;
       }
+      if (isWideType(type)) {
+        loadWideAt(out, addr);
+        return;
+      }
       out.instruction("LHLD", addr);
       return;
     }
@@ -3495,8 +3988,7 @@ function compileExpression(out, n, warnings) {
       compileUnary(out, n.op, n.arg, warnings);
       return;
     case "cast":
-      compileExpression(out, n.arg, warnings);
-      convertHL(out, exprType(n.arg), n.type);
+      compileAs(out, n.arg, n.type, warnings);
       return;
     case "call":
       compileCall(out, n, warnings);
@@ -3507,14 +3999,12 @@ function compileExpression(out, n, warnings) {
     case "ternary": {
       const elseLabel = out.freshLabel("telse");
       const endLabel = out.freshLabel("tend");
-      compileExpression(out, n.cond, warnings);
-      out.instruction("MOV", "A,H");
-      out.instruction("ORA", "L");
+      compileCondition(out, n.cond, warnings);
       out.instruction("JZ", elseLabel);
-      compileExpression(out, n.then, warnings);
+      compileAs(out, n.then, exprType(n), warnings);
       out.instruction("JMP", endLabel);
       out.label(elseLabel);
-      compileExpression(out, n.else, warnings);
+      compileAs(out, n.else, exprType(n), warnings);
       out.label(endLabel);
       return;
     }
@@ -3538,9 +4028,14 @@ function compileAssign(out, n, used, warnings) {
     return;
   }
   if (target.kind === "var") {
-    compileExpression(out, value, warnings);
-    storeAt(out, variableAddress(out, target.name, target.resolved), type);
-    if (used)
+    const addr = variableAddress(out, target.name, target.resolved);
+    compileForStore(out, value, type, warnings);
+    storeAt(out, addr, type);
+    if (!used)
+      return;
+    if (isWideType(type))
+      loadWideAt(out, addr);
+    else
       convertHL(out, exprType(value), type);
     return;
   }
@@ -3552,9 +4047,17 @@ function compileAssign(out, n, used, warnings) {
   out.instruction("PUSH", "H");
   if (n.kind === "compound") {
     loadFromHL(out, type);
-    compileOperation(out, n.op, target, n.value, warnings);
+    const operands = !isWideType(type) && keepsLowBits(n.op, n.value) ? UINT : operandType(n.op, target, n.value);
+    convertValue(out, type, operands);
+    compileOperation(out, n.op, target, n.value, operands, warnings);
+    if (!isWideType(operands))
+      convertValue(out, operands, type);
   } else {
-    compileExpression(out, value, warnings);
+    compileForStore(out, value, type, warnings);
+  }
+  if (isWideType(type)) {
+    storeWide(out, type);
+    return;
   }
   out.instruction("POP", "D");
   out.instruction("XCHG");
@@ -3568,13 +4071,144 @@ function compileAssign(out, n, used, warnings) {
     convertHL(out, exprType(value), type);
   }
 }
+function compileForStore(out, n, type, warnings) {
+  if (isWideType(type))
+    compileAs(out, n, type, warnings);
+  else
+    compileWord(out, n, warnings);
+}
 function storeAt(out, addr, type) {
   if (isByteType(type)) {
     out.instruction("MOV", "A,L");
     out.instruction("STA", addr);
-  } else {
-    out.instruction("SHLD", addr);
+    return;
   }
+  out.instruction("SHLD", addr);
+  if (!isWideType(type))
+    return;
+  out.instruction("XCHG");
+  out.instruction("SHLD", `${addr}+2`);
+  storeUpperHalf(out, addr, type);
+}
+function storeUpperHalf(out, addr, type) {
+  if (sizeOf(type) !== 8)
+    return;
+  fillFromSign(out, "H", isUnsignedType(type));
+  out.instruction("MOV", "H,A");
+  out.instruction("MOV", "L,A");
+  out.instruction("SHLD", `${addr}+4`);
+  out.instruction("SHLD", `${addr}+6`);
+}
+function storeWide(out, type) {
+  if (sizeOf(type) === 8) {
+    fillFromSign(out, "D", isUnsignedType(type));
+    callHelper(out, "__o_store_64");
+  } else {
+    callHelper(out, "__o_store_32");
+  }
+}
+function fillFromSign(out, topByte, unsigned) {
+  if (unsigned) {
+    out.instruction("XRA", "A");
+    return;
+  }
+  out.instruction("MOV", `A,${topByte}`);
+  out.instruction("RAL");
+  out.instruction("SBB", "A");
+}
+function loadWideAt(out, addr) {
+  out.instruction("LHLD", `${addr}+2`);
+  out.instruction("XCHG");
+  out.instruction("LHLD", addr);
+}
+function loadWideConst(out, value) {
+  out.instruction("LXI", `H,${BigInt.asUintN(16, value)}`);
+  out.instruction("LXI", `D,${BigInt.asUintN(16, value >> 16n)}`);
+}
+function compileAs(out, n, type, warnings) {
+  const from = exprType(n);
+  if (!isWideType(type)) {
+    compileWord(out, n, warnings);
+    convertHL(out, from, type);
+    return;
+  }
+  const folded = foldConst(n);
+  if (folded !== null) {
+    loadWideConst(out, folded);
+    return;
+  }
+  compileExpression(out, n, warnings);
+  convertValue(out, from, type);
+}
+function compileWord(out, n, warnings) {
+  if (!isWideType(exprType(n))) {
+    compileExpression(out, n, warnings);
+    return;
+  }
+  const folded = foldConst(n);
+  if (folded !== null) {
+    out.instruction("LXI", `H,${BigInt.asUintN(16, folded)}`);
+  } else if (n.kind === "var") {
+    out.instruction("LHLD", variableAddress(out, n.name, n.resolved));
+  } else if (n.kind === "cast") {
+    compileWord(out, n.arg, warnings);
+  } else if (n.kind === "unary" && (n.op === "neg" || n.op === "bnot")) {
+    compileWord(out, n.arg, warnings);
+    negateHL(out, n.op);
+  } else if (n.kind === "binary" && keepsLowBits(n.op, n.rhs)) {
+    compileBinary(out, n.op, n.lhs, n.rhs, warnings, UINT);
+  } else if (n.kind === "member" || n.kind === "unary" && n.op === "deref") {
+    compileAddrOf(out, n, warnings);
+    loadFromHL(out, UINT);
+  } else {
+    compileExpression(out, n, warnings);
+  }
+}
+function keepsLowBits(op, rhs) {
+  if (op === "shl") {
+    const count = foldConst(rhs);
+    return count !== null && count >= 0n && count < 16n;
+  }
+  return op === "add" || op === "sub" || op === "mul" || op === "and" || op === "or" || op === "xor";
+}
+function convertValue(out, from, to) {
+  if (!isWideType(to)) {
+    convertHL(out, from, to);
+    return;
+  }
+  if (isWideType(from))
+    return;
+  if (isUnsignedType(from)) {
+    out.instruction("LXI", "D,0");
+    return;
+  }
+  fillFromSign(out, "H", false);
+  out.instruction("MOV", "D,A");
+  out.instruction("MOV", "E,A");
+}
+function compileCondition(out, n, warnings) {
+  compileExpression(out, n, warnings);
+  out.instruction("MOV", "A,H");
+  out.instruction("ORA", "L");
+  if (isWideType(exprType(n))) {
+    out.instruction("ORA", "D");
+    out.instruction("ORA", "E");
+  }
+}
+function operandType(op, lhs, rhs) {
+  if (op === "shl" || op === "shr")
+    return promote(exprType(lhs));
+  const common = commonType(exprType(lhs), exprType(rhs));
+  const isUnsignedWord = (n) => {
+    const value = foldConst(n);
+    if (value !== null)
+      return value >= 0n && value <= 0xffffn;
+    return !isWideType(exprType(n)) && isUnsignedType(exprType(n));
+  };
+  return isCompare(op) && isWideType(common) && isUnsignedWord(lhs) && isUnsignedWord(rhs) ? UINT : common;
+}
+function isCompare(op) {
+  return op === "eq" || op === "ne" || op === "lt" || op === "le" || op === "gt" || op === "ge";
 }
 function loadFromHL(out, type) {
   if (type.kind === "array" || type.kind === "struct" || type.kind === "function")
@@ -3584,12 +4218,16 @@ function loadFromHL(out, type) {
     extendA(out, type);
     return;
   }
+  if (isWideType(type)) {
+    callHelper(out, "__o_load_32");
+    return;
+  }
   out.instruction("MOV", "E,M");
   out.instruction("INX", "H");
   out.instruction("MOV", "D,M");
   out.instruction("XCHG");
 }
-function compileBinary(out, op, lhs, rhs, warnings) {
+function compileBinary(out, op, lhs, rhs, warnings, type = operandType(op, lhs, rhs)) {
   if (op === "comma") {
     compileExpression(out, lhs, warnings);
     compileExpression(out, rhs, warnings);
@@ -3597,18 +4235,33 @@ function compileBinary(out, op, lhs, rhs, warnings) {
   }
   if (op === "add" && !pointee(exprType(lhs)) && pointee(exprType(rhs)))
     [lhs, rhs] = [rhs, lhs];
-  compileExpression(out, lhs, warnings);
-  compileOperation(out, op, lhs, rhs, warnings);
+  if (isWideType(type)) {
+    if (op === "gt" || op === "le") {
+      [lhs, rhs] = [rhs, lhs];
+      op = op === "gt" ? "lt" : "ge";
+    }
+    if ((op === "eq" || op === "ne") && foldConst(rhs) === 0n) {
+      compileCondition(out, lhs, warnings);
+      setBoolFromFlag(out, op === "eq" ? "JZ" : "JNZ");
+      return;
+    }
+  }
+  compileAs(out, lhs, type, warnings);
+  compileOperation(out, op, lhs, rhs, type, warnings);
 }
-function compileOperation(out, op, lhs, rhs, warnings) {
+function compileOperation(out, op, lhs, rhs, type, warnings) {
+  if (isWideType(type)) {
+    compileWideOperation(out, op, rhs, type, warnings);
+    return;
+  }
   const elementSize = sizeOf(pointee(exprType(lhs)) ?? { kind: "base", base: "void" });
   const isPointerDifference = op === "sub" && pointee(exprType(rhs)) !== null;
   out.instruction("PUSH", "H");
-  compileExpression(out, rhs, warnings);
+  compileWord(out, rhs, warnings);
   if ((op === "add" || op === "sub") && elementSize > 1 && !isPointerDifference)
     scaleHL(out, elementSize);
   out.instruction("POP", "D");
-  const signed = !isUnsignedOperand(lhs) && !isUnsignedOperand(rhs);
+  const signed = !isUnsignedType(type);
   switch (op) {
     case "add":
       out.instruction("DAD", "D");
@@ -3642,7 +4295,7 @@ function compileOperation(out, op, lhs, rhs, warnings) {
       callHelper(out, "__o_shl_u16");
       return;
     case "shr":
-      callHelper(out, isUnsignedOperand(lhs) ? "__o_shr_u16" : "__o_shr_i16");
+      callHelper(out, signed ? "__o_shr_i16" : "__o_shr_u16");
       return;
     case "eq":
     case "ne":
@@ -3663,21 +4316,54 @@ function compileOperation(out, op, lhs, rhs, warnings) {
       return;
   }
 }
+function compileWideOperation(out, op, rhs, type, warnings) {
+  out.instruction("PUSH", "D");
+  out.instruction("PUSH", "H");
+  if (op === "shl" || op === "shr")
+    compileWord(out, rhs, warnings);
+  else
+    compileAs(out, rhs, type, warnings);
+  const sign = isUnsignedType(type) ? "u" : "i";
+  switch (op) {
+    case "add":
+    case "sub":
+    case "mul":
+    case "and":
+    case "or":
+    case "xor":
+    case "shl":
+      callHelper(out, `__o_${op}_32`);
+      return;
+    case "div":
+    case "mod":
+    case "shr":
+      callHelper(out, `__o_${op}_${sign}32`);
+      return;
+    case "eq":
+    case "ne":
+      callHelper(out, "__o_equal_32");
+      setBoolFromFlag(out, op === "eq" ? "JZ" : "JNZ");
+      return;
+    case "lt":
+    case "ge":
+      callHelper(out, `__o_less_${sign}32`);
+      setBoolFromFlag(out, op === "lt" ? "JC" : "JNC");
+      return;
+    default:
+      warnings.push(`unhandled binary op '${op}'`);
+  }
+}
 function compileShortCircuit(out, op, lhs, rhs, warnings) {
   const falseLabel = out.freshLabel(op === "logand" ? "land0" : "lor0");
   const trueLabel = out.freshLabel(op === "logand" ? "land1" : "lor1");
   const endLabel = out.freshLabel("lend");
-  compileExpression(out, lhs, warnings);
-  out.instruction("MOV", "A,H");
-  out.instruction("ORA", "L");
+  compileCondition(out, lhs, warnings);
   if (op === "logand") {
     out.instruction("JZ", falseLabel);
   } else {
     out.instruction("JNZ", trueLabel);
   }
-  compileExpression(out, rhs, warnings);
-  out.instruction("MOV", "A,H");
-  out.instruction("ORA", "L");
+  compileCondition(out, rhs, warnings);
   if (op === "logand") {
     out.instruction("JZ", falseLabel);
     out.instruction("LXI", "H,1");
@@ -3765,43 +4451,34 @@ function compileUnary(out, op, arg, warnings) {
     compileIncDec(out, op, arg, warnings);
     return;
   }
-  compileExpression(out, arg, warnings);
   switch (op) {
     case "neg":
-      out.instruction("MOV", "A,H");
-      out.instruction("CMA");
-      out.instruction("MOV", "H,A");
-      out.instruction("MOV", "A,L");
-      out.instruction("CMA");
-      out.instruction("MOV", "L,A");
-      out.instruction("INX", "H");
-      return;
     case "bnot":
-      out.instruction("MOV", "A,H");
-      out.instruction("CMA");
-      out.instruction("MOV", "H,A");
-      out.instruction("MOV", "A,L");
-      out.instruction("CMA");
-      out.instruction("MOV", "L,A");
+      compileExpression(out, arg, warnings);
+      if (isWideType(exprType(arg)))
+        callHelper(out, op === "neg" ? "__o_neg_32" : "__o_not_32");
+      else
+        negateHL(out, op);
       return;
-    case "not": {
-      out.instruction("MOV", "A,H");
-      out.instruction("ORA", "L");
-      const t = out.freshLabel("notT");
-      const e = out.freshLabel("notE");
-      out.instruction("JZ", t);
-      out.instruction("LXI", "H,0");
-      out.instruction("JMP", e);
-      out.label(t);
-      out.instruction("LXI", "H,1");
-      out.label(e);
+    case "not":
+      compileCondition(out, arg, warnings);
+      setBoolFromFlag(out, "JZ");
       return;
-    }
     default:
       warnings.push(`unhandled unary op '${op}'`);
       out.instruction("LXI", "H,0");
       return;
   }
+}
+function negateHL(out, op) {
+  out.instruction("MOV", "A,H");
+  out.instruction("CMA");
+  out.instruction("MOV", "H,A");
+  out.instruction("MOV", "A,L");
+  out.instruction("CMA");
+  out.instruction("MOV", "L,A");
+  if (op === "neg")
+    out.instruction("INX", "H");
 }
 function computeMemberAddress(out, n, warnings) {
   const struct = memberStruct(n);
@@ -3919,7 +4596,7 @@ function compileLocalInit(out, v, init, warnings) {
       copyBytes(out, leaf.type.size);
       continue;
     }
-    compileExpression(out, leaf.expr, warnings);
+    compileForStore(out, leaf.expr, leaf.type, warnings);
     storeAt(out, place, leaf.type);
   }
 }
@@ -3928,6 +4605,16 @@ function compileIncDec(out, op, arg, warnings) {
   const isInc = op === "preinc" || op === "postinc";
   const type = exprType(arg);
   const step = type.kind === "pointer" ? Math.max(sizeOf(type.to), 1) : 1;
+  if (isWideType(type)) {
+    compileAddrOf(out, arg, warnings);
+    out.instruction("PUSH", "H");
+    loadFromHL(out, type);
+    callHelper(out, isInc ? "__o_inc_32" : "__o_dec_32");
+    storeWide(out, type);
+    if (!isPre)
+      callHelper(out, isInc ? "__o_dec_32" : "__o_inc_32");
+    return;
+  }
   if (arg.kind === "var") {
     const addr = variableAddress(out, arg.name, arg.resolved);
     if (isByteType(type)) {
@@ -4001,15 +4688,6 @@ function convertHL(out, from, to) {
   out.instruction("MOV", "A,L");
   extendA(out, to);
 }
-function isUnsignedOperand(n) {
-  const type = exprType(n);
-  if (type.kind === "base" && sizeOf(type) < 2)
-    return false;
-  if (isUnsignedType(type))
-    return true;
-  const value = foldConst(n);
-  return value !== null && value > 0x7fffn;
-}
 function callHelper(out, name) {
   out.instruction("CALL", name);
   out.noteReference(name);
@@ -4050,16 +4728,17 @@ function compileSwitch(out, n, warnings) {
   }
   const endLabel = out.freshLabel("endsw");
   compileExpression(out, n.expr, warnings);
+  const registers = isWideType(exprType(n.expr)) ? ["L", "H", "E", "D"] : ["L", "H"];
   for (const c of cases) {
-    const lo = Number(c.value & 0xffn);
-    const hi = Number(c.value >> 8n & 0xffn);
-    out.instruction("MOV", "A,L");
-    out.instruction("CPI", `${lo}`);
     const skip = out.freshLabel("swskip");
-    out.instruction("JNZ", skip);
-    out.instruction("MOV", "A,H");
-    out.instruction("CPI", `${hi}`);
-    out.instruction("JZ", c.label);
+    registers.forEach((register, i) => {
+      out.instruction("MOV", `A,${register}`);
+      out.instruction("CPI", `${c.value >> BigInt(i * 8) & 0xffn}`);
+      if (i < registers.length - 1)
+        out.instruction("JNZ", skip);
+      else
+        out.instruction("JZ", c.label);
+    });
     out.label(skip);
   }
   out.instruction("JMP", defaultLabel ?? endLabel);
@@ -4094,47 +4773,83 @@ function compileCall(out, n, warnings) {
   out.noteReference(name);
   const callee = out.findFunction(name);
   const frame = callee?.storage === "stack" ? frameLayout(callee) : null;
-  const savedWords = frame ? Array.from({ length: frame.size / 2 }, (_, i) => `${frameAddr(name)}+${i * 2}`) : [];
+  const savedWords = frame ? Array.from({ length: frame.size / 2 }, (_, i) => `${frameAddr(out.names.unique(name))}+${i * 2}`) : [];
   for (const addr of savedWords) {
     out.instruction("LHLD", addr);
     out.instruction("PUSH", "H");
   }
-  compileArguments(out, name, callee, n.args, warnings);
-  out.instruction("CALL", asmSymbol(name));
+  const paramTypes = callee?.params.map((p) => p.type) ?? calledFunctionType(target)?.params ?? [];
+  compileArguments(out, name, callee?.variadic ?? false, paramTypes, n.args, warnings);
+  out.instruction("CALL", out.names.label(name));
   if (savedWords.length > 0) {
-    out.instruction("XCHG");
-    for (const addr of savedWords.reverse()) {
-      out.instruction("POP", "H");
-      out.instruction("SHLD", addr);
-    }
-    out.instruction("XCHG");
+    keepingValue(out, exprType(n), () => {
+      for (const addr of savedWords.reverse()) {
+        out.instruction("POP", "H");
+        out.instruction("SHLD", addr);
+      }
+    });
   }
 }
-function compileArguments(out, name, callee, args, warnings) {
-  const declared = callee?.variadic ? callee.params.length : args.length;
-  const extras = args.slice(declared).map((arg, i) => ({ arg, slot: vaArgAddr(i) }));
-  const fixed = args.slice(0, declared).map((arg, i) => ({ arg, slot: paramAddr(name, i + 1) }));
+function keepingValue(out, type, body) {
+  const wide = isWideType(type);
+  if (wide) {
+    out.instruction("MOV", "B,D");
+    out.instruction("MOV", "C,E");
+  }
+  out.instruction("XCHG");
+  body();
+  out.instruction("XCHG");
+  if (wide) {
+    out.instruction("MOV", "D,B");
+    out.instruction("MOV", "E,C");
+  }
+}
+function compileArguments(out, name, variadic, paramTypes, args, warnings) {
+  const declared = variadic ? paramTypes.length : args.length;
+  const slotType = (t) => isWideType(t) ? t : INT;
+  const fixed = args.slice(0, declared).map((arg, i) => ({
+    arg,
+    slot: paramAddr(out.names.unique(name), i + 1),
+    type: slotType(paramTypes[i] ?? exprType(arg))
+  }));
+  let extraSize = 0;
+  const extras = args.slice(declared).map((arg) => {
+    const type = slotType(exprType(arg));
+    const slot = `__va_args+${extraSize}`;
+    extraSize += sizeOf(type);
+    return { arg, slot, type };
+  });
+  if (extraSize > VA_ARGS_WORDS * 2)
+    warnings.push(`too many variadic arguments for ${name}`);
   const stored = [...extras, ...fixed.slice(0, -1)];
   const last = fixed.at(-1);
   const later = [...stored.slice(1), ...last ? [last] : []];
   const conflicts = later.length > 0 && stored.length > 0 && (out.isCurrentFunction(name) || later.some(({ arg }) => someNode(arg, (c) => c.kind === "call")));
-  for (const { arg, slot } of stored) {
-    compileExpression(out, arg, warnings);
-    if (conflicts)
-      out.instruction("PUSH", "H");
-    else
-      out.instruction("SHLD", slot);
+  for (const { arg, slot, type } of stored) {
+    compileForStore(out, arg, type, warnings);
+    if (!conflicts) {
+      storeAt(out, slot, type);
+      continue;
+    }
+    if (isWideType(type))
+      out.instruction("PUSH", "D");
+    out.instruction("PUSH", "H");
   }
   if (last)
-    compileExpression(out, last.arg, warnings);
-  if (conflicts) {
-    out.instruction("XCHG");
-    for (const { slot } of stored.reverse()) {
+    compileForStore(out, last.arg, last.type, warnings);
+  if (!conflicts)
+    return;
+  keepingValue(out, last?.type ?? INT, () => {
+    for (const { slot, type } of stored.reverse()) {
       out.instruction("POP", "H");
       out.instruction("SHLD", slot);
+      if (!isWideType(type))
+        continue;
+      out.instruction("POP", "H");
+      out.instruction("SHLD", `${slot}+2`);
+      storeUpperHalf(out, slot, type);
     }
-    out.instruction("XCHG");
-  }
+  });
 }
 function compileIndirectCall(out, n, warnings) {
   if (calledFunctionType(n.target) === null)
@@ -4146,22 +4861,27 @@ function compileIndirectCall(out, n, warnings) {
   }
   compileExpression(out, n.target, warnings);
   const arg = n.args[0];
+  const type = arg && (calledFunctionType(n.target)?.params[0] ?? exprType(arg));
+  if (arg && type && isWideType(type)) {
+    out.instruction("PUSH", "H");
+    compileAs(out, arg, type, warnings);
+    out.instruction("POP", "B");
+    callHelper(out, "__o_call_bc");
+    return;
+  }
   if (arg) {
     out.instruction("PUSH", "H");
-    compileExpression(out, arg, warnings);
+    compileWord(out, arg, warnings);
     out.instruction("POP", "D");
   } else {
     out.instruction("XCHG");
   }
   callHelper(out, "__o_call_de");
 }
-function vaArgAddr(idx) {
-  return `__va_args+${idx * 2}`;
-}
 function variableAddress(out, name, v) {
   out.noteReference(name);
   if (v === null || v.type.kind === "function")
-    return asmSymbol(name);
+    return out.names.label(name);
   return out.findVariableStorage(name, v);
 }
 function isIntLike(t) {
@@ -4179,18 +4899,24 @@ function toWord(n) {
   return (n >= -0x8000n && n <= 0xffffn ? n : BigInt.asUintN(16, n)).toString();
 }
 function frameLayout(f) {
-  let size = f.params.length * 2;
-  const localOffsets = f.locals.map((l) => {
+  let size = 0;
+  const place = (bytes) => {
     const offset = size;
-    size += Math.max(sizeOf(l.type), 1);
+    size += bytes;
     return offset;
-  });
+  };
+  const paramOffsets = f.params.map(({ type }) => place(isWideType(type) ? sizeOf(type) : 2));
+  const localOffsets = f.locals.map((l) => place(Math.max(sizeOf(l.type), 1)));
   if (f.storage === "stack" && size % 2 !== 0)
     size++;
-  return { localOffsets, size };
+  return { paramOffsets, localOffsets, size };
 }
 
 class Emitter {
+  names;
+  constructor(names) {
+    this.names = names;
+  }
   lines = [];
   lastInstruction = "";
   labelCounter = 0;
@@ -4234,6 +4960,12 @@ class Emitter {
   freshLabel(prefix) {
     this.labelCounter++;
     return `.L${prefix}${this.labelCounter}`;
+  }
+  gotoLabels = [];
+  gotoLabel(name) {
+    if (!this.gotoLabels.includes(name))
+      this.gotoLabels.push(name);
+    return `.Lu${this.gotoLabels.indexOf(name)}_${name}`;
   }
   beginLoop(cont, end) {
     this.loopStack.push({ cont, end });
@@ -4282,8 +5014,8 @@ class Emitter {
       const helper = helpers[name];
       if (!helper)
         continue;
-      for (const [, callee] of helper.matchAll(/CALL\s+(__o_\w+)/g))
-        this.noteReference(callee);
+      for (const [used] of helper.matchAll(/\b__o_\w+/g))
+        this.noteReference(used);
       this.blank();
       this.raw(helper.trimEnd());
     }
@@ -4293,14 +5025,14 @@ class Emitter {
     if (f !== null) {
       const paramIdx = f.params.indexOf(v);
       if (paramIdx >= 0)
-        return paramAddr(f.name, paramIdx + 1);
+        return paramAddr(this.names.unique(f.name), paramIdx + 1);
       const localIdx = f.locals.indexOf(v);
       if (localIdx >= 0)
-        return localAddr(f.name, localIdx);
+        return localAddr(this.names.unique(f.name), localIdx);
     }
     if (!this.globalVars.has(name))
       this.globalVars.set(name, v);
-    return asmSymbol(name);
+    return this.names.label(name);
   }
   declareGlobal(v) {
     if (this.globalVars.has(v.name) && isExternDeclaration(v))
@@ -4327,20 +5059,19 @@ class Emitter {
     this.label("__static_stack");
     let offset = 0;
     for (const f of this.compiledFunctions) {
-      const { localOffsets, size } = frameLayout(f);
+      const { paramOffsets, localOffsets, size } = frameLayout(f);
+      const name = this.names.unique(f.name);
       if (size > 0)
         this.directive(`DS   ${size}  ; ${f.name}`);
-      this.lines.push(`${frameAddr(f.name)}: EQU __static_stack+${offset}`);
-      for (let i = 0;i < f.params.length; i++) {
-        this.lines.push(`${paramAddr(f.name, i + 1)}: EQU ${frameAddr(f.name)}+${i * 2}`);
-      }
-      localOffsets.forEach((o, i) => this.lines.push(`${localAddr(f.name, i)}: EQU ${frameAddr(f.name)}+${o}`));
+      this.lines.push(`${frameAddr(name)}: EQU __static_stack+${offset}`);
+      paramOffsets.forEach((o, i) => this.lines.push(`${paramAddr(name, i + 1)}: EQU ${frameAddr(name)}+${o}`));
+      localOffsets.forEach((o, i) => this.lines.push(`${localAddr(name, i)}: EQU ${frameAddr(name)}+${o}`));
       offset += size;
     }
   }
   emitFixedAddress(name, address) {
     if (this.references.has(name))
-      this.lines.push(`${asmSymbol(name)}: EQU ${address}`);
+      this.lines.push(`${this.names.label(name)}: EQU ${address}`);
   }
   emitGlobalsStorage(warnings) {
     this.blank();
@@ -4353,7 +5084,7 @@ class Emitter {
         this.emitFixedAddress(name, v.address);
         continue;
       }
-      this.label(asmSymbol(name));
+      this.label(this.names.label(name));
       if (v.initializer !== null) {
         if (initializerLeaves(v.type, v.initializer).some(({ type, expr }) => !isStaticValue(type, expr))) {
           warnings.push(`${v.pos.file}:${v.pos.line}: initializer element is not constant`);
@@ -4366,13 +5097,7 @@ class Emitter {
     }
     this.images.forEach((leaves, i) => {
       this.label(imageLabel(i));
-      let emitted = 0;
-      for (const { offset, type, expr } of leaves) {
-        if (offset > emitted)
-          this.directive(`DS   ${offset - emitted}`);
-        emitInitializerData(this, type, { kind: "expr", expr });
-        emitted = offset + sizeOf(type);
-      }
+      emitLeaves(this, leaves, 0);
     });
     for (const [text, label] of this.strings) {
       this.label(label);
@@ -4387,6 +5112,7 @@ function localAddr(func, idx) {
   return `__l_${idx}_${func.toLowerCase()}`;
 }
 var RUNTIME_HELPERS = {
+  ...LONG_HELPERS,
   __o_mul_u16: `
 __o_mul_u16:
     MOV   B,H
@@ -4615,7 +5341,7 @@ function emitInitializerData(out, type, init) {
         out.directiveRaw(`DS   ${declared - data.length}`);
       return;
     }
-    const symbol = addressConstant(e);
+    const symbol = addressConstant(out, e);
     if (symbol !== null && sizeOf(type) === 2) {
       out.directiveRaw(`DW   ${symbol}`);
       return;
@@ -4628,53 +5354,29 @@ function emitInitializerData(out, type, init) {
     emitScalarBytes(out, type, v);
     return;
   }
-  if (type.kind === "array") {
-    let emitted = 0;
-    for (const item of init.items) {
-      emitInitializerData(out, type.of, item);
-      emitted += Math.max(sizeOf(type.of), 1);
-    }
-    const total = Math.max(sizeOf(type), 1);
-    if (total > emitted)
-      out.directiveRaw(`DS   ${total - emitted}`);
-    return;
+  emitLeaves(out, initializerLeaves(type, init), Math.max(sizeOf(type), 1));
+}
+function emitLeaves(out, leaves, size) {
+  let emitted = 0;
+  for (const { offset, type, expr } of leaves) {
+    if (offset > emitted)
+      out.directiveRaw(`DS   ${offset - emitted}`);
+    emitInitializerData(out, type, { kind: "expr", expr });
+    emitted = offset + Math.max(sizeOf(type), 1);
   }
-  if (type.kind === "struct" && type.fields) {
-    let emitted = 0;
-    const items = init.items;
-    for (let i = 0;i < items.length; i++) {
-      const f = type.fields[i];
-      if (f.offset > emitted) {
-        out.directiveRaw(`DS   ${f.offset - emitted}`);
-        emitted = f.offset;
-      }
-      emitInitializerData(out, f.type, items[i]);
-      emitted += Math.max(sizeOf(f.type), 1);
-    }
-    if (type.size > emitted)
-      out.directiveRaw(`DS   ${type.size - emitted}`);
-    return;
-  }
-  for (const item of init.items) {
-    if (item.kind === "expr") {
-      const v = foldConst(item.expr);
-      if (v !== null)
-        emitScalarBytes(out, { kind: "base", base: "int" }, v);
-      else
-        out.directiveRaw(`DW   0   ; non-const item`);
-    }
-  }
+  if (size > emitted)
+    out.directiveRaw(`DS   ${size - emitted}`);
 }
 function isStaticValue(type, e) {
   while (e.kind === "cast" && !isByteType(e.type))
     e = e.arg;
-  return foldConst(e) !== null || e.kind === "const" && typeof e.value === "string" || sizeOf(type) === 2 && addressConstant(e) !== null;
+  return foldConst(e) !== null || e.kind === "const" && typeof e.value === "string" || sizeOf(type) === 2 && pointerValue(e) !== null;
 }
-function addressConstant(n) {
+function addressConstant(out, n) {
   const a = pointerValue(n);
   if (a === null)
     return null;
-  const symbol = asmSymbol(a.name);
+  const symbol = out.names.label(a.name);
   return a.offset === 0 ? symbol : `${symbol}${a.offset > 0 ? "+" : ""}${a.offset}`;
 }
 function pointerValue(n) {
