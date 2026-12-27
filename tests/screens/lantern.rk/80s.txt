@@ -2,7 +2,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 58,3 colo
 
 
 
-        LEVEL 4  SCORE 6427  KEYS 2  LAMP 399  LIVES 1
+        LEVEL 4  SCORE 6427  KEYS 2  LAMP 397  LIVES 1
         ###   #####################
         # #   #       #     #
         # ### # #+# # ### # # #####
@@ -17,10 +17,10 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 58,3 colo
         # #       #     # #   #
         #   # # ### ### # # # #
         # # #   #   #       #
-        # # ####### # # # # #####
-        #       #   # #   # #..@#
-        # # # # # ### # # ###.#.# #
-        #     #   #     #    .#...#
+        # # ####### # # # # ##### #
+        #       #   # #   # #...#+#
+        # # # # # ### # # ### #.#.#
+        #     #   #     #     #@..#
         ###########   #############
 
         OIL FOR THE LAMP.
