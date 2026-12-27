@@ -1121,6 +1121,10 @@
                 84,
                 100
             ]
+        },
+        "tally.rk": {
+            "input": "*1500,!,Tab,*300,!,KeyX,*3000,!,Tab,*300,KeyG,KeyE,Digit7,Enter,*1500,!,Tab,*300,KeyG,KeyB,Digit4,Enter,*1500,Digit7,Enter,*2000,!",
+            "shots": []
         }
     }
 }

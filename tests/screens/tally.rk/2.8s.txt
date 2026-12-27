@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 12,6 color color1 ready 1
+
+
+
+        A1
+        T A L L Y   A SPREADSHEET. TAB, THEN X SHOWS AN EXAMPLE.
+                A         B         C         D         E         F
+         1 [         ]
+         2
+         3
+         4
+         5
+         6
+         7
+         8
+         9
+        10
+        11
+        12
+        13
+        14
+        15
+        16
+        17
+        18
+        19
+        20
+        ARROWS MOVE, TYPING FILLS A CELL, CLEAR EMPTIES IT, TAB: MENU
+        =B2*1.2  =SUM(B2:B9)  AVG MIN MAX COUNT ABS INT IF  FREE 11500
+
+

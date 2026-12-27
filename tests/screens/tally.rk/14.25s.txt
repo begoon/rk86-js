@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 22,9 color color1 ready 1
+
+
+
+        B4  7
+
+                A         B         C         D         E         F
+         1  A TRIP TO THE SEA
+         2
+         3            DAYS      A DAY     TOTAL     SHARE, %
+         4  TRAIN    [        7]    18.60    130.20     55.52
+         5  ROOM             12      4.50        54     23.02
+         6  FOOD             14      3.25     45.50     19.40
+         7  ICE CREAM        12      0.40      4.80      2.04
+         8
+         9  ALL                              234.50     99.98
+        10  SAVED                               150
+        11  LEFT                             -84.50       -36
+        12
+        13
+        14
+        15
+        16
+        17
+        18
+        19
+        20
+        ARROWS MOVE, TYPING FILLS A CELL, CLEAR EMPTIES IT, TAB: MENU
+        =B2*1.2  =SUM(B2:B9)  AVG MIN MAX COUNT ABS INT IF  FREE 10884
+
+
