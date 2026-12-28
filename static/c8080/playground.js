@@ -105,6 +105,7 @@ class Lex {
 // src/frontend/types.ts
 var INT = { kind: "base", base: "int" };
 var UINT = { kind: "base", base: "uint" };
+var ULONG = { kind: "base", base: "ulong" };
 var CHAR = { kind: "base", base: "char" };
 var BASE_SIZES = {
   void: 0,
@@ -177,6 +178,34 @@ function commonType(a, b) {
   if (y.kind !== "base")
     return y;
   return RANK.indexOf(x.base) >= RANK.indexOf(y.base) ? x : y;
+}
+function operandType(op, lhs, rhs) {
+  if (op === "shl" || op === "shr")
+    return promote(exprType(lhs));
+  const common = commonType(exprType(lhs), exprType(rhs));
+  if (!isWideType(common))
+    return common;
+  const areUnsigned = (bits) => isUnsignedValue(lhs, bits) && isUnsignedValue(rhs, bits);
+  if (isCompare(op) && areUnsigned(16))
+    return UINT;
+  return (isCompare(op) || op === "div" || op === "mod") && areUnsigned(32) ? ULONG : common;
+}
+function isUnsignedValue(n, bits) {
+  const value = foldConst(n);
+  if (value !== null)
+    return value === BigInt.asUintN(bits, value);
+  const type = exprType(n);
+  return isUnsignedType(type) && sizeOf(type) * 8 <= bits;
+}
+function isCompare(op) {
+  return op === "eq" || op === "ne" || op === "lt" || op === "le" || op === "gt" || op === "ge";
+}
+function keepsLowBits(op, rhs, bits) {
+  if (op === "shl") {
+    const count = foldConst(rhs);
+    return count !== null && count >= 0n && count < bits;
+  }
+  return op === "add" || op === "sub" || op === "mul" || op === "and" || op === "or" || op === "xor";
 }
 function findField(struct, name) {
   return struct.fields?.find((f) => f.name === name) ?? null;
@@ -687,6 +716,106 @@ function initializerLeaves(type, init, offset = 0) {
   }
   return [];
 }
+
+// src/frontend/check-long-long.ts
+function longLongWarnings(program) {
+  const constants = [];
+  const operations = [];
+  const visit = (n, low, f) => {
+    const go = (child, childLow = false) => visit(child, childLow, f);
+    const type = exprType(n);
+    const value = foldConst(n);
+    if (value !== null) {
+      if (!low && isLongLong(type) && value !== wrapTo32(value, type)) {
+        constants.push(`${at(n.pos)}: ${value} does not fit in the 32 bits in which long long is computed`);
+      }
+      return;
+    }
+    switch (n.kind) {
+      case "cast":
+        go(n.arg, keepsOnlyLow(n.type) || isLongLong(n.type) && low);
+        return;
+      case "assign":
+        go(n.target);
+        go(n.value, keepsOnlyLow(type));
+        return;
+      case "init":
+        visitInitializer(n.variable.type, n.value, f);
+        return;
+      case "return": {
+        const returned = f?.type.kind === "function" ? f.type.ret : f?.type;
+        if (n.value)
+          go(n.value, returned !== undefined && keepsOnlyLow(returned));
+        return;
+      }
+      case "call": {
+        const params = calledFunctionType(n.target)?.params ?? [];
+        go(n.target);
+        n.args.forEach((arg, i) => go(arg, params[i] !== undefined && keepsOnlyLow(params[i])));
+        return;
+      }
+      case "ternary":
+        go(n.cond);
+        go(n.then, low);
+        go(n.else, low);
+        return;
+      case "unary": {
+        const lowOperand = low && (n.op === "neg" || n.op === "bnot");
+        const changes = n.op !== "addr" && n.op !== "deref" && n.op !== "not";
+        if (changes && isLongLong(type) && !lowOperand)
+          operations.push(n.pos);
+        go(n.arg, lowOperand);
+        return;
+      }
+      case "binary":
+      case "compound": {
+        const [lhs, rhs] = n.kind === "binary" ? [n.lhs, n.rhs] : [n.target, n.value];
+        if (n.op === "comma" || n.op === "logand" || n.op === "logor") {
+          go(lhs);
+          go(rhs, low && n.op === "comma");
+          return;
+        }
+        const operands = operandType(n.op, lhs, rhs);
+        const resultLow = n.kind === "binary" ? low : keepsOnlyLow(type);
+        const shift = n.op === "shl" || n.op === "shr";
+        const lowOperands = isLongLong(operands) ? resultLow && keepsLowBits(n.op, rhs, 32) : true;
+        const wideResult = isLongLong(type) && !resultLow;
+        if (!lowOperands || wideResult && !shift && !isLongLong(operands))
+          operations.push(n.pos);
+        go(lhs, lowOperands);
+        go(rhs, lowOperands && !shift);
+        return;
+      }
+      default:
+        childNodes(n).forEach((child) => go(child));
+    }
+  };
+  const visitInitializer = (type, init, f) => {
+    for (const leaf of initializerLeaves(type, init))
+      visit(leaf.expr, keepsOnlyLow(leaf.type), f);
+  };
+  for (const g of program.globals)
+    if (g.initializer)
+      visitInitializer(g.type, g.initializer, null);
+  for (const f of program.functions)
+    if (f.body)
+      visit(f.body, false, f);
+  const [first, ...rest] = operations;
+  if (!first)
+    return constants;
+  const more = rest.length > 0 ? ` (and in ${rest.length} more ${rest.length > 1 ? "places" : "place"})` : "";
+  return [...constants, `${at(first)}: long long is computed in 32 bits, larger results are wrong${more}`];
+}
+function isLongLong(t) {
+  return isWideType(t) && sizeOf(t) === 8;
+}
+function keepsOnlyLow(t) {
+  return t.kind === "base" && sizeOf(t) <= 4 && !isBoolType(t) || t.kind === "pointer";
+}
+function wrapTo32(value, type) {
+  return isUnsignedType(type) ? BigInt.asUintN(32, value) : BigInt.asIntN(32, value);
+}
+var at = (pos) => `${pos.file}:${pos.line}:${pos.column}`;
 
 // node:path
 function assertPath(path) {
@@ -3295,6 +3424,11 @@ function decodeEscapes(text) {
 
 // src/runtime/printf.ts
 var VA_ARGS_WORDS = 16;
+var PRINTF_FEATURES = ["I", "UNSIGNED", "HEX", "LONG", "WIDTH"];
+function printfSource(features) {
+  return [...features].map((f) => `#define __PRINTF_${f}
+`).join("") + PRINTF_SOURCE;
+}
 var PRINTF_SOURCE = `
 // Auto-generated by c8080-js: mini printf/sprintf runtime.
 int __va_args[${VA_ARGS_WORDS}];
@@ -3307,6 +3441,94 @@ int __printf_putchar(int c) {
     return 0;
 }
 
+#if defined(__PRINTF_UNSIGNED) || defined(__PRINTF_HEX) || defined(__PRINTF_LONG) || defined(__PRINTF_WIDTH)
+#ifdef __PRINTF_HEX
+unsigned char __printf_base;
+char __printf_letter; // what to add to 10 to get the digit A
+#define __BASE __printf_base
+#define __DIGIT(D) ((D) < 10 ? '0' + (D) : __printf_letter + (D))
+#else
+#define __BASE 10
+#define __DIGIT(D) ('0' + (D))
+#endif
+
+#ifdef __PRINTF_WIDTH
+int __printf_width;
+char __printf_fill; // ' ', '0', or '-' for spaces on the right
+
+int __printf_repeat(char c, int count) {
+    while (count > 0) { __printf_putchar(c); count = count - 1; }
+    return 0;
+}
+#endif
+
+// Print the text in a field; sign is '-' or 0.
+int __printf_field(char *text, char sign, int count) {
+#ifdef __PRINTF_WIDTH
+    int pad;
+    pad = __printf_width - count;
+    if (sign) pad = pad - 1;
+    if (__printf_fill == ' ') pad = __printf_repeat(' ', pad);
+#endif
+    if (sign) __printf_putchar(sign);
+#ifdef __PRINTF_WIDTH
+    if (__printf_fill == '0') pad = __printf_repeat('0', pad);
+#endif
+    while (count > 0) {
+        __printf_putchar(*text);
+        text = text + 1;
+        count = count - 1;
+    }
+#ifdef __PRINTF_WIDTH
+    __printf_repeat(' ', pad);
+#endif
+    return 0;
+}
+
+int __printf_putunsigned(char sign, unsigned rest) {
+    char buf[5];
+    char *text;
+    int digit;
+    text = buf + 5;
+    do {
+        digit = rest % __BASE;
+        text = text - 1;
+        *text = __DIGIT(digit);
+        rest = rest / __BASE;
+    } while (rest != 0);
+    __printf_field(text, sign, buf + 5 - text);
+    return 0;
+}
+
+int __printf_putint(int val) {
+    if (val < 0) __printf_putunsigned('-', -val);
+    else __printf_putunsigned(0, val);
+    return 0;
+}
+
+#ifdef __PRINTF_LONG
+int __printf_putulong(char sign, unsigned long rest) {
+    char buf[10];
+    char *text;
+    int digit;
+    text = buf + 10;
+    do {
+        digit = rest % __BASE;
+        text = text - 1;
+        *text = __DIGIT(digit);
+        rest = rest / __BASE;
+    } while (rest != 0);
+    __printf_field(text, sign, buf + 10 - text);
+    return 0;
+}
+
+int __printf_putlong(long val) {
+    if (val < 0) __printf_putulong('-', -val);
+    else __printf_putulong(0, val);
+    return 0;
+}
+#endif
+#else
 int __printf_putint(int val) {
     char buf[6];
     int j;
@@ -3326,27 +3548,26 @@ int __printf_putint(int val) {
     }
     return 0;
 }
+#endif
 
-#ifdef __PRINTF_LONG
-int __printf_putulong(unsigned long rest) {
-    char buf[10];
-    int j;
-    j = 0;
-    do {
-        buf[j] = '0' + (int)(rest % 10);
-        j = j + 1;
-        rest = rest / 10;
-    } while (rest != 0);
-    while (j > 0) {
-        j = j - 1;
-        __printf_putchar(buf[j]);
+#ifdef __PRINTF_I
+#define __IS_SIGNED(C) ((C) == 'd' || (C) == 'i')
+#else
+#define __IS_SIGNED(C) ((C) == 'd')
+#endif
+#ifdef __PRINTF_HEX
+#define __IS_UNSIGNED(C) ((C) == 'u' || (C) == 'x' || (C) == 'X')
+#else
+#define __IS_UNSIGNED(C) ((C) == 'u')
+#endif
+
+#ifdef __PRINTF_HEX
+int __printf_setbase(int c) {
+    __printf_base = 10;
+    if (c == 'x' || c == 'X') {
+        __printf_base = 16;
+        __printf_letter = c - ('x' - 'a') - 10;
     }
-    return 0;
-}
-
-int __printf_putlong(long val) {
-    if (val < 0) { __printf_putchar('-'); val = -val; }
-    __printf_putulong(val);
     return 0;
 }
 #endif
@@ -3364,19 +3585,52 @@ int __printf_core(char *fmt) {
             continue;
         }
         c = *fmt;
+#ifdef __PRINTF_WIDTH
+        __printf_width = 0;
+        __printf_fill = ' ';
+        while (c == '-' || c == '0') {
+            if (__printf_fill != '-') __printf_fill = c;
+            fmt = fmt + 1;
+            c = *fmt;
+        }
+        while (c >= '0' && c <= '9') {
+            __printf_width = __printf_width * 10 + c - '0';
+            fmt = fmt + 1;
+            c = *fmt;
+        }
+#endif
         if (c == 0) break;
         fmt = fmt + 1;
-        if (c == 'd') { __printf_putint(__va_args[i]); i = i + 1; }
+#ifdef __PRINTF_HEX
+        __printf_setbase(c);
+#endif
+        if (__IS_SIGNED(c)) { __printf_putint(__va_args[i]); i = i + 1; }
         else if (c == 's') {
             s = (char*)__va_args[i];
             i = i + 1;
+#ifdef __PRINTF_WIDTH
+            c = 0;
+            while (s[c] != 0) c = c + 1;
+            __printf_field(s, 0, c);
+#else
             while (*s != 0) { __printf_putchar(*s); s = s + 1; }
+#endif
         }
+#ifdef __PRINTF_WIDTH
+        else if (c == 'c') { __printf_field((char*)&__va_args[i], 0, 1); i = i + 1; }
+#else
         else if (c == 'c') { __printf_putchar(__va_args[i]); i = i + 1; }
+#endif
+#if defined(__PRINTF_UNSIGNED) || defined(__PRINTF_HEX)
+        else if (__IS_UNSIGNED(c)) { __printf_putunsigned(0, __va_args[i]); i = i + 1; }
+#endif
 #ifdef __PRINTF_LONG
-        else if (c == 'l' && (*fmt == 'd' || *fmt == 'u')) {
-            if (*fmt == 'd') __printf_putlong(*(long*)&__va_args[i]);
-            else __printf_putulong(*(long*)&__va_args[i]);
+        else if (c == 'l' && (__IS_SIGNED(*fmt) || __IS_UNSIGNED(*fmt))) {
+#ifdef __PRINTF_HEX
+            __printf_setbase(*fmt);
+#endif
+            if (__IS_SIGNED(*fmt)) __printf_putlong(*(long*)&__va_args[i]);
+            else __printf_putulong(0, *(long*)&__va_args[i]);
             fmt = fmt + 1;
             i = i + 2;
         }
@@ -3403,37 +3657,114 @@ int sprintf(char *buf, char *fmt, ...) {
 }
 `;
 
+// src/runtime/printf-format.ts
+var FORMAT_INDEX = { printf: 0, sprintf: 1 };
+function printfUse(program, builtin) {
+  const features = new Set;
+  const warnings = [];
+  const visitCall = (name, call) => {
+    const index = FORMAT_INDEX[name];
+    const format = call.args[index];
+    const texts = format ? literals(format) : null;
+    if (texts === null) {
+      PRINTF_FEATURES.forEach((f) => features.add(f));
+      return;
+    }
+    for (const text of texts) {
+      const specs = parseFormat(text);
+      for (const spec of specs)
+        spec.features?.forEach((f) => features.add(f));
+      const problem = findProblem(specs, call.args.slice(index + 1));
+      if (problem)
+        warnings.push(`${call.pos.file}:${call.pos.line}:${call.pos.column}: ${name}: ${problem}`);
+    }
+  };
+  const visit = (n) => {
+    if (n.kind === "var" && builtin.has(n.name) && n.name in FORMAT_INDEX)
+      PRINTF_FEATURES.forEach((f) => features.add(f));
+    const name = n.kind === "call" ? calledName(n) : null;
+    if (n.kind !== "call" || name === null || !builtin.has(name) || !(name in FORMAT_INDEX)) {
+      childNodes(n).forEach(visit);
+      return;
+    }
+    visitCall(name, n);
+    n.args.forEach(visit);
+  };
+  for (const f of program.functions)
+    if (f.body)
+      visit(f.body);
+  for (const g of program.globals)
+    if (g.initializer)
+      initializerExprs(g.initializer).forEach(visit);
+  return { features, warnings };
+}
+function literals(n) {
+  if (n.kind === "const")
+    return typeof n.value === "string" ? [n.value] : null;
+  if (n.kind === "cast")
+    return literals(n.arg);
+  if (n.kind !== "ternary")
+    return null;
+  const then = literals(n.then);
+  const otherwise = literals(n.else);
+  return then && otherwise && [...then, ...otherwise];
+}
+function parseFormat(format) {
+  const specs = [];
+  for (const [text, flags, width, modifier, letter] of format.matchAll(/%([-+ #0]*)([\d.*]*)([hlLqjzt]*)([^]?)/g)) {
+    if (text === "%%")
+      continue;
+    const long = modifier === "l";
+    const supported = /^[-0]*$/.test(flags) && /^\d*$/.test(width) && (modifier === "" ? /^[diuxXsc]$/ : /^l[diuxX]$/).test(modifier + letter);
+    const features = [];
+    if (letter === "i")
+      features.push("I");
+    if (letter === "u" && !long)
+      features.push("UNSIGNED");
+    if (letter === "x" || letter === "X")
+      features.push("HEX");
+    if (long)
+      features.push("LONG");
+    if (flags || width)
+      features.push("WIDTH");
+    specs.push({ text, long, features: supported ? features : null });
+  }
+  return specs;
+}
+function findProblem(specs, args) {
+  const unsupported = specs.find(({ features }) => features === null);
+  if (unsupported)
+    return `'${unsupported.text}' is not supported and is printed as it is`;
+  if (specs.length !== args.length) {
+    return `the format takes ${specs.length} argument${specs.length === 1 ? "" : "s"}, but ${args.length} given`;
+  }
+  for (const [i, { text, long }] of specs.entries()) {
+    const type = exprType(args[i]);
+    const size = isWideType(type) ? sizeOf(type) : 2;
+    if (size !== (long ? 4 : 2))
+      return `'${text}' takes ${long ? 4 : 2} bytes, but argument ${i + 1} has ${size}`;
+  }
+  return null;
+}
+
 // src/runtime/link.ts
-var EMBEDDED_SOURCES = [
-  { provides: ["printf", "sprintf", "__printf_core", "__printf_putchar", "__printf_putint"], source: PRINTF_SOURCE }
-];
+var PRINTF_NAMES = ["printf", "sprintf", "__printf_core", "__printf_putchar", "__printf_putint"];
 function linkBuiltins(program) {
   const defined = new Set(program.functions.filter((f) => f.body !== null).map((f) => f.name));
   const called = collectReferencedNames(program);
-  const extraFns = [...program.functions];
-  const extraGlobals = [...program.globals];
-  for (const { provides, source } of EMBEDDED_SOURCES) {
-    const needs = provides.some((n) => called.has(n) && !defined.has(n));
-    if (!needs)
-      continue;
-    const sub = parseEmbedded(passesLong(program) ? `#define __PRINTF_LONG
-${source}` : source);
-    for (const f of sub.functions) {
-      if (defined.has(f.name))
-        continue;
-      extraFns.push(f);
-      if (f.body !== null)
-        defined.add(f.name);
-      for (const n of collectReferencedNames({ functions: [f], globals: [] }))
-        called.add(n);
-    }
-    for (const g of sub.globals)
-      extraGlobals.push(g);
-  }
-  return { ...program, functions: extraFns, globals: extraGlobals };
-}
-function passesLong(program) {
-  return program.functions.some((f) => f.body !== null && someNode(f.body, (n) => n.kind === "call" && n.target.kind === "var" && (n.target.name === "printf" || n.target.name === "sprintf") && n.args.some((arg) => isWideType(exprType(arg)))));
+  const missing = new Set(PRINTF_NAMES.filter((name) => called.has(name) && !defined.has(name)));
+  if (missing.size === 0)
+    return { program, warnings: [] };
+  const { features, warnings } = printfUse(program, missing);
+  const runtime = parseEmbedded(printfSource(features));
+  return {
+    program: {
+      ...program,
+      functions: [...program.functions, ...runtime.functions.filter((f) => !defined.has(f.name))],
+      globals: [...program.globals, ...runtime.globals]
+    },
+    warnings
+  };
 }
 function parseEmbedded(source) {
   const fs = new MemoryFileSystem({ "/__builtin.c": source });
@@ -3821,10 +4152,11 @@ __o_call_bc:
 
 // src/codegen/i8080/compile.ts
 function compileProgram(p, options = {}) {
-  const checkWarnings = checkProgram(p);
-  p = linkBuiltins(p);
+  const warnings = [...checkProgram(p), ...longLongWarnings(p)];
+  const linked = linkBuiltins(p);
+  p = linked.program;
+  warnings.push(...linked.warnings);
   const out = new Emitter(new SymbolNames(programNames(p)));
-  const warnings = [...checkWarnings];
   const org = options.org ?? 256;
   const rk86 = options.target === "rk86";
   out.directive(`ORG ${toHex(org)}`);
@@ -4194,7 +4526,7 @@ function compileAssign(out, n, used, warnings) {
   out.instruction("PUSH", "H");
   if (n.kind === "compound") {
     loadFromHL(out, type);
-    const lowBits = !isWideType(type) && !isBoolType(type) && keepsLowBits(n.op, n.value);
+    const lowBits = !isWideType(type) && !isBoolType(type) && keepsLowBits(n.op, n.value, 16);
     const operands = lowBits ? UINT : operandType(n.op, target, n.value);
     convertValue(out, type, operands);
     compileOperation(out, n.op, target, n.value, operands, warnings);
@@ -4316,7 +4648,7 @@ function compileWord(out, n, warnings) {
   } else if (n.kind === "unary" && (n.op === "neg" || n.op === "bnot")) {
     compileWord(out, n.arg, warnings);
     negateHL(out, n.op);
-  } else if (n.kind === "binary" && keepsLowBits(n.op, n.rhs)) {
+  } else if (n.kind === "binary" && keepsLowBits(n.op, n.rhs, 16)) {
     compileBinary(out, n.op, n.lhs, n.rhs, warnings, UINT);
   } else if (n.kind === "member" || n.kind === "unary" && n.op === "deref") {
     compileAddrOf(out, n, warnings);
@@ -4324,13 +4656,6 @@ function compileWord(out, n, warnings) {
   } else {
     compileExpression(out, n, warnings);
   }
-}
-function keepsLowBits(op, rhs) {
-  if (op === "shl") {
-    const count = foldConst(rhs);
-    return count !== null && count >= 0n && count < 16n;
-  }
-  return op === "add" || op === "sub" || op === "mul" || op === "and" || op === "or" || op === "xor";
 }
 function convertValue(out, from, to) {
   if (!isWideType(to)) {
@@ -4369,21 +4694,6 @@ function isZeroOrOne(n) {
   if (n.kind === "unary")
     return n.op === "not";
   return n.kind === "binary" && (isCompare(n.op) || n.op === "logand" || n.op === "logor");
-}
-function operandType(op, lhs, rhs) {
-  if (op === "shl" || op === "shr")
-    return promote(exprType(lhs));
-  const common = commonType(exprType(lhs), exprType(rhs));
-  const isUnsignedWord = (n) => {
-    const value = foldConst(n);
-    if (value !== null)
-      return value >= 0n && value <= 0xffffn;
-    return !isWideType(exprType(n)) && isUnsignedType(exprType(n));
-  };
-  return isCompare(op) && isWideType(common) && isUnsignedWord(lhs) && isUnsignedWord(rhs) ? UINT : common;
-}
-function isCompare(op) {
-  return op === "eq" || op === "ne" || op === "lt" || op === "le" || op === "gt" || op === "ge";
 }
 function loadFromHL(out, type) {
   if (type.kind === "array" || type.kind === "struct" || type.kind === "function")
