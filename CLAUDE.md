@@ -219,6 +219,10 @@ on every build/dev.
   the default view; the choice is kept per browser (localStorage
   `rk86:catalog:view`). Run/load links open one named emulator tab
   (`target="rk86-emulator"`).
+- `static/files/polnoch.rk` (the game «Полночь») is built in its own
+  repository, begoon/polnoch, checked out next to this one: copy the new
+  `polnoch.rk` here and run `just screens-update polnoch.rk`. Its build and
+  tests import `src/lib/` and `tools/screens/` from this checkout.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.
