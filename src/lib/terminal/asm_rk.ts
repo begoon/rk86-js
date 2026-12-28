@@ -1,4 +1,4 @@
-import { asm, wrapRk86File } from "asm8080";
+import { asm, wrapRk86File, type AsmOptions } from "asm8080";
 
 export interface AssembledRk {
     // The .rk tape image: big-endian start and end, the bytes, then E6 and
@@ -16,8 +16,8 @@ export interface AssembledRk {
 // address, with gaps between sections filled with zeros. The emulator runs
 // an .rk file from its start address, so the code must begin at the lowest
 // address. Throws AsmError for source errors.
-export function asm_to_rk(source: string): AssembledRk {
-    const sections = asm(source).filter((s) => s.data.length > 0);
+export function asm_to_rk(source: string, options?: AsmOptions): AssembledRk {
+    const sections = asm(source, options).filter((s) => s.data.length > 0);
     if (sections.length === 0) throw new Error("ассемблер не вернул ни одного байта");
     const sorted = [...sections].sort((a, b) => a.start - b.start);
     for (let i = 1; i < sorted.length; i++) {

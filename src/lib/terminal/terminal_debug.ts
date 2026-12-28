@@ -9,6 +9,7 @@
 // On a stop the report (reason, registers, instruction, call stack) is
 // handed to onStop, which exits.
 
+import type { AsmOptions } from "asm8080";
 import { closeSync, openSync, writeSync } from "node:fs";
 import { i8080_opcode } from "../core/i8080_disasm.js";
 import { callStack } from "../core/rk86_callstack.js";
@@ -24,8 +25,9 @@ export interface TerminalDebugOptions {
     trace?: string;
     traceFrom?: string;
     traceLimit?: number;
-    // An .asm program's source, for its labels.
-    asmSource?: { name: string; text: string };
+    // An .asm program's source, for its labels, and the options to read the
+    // files it includes.
+    asmSource?: { name: string; text: string; options?: AsmOptions };
 }
 
 const h2 = (v: number) => v.toString(16).toUpperCase().padStart(2, "0");
@@ -69,7 +71,7 @@ export function setupTerminalDebug(machine: Machine, o: TerminalDebugOptions, on
         machine.runner.paused = value;
     };
     const symbols = new Symbols(RK86_CLASSIC);
-    if (o.asmSource) symbols.load(o.asmSource.name, o.asmSource.text);
+    if (o.asmSource) symbols.load(o.asmSource.name, o.asmSource.text, o.asmSource.options);
     const dbg = new Debugger(machine);
     dbg.symbolLookup = (n) => symbols.lookup(n);
     const ctx = () =>
