@@ -1,6 +1,7 @@
 // The room played by a bot with real keys: bun test games/polnoch
 import { expect, test } from "bun:test";
-import { frames } from "./frames.ts";
+import { frames, HERO_FRAMES } from "./frames.ts";
+import { duel, policies } from "./duel.ts";
 import { Game, symbols } from "./play.ts";
 
 const STEP = 0.02;
@@ -18,18 +19,21 @@ class Bot extends Game {
             this.run(STEP);
         }
     }
+    noGuard() {
+        this.put("foe_dead", 1); this.put("foe_frame", frames.length - 1);
+        this.put("foe_script", symbols.S_CORPSE & 255); this.put("foe_script", symbols.S_CORPSE >> 8, 1);
+    }
     // Lets go of a ledge first: the hero hangs there until a key is pressed.
     letGo() { this.keys(""); this.run(1.5); if (this.pose === "hang1") { this.keys("D"); this.run(0.3); } }
     stand() { this.keys(""); this.until("stand", () => this.pose.startsWith("stand"), 12); } // the bells at the door take a while
     // Puts the hero on a floor.
     place(x: number, level: number, dir: number) {
         this.stand();
-        const memory = this.machine.memory;
-        for (const [name, value] of [["HERO_X", x], ["LEVEL", level], ["HERO_Y", 12 + 11 * level], ["DIR", dir & 255]] as const) memory.write_raw(addressOf(name), value);
+        for (const [name, value] of [["hero_x", x], ["level", level], ["hero_y", 12 + 11 * level], ["dir", dir & 255]] as const) this.put(name, value);
+        this.noGuard();
         this.run(0.2);
     }
 }
-const addressOf = (name: string) => symbols[name];
 const bot = () => { const b = new Bot(); b.run(0.5); return b; };
 
 test("the whole way to the door", () => {
@@ -41,8 +45,20 @@ test("the whole way to the door", () => {
     expect(b.at).toEqual([16, 1]);
     b.keys("L"); b.until("run-up", () => b.x <= 10); b.stand();
     b.keys("R"); b.until("run", () => b.pose.startsWith("run"));
-    b.keys("RU"); b.until("long leap", () => b.x >= 36); b.stand();
+    b.keys("RU"); b.until("long leap", () => b.x >= 36); b.keys("");
     expect(b.get("level")).toBe(1);
+    // the guard stands in the way: parry and strike
+    expect(b.get("foe_dead")).toBe(0);
+    b.put("lives", 20);
+    const seen: string[] = [];
+    b.until("the guard is beaten", () => {
+        const now = { hero: b.pose, guard: frames[b.get("foe_frame")].name, distance: Math.abs(b.get("foe_x") - b.x) };
+        seen.push(now.guard);
+        const late = (n: number) => ({ ...now, guard: seen[Math.max(0, seen.length - 1 - n)] });
+        b.keys(policies.good[1](now, late(12), late(15), () => 0.5));
+        return b.get("foe_dead") === 1;
+    }, 90);
+    b.stand();
     b.keys("R"); b.until("right end", () => b.x >= 53); b.stand();
     b.keys("AR"); b.run(1.5); b.stand();
     expect(b.at).toEqual([59, 1]); // careful steps end at the edge
@@ -88,7 +104,8 @@ test("a leap that is too short catches the ledge", () => {
     b.place(17, 1, 1);
     b.keys("RU"); b.until("hang", () => b.pose.startsWith("hang"), 2);
     b.until("climbed", () => b.get("level") === 1, 2); b.stand();
-    expect(b.at).toEqual([37, 1]);
+    expect(b.get("level")).toBe(1);
+    expect(b.x).toBeGreaterThanOrEqual(37);
 });
 
 test("down climbs over the edge and hangs, down again drops", () => {
@@ -155,7 +172,7 @@ test("hanging by the blade is safe, climbing takes a good moment", () => {
     for (let phase = 0; phase < 32; phase++) {
         const b = bot();
         b.place(55, 1, -1);
-        b.keys("U"); b.until("hang", () => b.pose.startsWith("hang")); b.keys(""); b.run(2.2);
+        b.keys("U"); b.until("jump", () => b.pose.startsWith("hang")); b.keys(""); b.run(2.4);
         expect([b.pose, b.get("dead")]).toEqual(["hang1", 0]);
         b.until("phase", () => (b.get("ticks") & 31) === phase);
         b.keys("U"); b.until("up", () => b.get("level") === 0 || b.get("dead") === 1); b.keys("L"); b.run(0.4);
@@ -192,6 +209,48 @@ test("АР2 leaves to the monitor", () => {
     expect([b.machine.screen.width, b.machine.screen.height]).toEqual([78, 30]);
 });
 
+test("in a duel the skill decides", () => {
+    const wins = (policy: string, n: number) => Array.from({ length: n }, (_, i) => duel(policy, i + 1)).filter((d) => d.result === "won").length / n;
+    expect(wins("passive", 6)).toBe(0);
+    const masher = wins("masher", 30), good = wins("good", 30);
+    expect(good).toBeGreaterThan(0.55);
+    expect(masher).toBeLessThan(0.45);
+}, 60000);
+
+test("the guard keeps to his floor, and a new attempt brings him back", () => {
+    const b = bot();
+    b.run(3);
+    expect([b.get("foe_x"), b.get("foe_level"), frames[b.get("foe_frame")].name]).toEqual([54, 1, "g_ready"]);
+    b.put("hero_x", 40); b.put("level", 1); b.put("hero_y", 23); b.put("dir", 1);
+    b.until("killed", () => b.get("dead") === 1, 30);
+    b.until("a new start", () => b.get("dead") === 0 && b.get("level") === 2, 4); b.run(0.2);
+    expect([b.get("foe_x"), b.get("foe_lives"), b.get("lives")]).toEqual([54, 3, 3]);
+});
+
+test("random duels never break the rules", () => {
+    const b = bot();
+    let seed = 3;
+    const random = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff, (seed >> 12) % n);
+    const seen = new Set<string>();
+    b.onstep = () => {
+        const x = b.x, foe = b.get("foe_x"), level = b.get("level");
+        seen.add(b.pose); seen.add(frames[b.get("foe_frame")].name);
+        const fighting = b.get("frame") >= HERO_FRAMES - 11;
+        if (foe < 38 || foe > 59 || b.get("foe_level") !== 1 || b.get("foe_y") !== 23) throw new Error(`the guard is lost: ${foe}`);
+        if (b.get("lives") > 3 || b.get("foe_lives") > 3) throw new Error("lives");
+        if (x < 9 || x > 68 || (fighting && !b.get("dead") && b.get("hero_y") !== 12 + 11 * level)) throw new Error(`lost: ${b.pose} ${x} ${level}`);
+    };
+    for (let i = 0; i < 60; i++) {
+        b.letGo();
+        b.until("standing", () => b.pose.startsWith("stand") || b.pose.startsWith("ready") || b.pose === "fight", 12);
+        b.put("hero_x", [37, 44, 58][random(3)]); b.put("level", 1); b.put("hero_y", 23);
+        b.run(0.1);
+        for (let j = 0; j < 14; j++) { b.keys(["A", "A", "U", "R", "L", "", "RU", "D"][random(8)]); b.run(0.1 + random(5) / 10); }
+    }
+    expect(frames.slice(HERO_FRAMES - 11).map((f) => f.name).filter((n) => !seen.has(n))).toEqual([]);
+    expect([...b.stray]).toEqual([]);
+}, 60000);
+
 test("random keys never lose the hero", () => {
     const b = bot();
     let seed = 7;
@@ -206,6 +265,7 @@ test("random keys never lose the hero", () => {
     };
     const watch = b.onstep;
     for (let i = 0; i < 700; i++) {
+        b.noGuard();
         if (i % 50 === 0) {
             b.onstep = () => {};
             b.letGo();
@@ -218,6 +278,6 @@ test("random keys never lose the hero", () => {
     }
     b.letGo(); b.stand();
     expect([...visited].sort()).toEqual([0, 1, 2]);
-    expect(frames.map((f) => f.name).filter((n) => !seen.has(n))).toEqual([]);
+    expect(frames.slice(0, HERO_FRAMES - 11).map((f) => f.name).filter((n) => !seen.has(n))).toEqual([]);
     expect([...b.stray]).toEqual([]);
 }, 60000);

@@ -46,6 +46,8 @@ export class Game {
         cpu.instruction = () => {
             if (cpu.pc === main) {
                 this.steps++;
+                for (const [address, value] of this.writes.splice(0)) memory.write_raw(address, value);
+                for (let i = 0; i < 96; i++) this.vars[i] = memory.read_raw(symbols.VARS + i);
                 last = machine.runner.total_ticks;
                 this.onstep();
             } else if (cpu.pc === present) this.gaps.push(machine.runner.total_ticks - last);
@@ -60,7 +62,12 @@ export class Game {
             return write(address, value);
         };
     }
-    get(name: string) { return this.machine.memory.read_raw(symbols[name.toUpperCase()]); }
+    // Variables as they were between two steps: within a step the guard borrows
+    // the hero's place.
+    private vars = new Uint8Array(96);
+    private writes: [number, number][] = [];
+    get(name: string) { return this.vars[symbols[name.toUpperCase()] - symbols.VARS]; }
+    put(name: string, value: number, offset = 0) { this.writes.push([symbols[name.toUpperCase()] + offset, value]); }
     get time() { return (this.machine.runner.total_ticks - this.t0) / this.machine.runner.FREQ; }
     keys(held: string) {
         for (const k of this.held) if (!held.includes(k)) this.machine.keyboard.onkeyup(CODES[k]);

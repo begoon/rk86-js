@@ -77,16 +77,22 @@ restart:
 main_loop:
             call read_keys
             call step_hero
+            call step_guard
             call poll
             call turn_gears
             call poll
             lxi h, pendulum_rect
             call restore
+            lxi h, guard_rect
+            call restore
             lxi h, hero_rect
             call restore
             call copy_gears
+            call show_lives
             call poll
             call draw_pendulum
+            call poll
+            call draw_guard
             call poll
             call draw_hero
             call check_blade
@@ -118,6 +124,10 @@ read_keys:
             ani 0F0h
             ora b
             sta raw
+            lxi h, seed
+            add m
+            mov m, a
+            lda raw
             mov b, a
             lda used
             ana b
@@ -169,6 +179,9 @@ step_hero:
             shld script
             jmp step_hero
 @frame:
+            mov b, a
+            lda look
+            add b
             sta frame
             inx h
             mov a, m
@@ -201,6 +214,8 @@ move:
             call tile_at
             rz                      ; край
 @go:
+            call blocked
+            rc
             mov a, l
             sta hero_x
             dcr b
@@ -320,6 +335,54 @@ s_fall:     db CALL_
             dw fall
             db f_fall2, 0, GOTO
             dw s_fall
+; Поединок. Сценарии общие: кадры стражника на guard_look дальше.
+s_draw:     db f_ready, 1 | CAREFUL, f_ready, 0, GOTO
+            dw s_fight
+s_sheathe:  db f_ready, 0, f_ready, 0, GOTO
+            dw s_stand
+s_fight:    db CALL_
+            dw ctl_fight
+            db f_fight, 0, GOTO
+            dw s_fight
+s_advance:  db f_advance1, 1 | CAREFUL, f_advance2, 1 | CAREFUL, GOTO
+            dw s_fight
+s_retreat:  db CALL_
+            dw step_back
+            db f_advance2, 0, CALL_
+            dw step_back
+            db f_advance1, 0, GOTO
+            dw s_fight
+s_slow:     db f_lunge1, 0, f_lunge1, 0, f_lunge1, 0, f_lunge1, 0, f_lunge1, 0    ; замах стражника виден дольше
+s_strike:   db f_lunge1, 0, f_lunge1, 0, CALL_
+            dw thrust
+            db f_lunge2, 1 | CAREFUL, f_lunge2, 0, f_fight, 0, GOTO
+            dw s_fight
+s_parry:    db f_parry, 0, f_parry, 0, f_parry, 0, f_parry, 0, f_parry, 0, f_parry, 0
+            db f_parry, 0, f_parry, 0, f_fight, 0, f_fight, 0, GOTO
+            dw s_fight
+; Удар отбит: несколько шагов без защиты.
+s_open:     db f_lunge2, 0, CALL_
+            dw step_back
+            db f_hurt, 0, f_hurt, 0, f_hurt, 0, f_hurt, 0, f_hurt, 0, f_hurt, 0, f_hurt, 0
+            db f_fight, 0, GOTO
+            dw s_fight
+s_hurt:     db CALL_
+            dw step_back
+            db f_hurt, 0, CALL_
+            dw step_back
+            db f_hurt, 0, CALL_
+            dw step_back
+            db f_hurt, 0, f_fight, 0, GOTO
+            dw s_fight
+s_watch:    db CALL_
+            dw ctl_watch
+            db f_ready, 0, GOTO
+            dw s_watch
+s_fallen:   db f_die1, 0, f_die2, 0, CALL_
+            dw snd_land
+s_corpse:   db f_die3, 0, GOTO
+            dw s_corpse
+
 ; Удар лезвия: упасть, полежать, начать комнату заново.
 s_die:      db f_die1, 0, f_die2, 0, CALL_
             dw snd_land
@@ -342,6 +405,8 @@ s_heavy:    db CALL_
 ; ------------------------------------------------------ управление ---
 
 ctl_stand:
+            call engage
+            rc
             call directions
             mov d, a
             ani K_DOWN
@@ -408,6 +473,8 @@ ctl_low:
 ctl_run:
             call floor_here
             jz drop
+            call engage
+            rc
             call at_wall
             lxi h, s_wall
             jz go
@@ -480,6 +547,322 @@ lower:
             mov d, a
             lxi b, 0FB04h           ; от -5, 4 места
             jmp ledge
+
+; ------------------------------------------------------- поединок ---
+
+; Стражник ходит теми же сценариями: на время шага он становится героем.
+step_guard:
+            call swap
+            call step_hero
+swap:
+            lxi h, actor
+            lxi d, foe
+            mvi b, actor_len
+@byte:
+            ldax d
+            mov c, m
+            mov m, a
+            mov a, c
+            stax d
+            inx h
+            inx d
+            dcr b
+            jnz @byte
+            ret
+
+; A = расстояние до живого противника на том же ярусе, иначе 255.
+distance:
+            lda foe_dead
+            ora a
+            jnz @none
+            lda level
+            mov b, a
+            lda foe_level
+            cmp b
+            jnz @none
+            lda foe_x
+            lxi h, hero_x
+            sub m
+            rnc
+            cma
+            inr a
+            ret
+@none:
+            mvi a, 255
+            ret
+
+face:
+            lda foe_x
+            lxi h, hero_x
+            cmp m
+            rz
+            mvi a, 1
+            jnc @set
+            mvi a, 0FFh
+@set:
+            sta dir
+            ret
+
+; CF, если стражник близко и герой обнажил меч.
+engage:
+            call distance
+            cpi 18
+            rnc
+            call face
+            lxi h, text_fight
+            call put_text
+            lxi h, s_draw
+            shld script
+            stc
+            ret
+
+; CF, если шаг в столбец L ведёт вплотную к противнику.
+blocked:
+            push b
+            push h
+            call distance
+            pop h
+            cpi 255
+            jz @free
+            mov b, a
+            lda foe_x
+            sub l
+            jnc @plus
+            cma
+            inr a
+@plus:
+            cmp b                   ; дальше, чем было: можно
+            jnc @free
+            cpi 7
+            pop b
+            ret
+@free:
+            ora a
+            pop b
+            ret
+
+step_back:
+            call flip
+            mvi a, 1 | CAREFUL
+            call move
+            jmp flip
+
+; Остриё дошло до противника.
+thrust:
+            call distance
+            cpi reach
+            rnc
+            lda level
+            mov d, a
+            lda foe_x
+            call tile_at
+            rz                      ; он в воздухе
+            lda foe_look
+            mov b, a
+            lda foe_frame
+            sub b
+            cpi f_parry
+            jz @parried
+            mvi a, 90
+            mvi b, 6
+            call tone
+            lxi h, foe_lives
+            dcr m
+            lxi h, s_hurt
+            jnz @hit
+            mvi a, 1
+            sta foe_dead
+            lxi h, s_die
+            lda foe_look
+            ora a
+            jz @hit
+            lxi h, s_fallen
+@hit:
+            shld foe_script
+            ret
+@parried:
+            mvi a, 9                ; звон клинков
+            mvi b, 24
+            call tone
+            lxi h, s_fight          ; отбивший сразу свободен
+            shld foe_script
+            lxi h, s_open
+            jmp go
+
+ctl_fight:
+            call distance
+            cpi 26
+            jnc @over
+            mov e, a
+            call face
+            lda look
+            ora a
+            jnz think
+            call directions
+            mov d, a
+            ani K_ACT
+            jnz @strike
+            mov a, d
+            ani K_UP
+            jnz @parry
+            mov a, d
+            ana b
+            lxi h, s_advance
+            jnz go
+            mov a, d
+            ana c
+            lxi h, s_retreat
+            jnz go
+            ret
+@strike:
+            call consume
+            lxi h, s_strike
+            jmp go
+@parry:
+            call consume
+            lxi h, s_parry
+            jmp go
+@over:
+            lda look
+            ora a
+            lxi h, s_watch
+            jnz go
+            lxi h, text_help
+            call put_text
+            lxi h, s_sheathe
+            jmp go
+
+ctl_watch:
+            call distance
+            cpi 22
+            rnc
+            call face
+            lxi h, s_fight
+            jmp go
+
+; Ход стражника, E - расстояние. D - случайное число.
+reach       equ 12                  ; выпад достаёт ближе этого
+guard_parry equ 70                  ; из 256, плюс настороженность
+guard_min   equ 42                  ; левее не заходит
+think:
+            call random
+            mov d, a
+            lxi h, wary
+            mov a, m
+            ora a
+            jz @calm
+            dcr m
+@calm:
+            lda foe_frame
+            cpi f_hurt
+            jz @riposte
+            cpi f_lunge1
+            jz @guard
+            mov a, e
+            cpi reach
+            jnc @closer
+            cpi 8
+            jc @away
+            lda wary                ; герой рубит без разбора: ждать ошибки
+            cpi 60
+            mov a, d
+            jnc @wait
+            cpi 34                  ; в среднем раз в полсекунды
+            lxi h, s_slow
+            jc go
+@wait:
+            cpi 60
+            lxi h, s_advance
+            jc go
+            cpi 76
+            rnc
+@away:
+            lxi h, s_retreat
+            jmp go
+@riposte:                           ; герой открыт
+            mov a, e
+            cpi reach
+            jnc @closer
+            mov a, d
+            cpi 130
+            rnc
+            lxi h, s_strike
+            jmp go
+@guard:                             ; герой замахнулся
+            lda wary
+            mov b, a
+            adi 30
+            cpi 150
+            jnc @most
+            sta wary
+@most:
+            mov a, b
+            adi guard_parry
+            cmp d
+            rc
+            lxi h, s_parry
+            jmp go
+@closer:
+            mov a, d
+            cpi 150
+            rnc
+            lda dir
+            ora a
+            lxi h, s_advance
+            jp go
+            lda hero_x
+            cpi guard_min
+            jnc go
+            ret
+
+; Случайный байт. Нажатия героя подмешиваются в main_loop.
+random:
+            push h
+            lhld seed
+            mov a, h
+            rrc
+            mov a, l
+            rar
+            mov c, a
+            mov a, h
+            ral
+            xra c
+            mov l, a
+            mov a, h
+            add a
+            add a
+            xra l
+            adi 1Dh
+            mov h, a
+            shld seed
+            pop h
+            ret
+
+; Жизни героя слева, стражника справа, в нижней строке; строка целиком - на
+; экран.
+show_lives:
+            lxi h, backdrop + 35 * row_len + 1
+            lda lives
+            call @marks
+            lxi h, backdrop + 35 * row_len + 73
+            lda foe_lives
+            call @marks
+            lxi h, 35 * row_len
+            lxi b, 100h | row_len
+            jmp copy_rect
+@marks:
+            mvi b, 3
+@mark:
+            ora a
+            mvi m, 0
+            jz @next
+            mvi m, 9
+            dcr a
+@next:
+            inx h
+            dcr b
+            jnz @mark
+            ret
 
 ; ------------------------------------------------------- движение ---
 
@@ -903,6 +1286,15 @@ cell_addr:
             pop d
             dad d
             ret
+
+draw_guard:
+            lhld foe_x
+            shld object_x
+            lda foe_dir
+            sta object_dir
+            lda foe_frame
+            lxi h, guard_rect
+            jmp draw_object
 
 draw_hero:
             lhld hero_x
@@ -1407,19 +1799,43 @@ chime:
 
 vars_init:
             dw s_stand
-            db f_stand1, 28, first_floor + storey * 2, 2, 0FFh
+            db f_stand1, 28, first_floor + storey * 2, 2, 0FFh, 3, 0, 0, 0, 0, 0
+            dw s_watch
+            db f_g_ready, 54, first_floor + storey, 1, 0FFh, 3, guard_look, 0, 0, 0, 0
             dw buf_a, buf_b
 vars:
+; Кто сейчас ходит: герой, а во время step_guard - стражник.
+actor:
 script:     ds 2
 frame:      ds 1
 hero_x:     ds 1
 hero_y:     ds 1                    ; строка пола под ногами
 level:      ds 1
 dir:        ds 1                    ; 1 вправо, -1 влево
+lives:      ds 1
+look:       ds 1                    ; прибавляется к номеру кадра
+drift:      ds 1
+fallen:     ds 1
+fall_index: ds 1
+dead:       ds 1
+actor_len   equ 13
+; Его противник, те же поля.
+foe:
+foe_script: ds 2
+foe_frame:  ds 1
+foe_x:      ds 1
+foe_y:      ds 1
+foe_level:  ds 1
+foe_dir:    ds 1
+foe_lives:  ds 1
+foe_look:   ds 1
+            ds 3
+foe_dead:   ds 1
 front:      ds 2
 back:       ds 2
 vars_zero:
 hero_rect:  ds 8                    ; где нарисовано: смещение, ширина, высота
+guard_rect: ds 8
 pendulum_rect: ds 8                 ; сейчас и то же шагом раньше
 rect_w:     ds 1
 rect_h:     ds 1
@@ -1433,11 +1849,9 @@ used:       ds 1
 frames:     ds 1
 ticks:      ds 1
 target:     ds 1
-drift:      ds 1
-fallen:     ds 1
-fall_index: ds 1
 draw_rows:  ds 1
-dead:       ds 1
 blade_side: ds 1
+wary:       ds 1                    ; растёт от ударов героя
 vars_end:
+seed:       dw 5A31h                ; не сбрасывается с новой попыткой
 

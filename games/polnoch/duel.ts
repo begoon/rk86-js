@@ -1,0 +1,56 @@
+// Duels with simulated players: bun games/polnoch/duel.ts [games] [policy...]
+import { frames } from "./frames.ts";
+import { Game } from "./play.ts";
+
+const name = (g: Game, what: string) => frames[g.get(what)].name;
+export const setup = (seed: number) => {
+    const g = new Game();
+    g.run(0.3);
+    g.put("hero_x", 38); g.put("level", 1); g.put("hero_y", 23); g.put("dir", 1);
+    g.put("seed", (seed * 37 + 1) & 255); g.put("seed", (seed * 101 + 7) & 255, 1);
+    g.run(0.1);
+    return g;
+};
+type Seen = { hero: string; guard: string; distance: number };
+type Policy = (now: Seen, late: Seen, late2: Seen, random: () => number) => string;
+// Reaction in steps of 1/16 s: a parry is answered to what was seen REACTION ago.
+const toward = (d: number) => (d > 11 ? "R" : "");
+export const policies: Record<string, [number, Policy]> = {
+    // just stands there
+    passive: [0, () => ""],
+    // walks up and hammers the strike key
+    masher: [0, (now, _l, _k, random) => (now.distance > 11 ? "R" : random() < 0.5 ? "A" : "")],
+    // parries what it notices, strikes when the guard is open
+    good: [4, (now, late, before, random) =>
+        late.guard === "g_lunge1" && before.guard !== "g_lunge1" ? "U" : late.guard === "g_hurt" && now.distance <= 11 ? "A" : late.guard === "g_hurt" ? "R" : random() < 0.02 && now.distance <= 11 ? "A" : toward(now.distance)],
+    slow: [6, (now, late, before, random) => policies.good[1](now, late, before, random)],
+};
+export function duel(policy: string, seed: number, limit = 60) {
+    const g = setup(seed), [reaction, play] = policies[policy];
+    let r = seed * 7919 + 13;
+    const random = () => (r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const history: Seen[] = [];
+    let result = "";
+    g.onstep = () => {
+        if (result) return;
+        const now = { hero: name(g, "frame"), guard: name(g, "foe_frame"), distance: Math.abs(g.get("foe_x") - g.get("hero_x")) };
+        history.push(now);
+        if (g.get("dead")) result = "lost";
+        else if (g.get("foe_dead")) result = "won";
+        else if (g.get("level") !== 1) result = "fell";
+        const at = (n: number) => history[Math.max(0, history.length - 1 - n)];
+        g.keys(play(now, at(reaction), at(reaction + 1), random));
+    };
+    while (!result && g.time < limit) g.run(0.05);
+    return { result: result || "none", time: g.time - 0.3, lives: g.get("lives"), x: g.get("hero_x"), stray: [...g.stray], work: Math.max(...g.gaps.slice(2)) };
+}
+if (import.meta.main) {
+    const games = +(process.argv[2] ?? 30), names = process.argv.slice(3);
+    for (const policy of names.length ? names : Object.keys(policies)) {
+        const all = Array.from({ length: games }, (_, i) => duel(policy, i + 1));
+        const count = (r: string) => all.filter((d) => d.result === r).length;
+        const times = all.map((d) => d.time).sort((a, b) => a - b);
+        console.log(policy.padEnd(8), `won ${count("won")} lost ${count("lost")} fell ${count("fell")} none ${count("none")}`, `median ${times[games >> 1].toFixed(0)} s`,
+            `lives left when won ${(all.filter((d) => d.result === "won").reduce((n, d) => n + d.lives, 0) / (count("won") || 1)).toFixed(1)}`, "work", Math.max(...all.map((d) => d.work)), all.flatMap((d) => d.stray).slice(0, 3));
+    }
+}
