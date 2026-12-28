@@ -1,7 +1,7 @@
 // bun games/polnoch/build.ts: polnoch.asm + generated data -> polnoch.rk
 import { asm_to_rk } from "../../src/lib/terminal/asm_rk.ts";
 import { frames, type Frame } from "./frames.ts";
-import { CHARS, COLUMNS, gearFrames, GEARS, MAP, pack, picture, PHASES } from "./room.ts";
+import { CHARS, COLUMNS, gearFrames, GEARS, MAP, pack, PENDULUM, pendulumFrames, bladeAt, picture, PHASES } from "./room.ts";
 
 const dir = import.meta.dir;
 const hex = (n: number) => `0${(n & 255).toString(16).toUpperCase().padStart(2, "0")}h`;
@@ -26,7 +26,7 @@ const koi = (text: string) => [...text].map((c) => {
 for (const f of frames) {
     if (f.x < -9 || f.x + f.w > 10) throw new Error(`${f.name}: too wide, ${f.x}..${f.x + f.w - 1}`);
 }
-const all = [...frames, ...gearFrames];
+const all = [...frames, ...gearFrames, ...pendulumFrames];
 const mirror = (n: number) => ((n & 5) << 1) | ((n & 10) >> 1);
 const data = [
     "; Построено build.ts: кадры героя, шестерни, комната.",
@@ -34,6 +34,8 @@ const data = [
     `gear_phases  equ ${PHASES}`,
     ...GEARS.map((g, i) => `gear${i}_at     equ ${g.y * COLUMNS + g.x}`),
     ...GEARS.map((g, i) => `gear${i}_size   equ ${g.h * 256 + g.w}`),
+    `pendulum_x   equ ${PENDULUM.x}`,
+    "blade_table:", db(bladeAt.flat()),
     "text_help:", db([...koi("ПОЛНОЧЬ   СТРЕЛКИ - БЕГ И ПРЫЖКИ   ПРОБЕЛ - ОСТОРОЖНО   АР2 - ВЫХОД"), 0]),
     "text_win:", db([...koi("ДВЕРЬ ОТКРЫТА. ДО ПОЛНОЧИ ЕЩЕ ДАЛЕКО...".padEnd(68)), 0]),
     "row_table:", ...Array.from({ length: 36 }, (_, i) => `            dw ${i * COLUMNS}`),

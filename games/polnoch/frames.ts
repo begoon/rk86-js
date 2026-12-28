@@ -220,6 +220,12 @@ put("fall",
 // After a long fall.
 put("down", { lean: 72, near: [112, 146], far: [76, 138], armNear: [24, 20], armFar: [44, 20], scarf: 40, dx: -8 });
 
+// Struck: thrown on the back.
+put("die",
+    { lean: -28, near: [34, 20], far: [8, 30], armNear: [70, 20], armFar: [100, 20], scarf: -60 },
+    { lean: -62, hip: [-2, 14], near: [70, 30], far: [50, 60], armNear: [60, 20], armFar: [120, 20], scarf: -100 },
+    { lean: -86, hip: [0, 5], near: [88, 4], far: [84, 20], armNear: [-60, -10], armFar: [70, 10], scarf: -92 });
+
 export const frames = Object.entries(poses).map(([name, pose]) => draw(name, pose));
 
 if (import.meta.main) {

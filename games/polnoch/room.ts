@@ -58,7 +58,7 @@ for (let y = 7; y < 24; y++) for (let x = 0; x < 11; x++) {
     set(132 + x, y, edge ? 1 : y > 8 && x > 1 && x < 9 && (x & 1) === 0 ? 1 : 0);
 }
 // Chains hang from above.
-for (const [x, y0, y1] of [[116, 0, 34], [66, 0, 5], [48, 26, 40]]) for (let y = y0; y < y1; y++) set(x + (y >> 1 & 1), y);
+for (const [x, y0, y1] of [[66, 0, 5], [48, 26, 40]]) for (let y = y0; y < y1; y++) set(x + (y >> 1 & 1), y);
 
 // Gears: [cell x, cell y, cells wide, cells high, teeth, turn]
 export const GEARS = [
@@ -79,6 +79,41 @@ export const gearFrames: Frame[] = GEARS.flatMap((gear, n) => Array.from({ lengt
     }
     return { name: `gear${n}_${phase}`, x: 0, y: 0, w: gear.w, h: gear.h, cells };
 }));
+
+// The pendulum: a crescent blade on a rod, over the gap before the door. It
+// swings PENDULUM.swing degrees each way in 32 steps, and passes the bottom
+// on every tick of the clock. Frames 0-8 are a quarter of the swing.
+export const PENDULUM = { x: 56, pivot: 4, length: 50, radius: 15, swing: 80 };
+for (let x = -3; x <= 3; x++) for (let y = 0; y < 2; y++) if (Math.abs(x) + y < 4) set(PENDULUM.x * 2 + 1 + x, y);
+const angles = Array.from({ length: 9 }, (_, i) => (PENDULUM.swing * Math.sin((i * Math.PI) / 16) * Math.PI) / 180);
+export const pendulumFrames: Frame[] = angles.map((angle, n): Frame => {
+    const { pivot, length, radius } = PENDULUM;
+    const [sx, sy] = [Math.sin(angle), Math.cos(angle)];
+    const W = 23, H = 9, half = 11, grid = new Array(W * H).fill(0);
+    for (let y = 0; y < H * 2; y++) for (let x = 0; x < W * 2; x++) {
+        let hits = 0;
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 8; j++) {
+            const px = (x - half * 2) * 3 - 3 + (i + 0.5) / 2, py = y * 4 + (j + 0.5) / 2 - pivot;
+            // along the rod and across it
+            const along = px * sx + py * sy, across = px * sy - py * sx;
+            const rod = Math.abs(across) < 1.6 && along > 0 && along < length;
+            const blade = Math.hypot(across, along - length) < radius && Math.hypot(across, along - length + 10) > 13.5;
+            if (rod || blade || Math.hypot(across, along - length + 3) < 2.5) hits++;
+        }
+        if (hits >= 20) grid[(y >> 1) * W + (x >> 1)] |= 1 << ((x & 1) + (y & 1) * 2);
+    }
+    const used = grid.flatMap((cell, i) => (cell ? [i] : []));
+    const xs = used.map((i) => i % W), ys = used.map((i) => Math.floor(i / W));
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const cells = [];
+    for (let y = top; y <= bottom; y++) cells.push(...grid.slice(y * W + left, y * W + right + 1));
+    return { name: `pendulum${n}`, x: left - half, y: top, w: right - left + 1, h: bottom - top + 1, cells };
+});
+// What the blade hits: [cells from the pivot, first row, last row].
+export const bladeAt = angles.map((angle) => {
+    const y = PENDULUM.pivot + PENDULUM.length * Math.cos(angle);
+    return [Math.round((PENDULUM.length * Math.sin(angle)) / 6), Math.floor((y - 8) / 8), Math.floor((y + 5) / 8)];
+});
 
 const CHAR = [0, 1, 2, 3, 0x10, 0x11, 0x12, 0x13, 4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17];
 export const CHARS = CHAR;

@@ -57,7 +57,7 @@ restart:
             call put_text
             lxi h, vars
             lxi d, vars_init
-            mvi b, vars_len
+            mvi b, vars_zero - vars
 @init:
             ldax d
             mov m, a
@@ -65,6 +65,12 @@ restart:
             inx d
             dcr b
             jnz @init
+            mvi b, vars_end - vars_zero
+@zero:
+            mvi m, 0
+            inx h
+            dcr b
+            jnz @zero
             call copy_all
             call setup_video
 
@@ -74,10 +80,16 @@ main_loop:
             call poll
             call turn_gears
             call poll
+            lxi h, pendulum_rect
+            call restore
+            lxi h, hero_rect
             call restore
             call copy_gears
             call poll
+            call draw_pendulum
+            call poll
             call draw_hero
+            call check_blade
             call clock
             call present
             jmp main_loop
@@ -308,6 +320,14 @@ s_fall:     db CALL_
             dw fall
             db f_fall2, 0, GOTO
             dw s_fall
+; Удар лезвия: упасть, полежать, начать комнату заново.
+s_die:      db f_die1, 0, f_die2, 0, CALL_
+            dw snd_land
+            db f_die3, 0, f_die3, 0, f_die3, 0, CALL_
+            dw strike
+            db f_die3, 0, f_die3, 0, f_die3, 0, f_die3, 0, f_die3, 0, f_die3, 0, CALL_
+            dw restart
+
 s_soft:     db CALL_
             dw snd_land
             db f_crouch2, 0, f_crouch3, 0, GOTO
@@ -508,6 +528,8 @@ slide:
 
 ; Конец прыжка: пол может начаться на две клетки дальше.
 landing:
+            mvi a, K_UP             ; одно нажатие - один прыжок
+            call consume
             mvi b, 3
 @look:
             push b
@@ -553,6 +575,9 @@ fall:
             jz @floor
             cpi 5
             jc @drift
+            lda dead
+            ora a
+            jnz @drift
             lda raw                 ; хвататься?
             mov e, a
             call directions
@@ -604,12 +629,135 @@ fall:
             sta fall_index
             ret
 @land:
+            lda dead
+            ora a
+            lxi h, s_die
+            jnz go
             lda fall_index
             cpi 5
             lxi h, s_soft
             jc go
             lxi h, s_heavy
             jmp go
+
+; --------------------------------------------------------- маятник ---
+
+; A = кадр маятника 0-8, B = сторона (1 вправо, -1 влево).
+pendulum:
+            mvi b, 1
+            lda ticks
+            ani 10h
+            jz @right
+            mvi b, 0FFh
+@right:
+            lda ticks
+            ani 0Fh
+            cpi 9
+            rc
+            cma                     ; 16 - A
+            adi 17
+            ret
+
+draw_pendulum:
+            call pendulum
+            adi f_pendulum0
+            mov c, a
+            mov a, b
+            sta object_dir
+            lxi h, pendulum_x       ; строка 0
+            shld object_x
+            mov a, c
+            lxi h, pendulum_rect
+            jmp draw_object
+
+; Попал ли маятник по только что нарисованному герою. Руки не в счёт.
+check_blade:
+            lda dead
+            ora a
+            rnz
+            call pendulum
+            mov e, a
+            add a
+            add e
+            mov e, a
+            mvi d, 0
+            lxi h, blade_table
+            dad d
+            mov a, b
+            ora a
+            mov a, m
+            jp @right
+            cma
+            inr a
+@right:
+            adi pendulum_x
+            mov c, a
+            lda hero_x
+            sub c
+            mov c, a                ; герой справа (+) или слева (-)
+            lda blade_side
+            mov b, a
+            mov a, c
+            sta blade_side
+            inr a                   ; ближе двух клеток
+            cpi 3
+            jc @near
+            mov a, b                ; или разминулись между шагами
+            ora a
+            rz
+            mov a, c
+            xra b
+            rp
+@near:
+            inx h
+            mov b, m                ; строки лезвия B..C
+            inx h
+            mov c, m
+            lda object_top
+            mov d, a
+            mov a, c
+            cmp d
+            rc
+            lda rect_h
+            add d
+            dcr a
+            cmp b
+            rc
+; Герой убит. Если под ногами пусто, тело сначала падает.
+            mvi a, 1
+            sta dead
+            call snd_land
+            lda frame
+            cpi f_hang1
+            jc @floor
+            cpi f_climb7 + 1
+            jnc @floor
+            lxi h, level            ; висел: место героя - ярусом выше
+            dcr m
+            lda hero_y
+            sui storey
+            sta hero_y
+@floor:
+            xra a
+            sta drift
+            lda fallen
+            ora a
+            rnz                     ; уже падает
+            call floor_here
+            lxi h, s_die
+            jnz go
+            xra a
+            jmp drop_with
+
+strike:
+            mvi e, 3
+@ring:
+            mvi b, 200
+            mvi a, 60
+            call tone
+            dcr e
+            jnz @ring
+            ret
 
 ; ---------------------------------------------------------- карта ---
 
@@ -757,12 +905,22 @@ cell_addr:
             ret
 
 draw_hero:
+            lhld hero_x
+            shld object_x
+            lda dir
+            sta object_dir
             lda frame
+            lxi h, hero_rect
+; Кадр A в точке object_x, object_y, лицом в object_dir. HL - запись о том,
+; где предмет нарисован: сейчас и шагом раньше.
+draw_object:
+            shld @slot + 1
             call frame_addr
             mov b, m                ; x
             inx h
-            lda hero_y
+            lda object_y
             add m
+            sta object_top
             sta @row + 1
             inx h
             mov a, m                ; ширина до чётной
@@ -777,10 +935,10 @@ draw_hero:
             sta draw_rows
             inx h
             push h
-            lda dir
+            lda object_dir
             ora a
             jm @left
-            lda hero_x
+            lda object_x
             add b
             mov c, a                ; левый столбец
             sta @column + 1
@@ -788,7 +946,7 @@ draw_hero:
             mvi b, 23h              ; inx h
             jmp @set
 @left:
-            lda hero_x
+            lda object_x
             sub b
             sta @column + 1
             mov c, a
@@ -813,7 +971,17 @@ draw_hero:
             push psw
             lxi d, 0
             call cell_addr
-            shld rect_at
+            xchg
+@slot:      lxi h, 0
+            mov m, e
+            inx h
+            mov m, d
+            inx h
+            lda rect_w
+            mov m, a
+            inx h
+            lda rect_h
+            mov m, a
             pop psw
 @column:    mvi c, 0
             lhld back
@@ -923,21 +1091,43 @@ copy_gears:
             lxi b, gear1_size
             jmp copy_rect
 
-; Стирает героя, нарисованного в этом буфере два шага назад.
+; Стирает предмет HL, нарисованный в этом буфере два шага назад, и
+; запоминает, где он нарисован в другом.
 restore:
-            lhld old_at
-            xchg
-            lhld rect_at
-            shld old_at
-            xchg
             push h
-            lhld old_size
-            xchg
-            lhld rect_size
-            shld old_size
-            mov b, d
-            mov c, e
+            lxi d, 4
+            dad d
+            mov e, m
+            inx h
+            mov d, m
+            inx h
+            mov c, m
+            inx h
+            mov b, m
+            xthl                    ; начало записи, на стеке - её конец
+            push d
+            push b
+            mov e, m
+            inx h
+            mov d, m
+            inx h
+            mov c, m
+            inx h
+            mov b, m
+            pop h                   ; BC старого
+            shld @size + 1
             pop h
+            shld @at + 1
+            pop h
+            mov m, b
+            dcx h
+            mov m, c
+            dcx h
+            mov m, d
+            dcx h
+            mov m, e
+@at:        lxi h, 0
+@size:      lxi b, 0
 ; Копирует B строк по C клеток с фона на экран, HL - смещение.
 copy_rect:
             mov a, c
@@ -1173,24 +1363,45 @@ win:
             lxi h, text_win
             call put_text
             call copy_all
-            mvi d, 4
-@strike:
-            mvi e, 3
-@ring:
-            mvi b, 200
-            mvi a, 60
-            call tone
-            dcr e
-            jnz @ring
+            mvi d, 118              ; ми, потом до: тихий перезвон
+            call chime
+            mvi d, 148
+            call chime
             lxi b, 30000
 @pause:
             dcx b
             mov a, b
             ora c
             jnz @pause
-            dcr d
-            jnz @strike
             jmp restart
+
+; Затухающий звон: D - период, по 23 такта. Импульс намного короче периода
+; и постепенно сужается, поэтому звук тихий и сходит на нет.
+chime:
+            mvi e, 12
+@fade:
+            mvi b, 18
+@wave:
+            ei
+            mov a, e
+@high:
+            nop
+            nop
+            dcr a
+            jnz @high
+            di
+            mov a, d
+            sub e
+@low:
+            nop
+            nop
+            dcr a
+            jnz @low
+            dcr b
+            jnz @wave
+            dcr e
+            jnz @fade
+            ret
 
 ; ----------------------------------------------------- переменные ---
 
@@ -1198,9 +1409,6 @@ vars_init:
             dw s_stand
             db f_stand1, 28, first_floor + storey * 2, 2, 0FFh
             dw buf_a, buf_b
-            dw 0, 0, 0, 0
-            db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-vars_len    equ 29
 vars:
 script:     ds 2
 frame:      ds 1
@@ -1210,12 +1418,15 @@ level:      ds 1
 dir:        ds 1                    ; 1 вправо, -1 влево
 front:      ds 2
 back:       ds 2
-rect_at:    ds 2                    ; где герой нарисован сейчас
-rect_size:
+vars_zero:
+hero_rect:  ds 8                    ; где нарисовано: смещение, ширина, высота
+pendulum_rect: ds 8                 ; сейчас и то же шагом раньше
 rect_w:     ds 1
 rect_h:     ds 1
-old_at:     ds 2                    ; и шагом раньше
-old_size:   ds 2
+object_x:   ds 1
+object_y:   ds 1
+object_dir: ds 1
+object_top: ds 1
 raw:        ds 1
 keys:       ds 1
 used:       ds 1
@@ -1226,4 +1437,7 @@ drift:      ds 1
 fallen:     ds 1
 fall_index: ds 1
 draw_rows:  ds 1
+dead:       ds 1
+blade_side: ds 1
+vars_end:
 

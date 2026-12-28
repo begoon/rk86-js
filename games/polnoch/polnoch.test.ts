@@ -47,28 +47,31 @@ test("the whole way to the door", () => {
     b.keys("AR"); b.run(1.5); b.stand();
     expect(b.at).toEqual([59, 1]); // careful steps end at the edge
     b.keys("L"); b.until("turned", () => !b.right); b.stand();
-    b.keys("U"); b.until("climbed to the top", () => b.get("level") === 0); b.stand();
+    b.until("the blade has passed", () => (b.get("ticks") & 31) === 24);
+    b.keys("U"); b.until("climbed to the top", () => b.get("level") === 0);
     b.keys("L"); b.until("run-up", () => b.x <= 42); b.stand();
+    b.keys("R"); b.until("turned", () => b.right); b.stand();
+    b.until("the blade", () => (b.get("ticks") & 31) === 28);
     b.keys("R"); b.until("run", () => b.pose.startsWith("run"));
-    b.keys("RU"); b.until("leap to the door", () => b.x >= 66); b.stand();
+    b.keys("RU"); b.run(1.5); b.stand(); // held: does not enter the door by itself
     expect(b.at).toEqual([b.x, 0]);
-    b.keys("U"); b.until("the door", () => b.get("level") === 2 && b.x === 28, 12);
+    b.run(0.1); b.keys("U"); b.until("the door", () => b.get("level") === 2 && b.x === 28, 12);
     expect([...b.stray]).toEqual([]);
 });
 
 test("a standing leap crosses two tiles from any place near the edge", () => {
     const b = bot();
-    for (const x of [49, 50, 51, 52, 53]) {
-        b.place(x, 0, 1);
-        b.keys("RU"); b.run(0.5); b.keys("R"); b.run(0.5); b.stand();
+    for (const x of [34, 33, 32, 31, 30]) {
+        b.place(x, 0, -1);
+        b.keys("LU"); b.run(0.5); b.keys("L"); b.run(0.5); b.stand();
         expect([x, b.get("level")]).toEqual([x, 0]);
-        expect(b.x).toBeGreaterThanOrEqual(66);
+        expect(b.x).toBeLessThanOrEqual(17);
     }
 });
 
 test("running off an edge falls, a short fall is soft, two storeys are hard", () => {
     const b = bot();
-    b.place(48, 0, -1);
+    b.place(42, 0, -1);
     b.keys("L"); b.until("fall", () => b.pose.startsWith("fall")); b.keys("");
     b.until("landed", () => b.get("level") >= 1 && !b.pose.startsWith("fall"));
     b.stand();
@@ -91,11 +94,11 @@ test("a leap that is too short catches the ledge", () => {
 test("down climbs over the edge and hangs, down again drops", () => {
     for (const dir of [1, -1]) {
         const b = bot();
-        b.place(52, 0, dir);
+        b.place(58, 1, dir);
         b.keys("D"); b.until("hang", () => b.pose === "hang1"); b.run(0.5);
         expect(b.pose).toBe("hang1");
         b.keys(""); b.run(0.2); b.keys("D"); b.run(0.6); b.stand();
-        expect(b.at).toEqual([55, 1]);
+        expect(b.at).toEqual([61, 2]);
     }
 });
 
@@ -114,6 +117,71 @@ test("up climbs back after down", () => {
     b.keys("D"); b.until("hang", () => b.pose === "hang1"); b.keys("U");
     b.until("back", () => b.get("level") === 1); b.stand();
     expect(b.at).toEqual([16, 1]);
+});
+
+const reborn = (b: Bot) => b.until("a new start", () => b.get("dead") === 0 && b.x === 28 && b.get("level") === 2, 4);
+
+test("the blade kills on the floor, in a leap and on the ledge, then the room starts again", () => {
+    const b = bot();
+    b.place(52, 0, 1);
+    b.until("hit", () => b.get("dead") === 1, 3);
+    b.until("lying", () => b.pose === "die3");
+    expect(b.at).toEqual([52, 0]);
+    const died = b.time; reborn(b);
+    expect(b.time - died).toBeLessThan(1.5);
+    // in the air: the body falls to the floor two storeys below
+    const floors = new Set<number>();
+    for (let phase = 4; phase < 17; phase++) {
+        b.place(45, 0, 1);
+        b.until("a bad moment", () => (b.get("ticks") & 31) === phase);
+        b.keys("RU"); b.until("hit", () => b.get("dead") === 1, 3); b.keys("");
+        b.until("lying", () => b.pose === "die3");
+        floors.add(b.get("level"));
+        reborn(b);
+    }
+    expect([...floors].sort()).toEqual([0, 1, 2]);
+    // on the ledge, half way up
+    for (let phase = 0; phase < 32; phase += 2) {
+        b.place(56, 1, -1);
+        b.until("phase", () => (b.get("ticks") & 31) === phase);
+        b.keys("U"); b.run(2.2); b.keys("");
+        if (b.get("dead")) b.until("lying", () => b.pose === "die3" || b.get("dead") === 0);
+        reborn(b); // the blade reaches the spot after the climb as well
+    }
+});
+
+test("hanging by the blade is safe, climbing takes a good moment", () => {
+    let alive = 0;
+    for (let phase = 0; phase < 32; phase++) {
+        const b = bot();
+        b.place(55, 1, -1);
+        b.keys("U"); b.until("hang", () => b.pose.startsWith("hang")); b.keys(""); b.run(2.2);
+        expect([b.pose, b.get("dead")]).toEqual(["hang1", 0]);
+        b.until("phase", () => (b.get("ticks") & 31) === phase);
+        b.keys("U"); b.until("up", () => b.get("level") === 0 || b.get("dead") === 1); b.keys("L"); b.run(0.4);
+        if (!b.get("dead")) alive++;
+    }
+    expect(alive).toBeGreaterThanOrEqual(14);
+    expect(alive).toBeLessThanOrEqual(24);
+}, 30000);
+
+test("the leap under the blade is possible for a third of the swing", () => {
+    const outcome = (x: number, phase: number) => {
+        const b = bot();
+        b.place(x, 0, 1);
+        b.until("phase", () => (b.get("ticks") & 31) === phase);
+        b.keys("RU"); b.run(0.5); b.keys("R"); b.run(0.8);
+        return b.get("level") === 0 && b.get("dead") === 0 && b.x >= 66;
+    };
+    const ok = Array.from({ length: 32 }, (_, phase) => outcome(45, phase)).filter(Boolean).length;
+    expect(ok).toBeGreaterThanOrEqual(8);
+    expect(ok).toBeLessThanOrEqual(16);
+}, 30000);
+
+test("the blade passes over the platform by the door", () => {
+    const b = bot();
+    b.place(66, 0, 1); b.run(5);
+    expect([b.get("dead"), ...b.at]).toEqual([0, 66, 0]);
 });
 
 test("АР2 leaves to the monitor", () => {
@@ -141,7 +209,7 @@ test("random keys never lose the hero", () => {
         if (i % 50 === 0) {
             b.onstep = () => {};
             b.letGo();
-            const [x, level] = [[48, 0], [15, 0], [56, 1], [14, 1], [68, 0]][random(5)];
+            const [x, level] = [[42, 0], [15, 0], [56, 1], [14, 1], [68, 0]][random(5)];
             b.place(x, level, random(2) ? 1 : -1);
             b.onstep = watch;
         }
