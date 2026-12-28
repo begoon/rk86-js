@@ -64,7 +64,7 @@ export class Game {
     }
     // Variables as they were between two steps: within a step the guard borrows
     // the hero's place.
-    private vars = new Uint8Array(96);
+    vars = new Uint8Array(96);
     private writes: [number, number][] = [];
     get(name: string) { return this.vars[symbols[name.toUpperCase()] - symbols.VARS]; }
     put(name: string, value: number, offset = 0) { this.writes.push([symbols[name.toUpperCase()] + offset, value]); }

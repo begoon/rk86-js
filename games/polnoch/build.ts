@@ -23,6 +23,7 @@ const koi = (text: string) => [...text].map((c) => {
     const i = "ЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧ".indexOf(c);
     return i < 0 ? c.charCodeAt(0) : 0x60 + i;
 });
+for (const f of [...frames, ...gearFrames, ...pendulumFrames]) if (f.w > 16) throw new Error(`${f.name}: wider than copy_rect copies`);
 const line = (text: string) => {
     if (text.length > 66) throw new Error(`the line is too long: ${text}`);
     return db([...koi(text.padEnd(66)), 0]);

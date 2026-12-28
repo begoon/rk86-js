@@ -841,15 +841,44 @@ random:
 ; Жизни героя слева, стражника справа, в нижней строке; строка целиком - на
 ; экран.
 show_lives:
+            lxi h, line_dirty       ; изменилась? показать в обоих буферах
+            lda lives
+            mov b, a
+            lda foe_lives
+            add a
+            add a
+            add b
+            mov b, a
+            lda line_shown
+            cmp b
+            mov a, b
+            sta line_shown
+            jz @same
+            mvi m, 2
+@same:
+            mov a, m
+            ora a
+            rz
+            dcr m
             lxi h, backdrop + 35 * row_len + 1
             lda lives
             call @marks
             lxi h, backdrop + 35 * row_len + 73
             lda foe_lives
             call @marks
-            lxi h, 35 * row_len
-            lxi b, 100h | row_len
-            jmp copy_rect
+            lxi d, 35 * row_len
+            lhld back
+            dad d
+            lxi d, backdrop + 35 * row_len
+            mvi b, row_len
+@copy:
+            ldax d
+            mov m, a
+            inx d
+            inx h
+            dcr b
+            jnz @copy
+            ret
 @marks:
             mvi b, 3
 @mark:
@@ -1356,6 +1385,10 @@ draw_object:
             mov a, b
             sta draw_step_1
             sta draw_step_2
+            sta draw_step_3
+            sta draw_step_4
+            lxi h, draw_empty
+            shld draw_skip + 1
             mvi a, 0B6h             ; ora m
             sta draw_mix_1
             sta draw_mix_2
@@ -1390,6 +1423,9 @@ draw_bytes: mvi a, 0
             mvi b, HIGH(chars)
 draw_byte:
             ldax d
+            ora a
+draw_skip:  jz draw_empty
+draw_full:
             rrc
             rrc
             rrc
@@ -1413,6 +1449,7 @@ draw_step_2: inx h
             mov a, e
 draw_end:   cpi 0
             jnz draw_byte
+draw_next:
             pop h
             lxi b, row_len
             dad b
@@ -1421,6 +1458,15 @@ draw_end:   cpi 0
             sta draw_rows
             jnz draw_row
             ret
+; Две пустые клетки спрайта.
+draw_empty:
+draw_step_3: inx h
+draw_step_4: inx h
+            inx d
+            lda draw_end + 1
+            cmp e
+            jnz draw_byte
+            jmp draw_next
 
 ; HL = кадр A.
 frame_addr:
@@ -1468,10 +1514,14 @@ turn_gears:
             mvi a, 23h
             sta draw_step_1
             sta draw_step_2
+            sta draw_step_3
+            sta draw_step_4
             xra a                   ; nop: поверх старого
             sta draw_mix_1
             sta draw_mix_2
             xchg
+            lxi h, draw_full
+            shld draw_skip + 1
             pop h
             jmp draw_cells
 
@@ -1520,43 +1570,61 @@ restore:
             mov m, e
 @at:        lxi h, 0
 @size:      lxi b, 0
-; Копирует B строк по C клеток с фона на экран, HL - смещение.
+; Копирует B строк по C клеток (до 16) с фона на экран, HL - смещение.
 copy_rect:
             mov a, c
             ora a
             rz
             push h
+            add a
+            add a
+            mov e, a                ; 4 байта команд на клетку
+            mvi a, LOW(copy_end)
+            sub e
+            mov l, a
+            mvi a, HIGH(copy_end)
+            sbi 0
+            mov h, a
+            shld copy_row + 1
+            mvi a, row_len
+            sub c
+            sta copy_end + 1
+            mov a, b
+            sta copy_count + 1
+            pop h
+            push h
             lxi d, backdrop
             dad d
             xchg
-            pop h
-            push d
-            xchg
+            pop b
             lhld back
-            dad d
-            pop d                   ; DE - фон, HL - экран
-@row:
-            push b
-@cell:
-            ldax d
-            mov m, a
-            inx d
-            inx h
-            dcr c
-            jnz @cell
-            pop b
-            push b
-            mvi a, row_len
-            sub c
-            mov c, a
-            mvi b, 0
+            dad b                   ; DE - фон, HL - экран
+copy_row:   jmp copy_end
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+            ldax d / mov m, a / inx d / inx h
+copy_end:   lxi b, 0
             dad b
             xchg
             dad b
             xchg
-            pop b
-            dcr b
-            jnz @row
+copy_count: mvi a, 0
+            dcr a
+            sta copy_count + 1
+            jnz copy_row
             ret
 
 unpack_room:
@@ -1591,6 +1659,8 @@ unpack_room:
 
 ; Строка подсказки HL (до нуля) в фон.
 put_text:
+            mvi a, 2
+            sta line_dirty
             lxi d, backdrop + 35 * row_len + 6
 @loop:
             mov a, m
@@ -1852,6 +1922,8 @@ target:     ds 1
 draw_rows:  ds 1
 blade_side: ds 1
 wary:       ds 1                    ; растёт от ударов героя
+line_dirty: ds 1                    ; в скольких буферах обновить нижнюю строку
+line_shown: ds 1
 vars_end:
 seed:       dw 5A31h                ; не сбрасывается с новой попыткой
 
