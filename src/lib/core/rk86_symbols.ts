@@ -7,7 +7,7 @@
 // i8080 .asm source (labels and source lines, assembled with asm8080) or a
 // plain symbol list.
 
-import { lineJson, symbolTable } from "asm8080";
+import { lineInfo, lineJson, symbolTable, type AsmOptions } from "asm8080";
 import monitor from "../hexview/8080-monitor.json";
 import type { MachineProfile } from "./rk86_profile.js";
 
@@ -151,16 +151,36 @@ export interface SourceInfo {
 }
 
 // Assembles an i8080 source with asm8080 for its labels and per-address
-// source lines. Throws AsmError on a source error.
-export function parseAsmSource(source: string): SourceInfo {
-    const symbols = parseSymbolList(symbolTable(source));
-    const text = source.split(/\r?\n/);
+// source lines. `options` lets the source include other files. Throws
+// AsmError on a source error.
+export function parseAsmSource(source: string, options: AsmOptions = {}): SourceInfo {
+    // Lines of the source and of every included file, by resolved file name.
+    const files = new Map<string | undefined, string[]>([[options.file, source.split(/\r?\n/)]]);
+    const { readInclude } = options;
+    const recording: AsmOptions = {
+        ...options,
+        readInclude:
+            readInclude &&
+            ((path, fromFile) => {
+                const included = readInclude(path, fromFile);
+                files.set(included.resolvedFile, included.source.split(/\r?\n/));
+                return included;
+            }),
+    };
+    const symbols = parseSymbolList(symbolTable(source, recording));
+    // lineJson() has no file names; take the source line of an address from
+    // lineInfo(). The row that emits bytes comes after any label or org rows
+    // with the same address.
+    const text = new Map<number, string>();
+    for (const row of lineInfo(source, recording)) {
+        if (row.addr !== undefined) text.set(row.addr, files.get(row.file)?.[row.orig - 1] ?? "");
+    }
     const lines = new Map<number, string>();
     const comments = new Map<number, string>();
-    for (const l of lineJson(source)) {
+    for (const l of lineJson(source, recording)) {
         if (l.addr === undefined || !l.length) continue;
         const address = parseInt(l.addr, 16);
-        if (!lines.has(address)) lines.set(address, (text[l.line - 1] ?? "").trim());
+        if (!lines.has(address)) lines.set(address, (text.get(address) ?? "").trim());
         if (l.label && l.comment) comments.set(address, l.comment.replace(/^;\s*/, ""));
     }
     for (const s of symbols) {
@@ -196,9 +216,10 @@ export class Symbols {
 
     // Loads user symbols from a file's text. `.asm` (or text that fails as a
     // symbol list but assembles) gives labels and source lines.
-    load(fileName: string, text: string): number {
+    // `options` lets an .asm include other files.
+    load(fileName: string, text: string, options?: AsmOptions): number {
         if (/\.(asm|a80|s)$/i.test(fileName)) {
-            const info = parseAsmSource(text);
+            const info = parseAsmSource(text, options);
             this.user = info.symbols;
             this.lines = info.lines;
         } else {

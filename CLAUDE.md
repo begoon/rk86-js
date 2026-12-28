@@ -439,7 +439,8 @@ on every build/dev.
   toolbar "Запустить программу" button, not `cpu.jump(entry)`
   (ALIAZ1-style keyboard-state bugs).
 - `asm8080` npm package (which is asm8) is also used by the terminal
-  to assemble `.asm` files at load time.
+  to assemble `.asm` files at load time. `asm_files.ts` supplies the
+  file reader for `include` and formats source errors.
 - UI state from engine callbacks flows through `state.svelte.ts`
   (reactive `$state` object). Two stores: `ui` (general
   engine-driven status) and `debuggerState` (mirror of

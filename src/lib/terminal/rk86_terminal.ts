@@ -1,7 +1,7 @@
 // Terminal-based RK86 emulator — renders the screen as Unicode text in a terminal.
 // Usage: bun src/lib/rk86_terminal.ts [program.GAM]
 
-import { asm, AsmError } from "asm8080";
+import { asm, type Section } from "asm8080";
 import { spawn } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -31,6 +31,7 @@ import { decode_screen, vg75_ends_screen } from "../core/rk86_screen_cells.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { tape_file_problem } from "../core/rk86_tape_player.js";
 import { Tape } from "../web/tape.js";
+import { asm_error_text, asm_file_options } from "./asm_files.js";
 import { asm_to_rk } from "./asm_rk.js";
 import { setupTerminalDebug, terminalDebugWanted, type TerminalDebugOptions } from "./terminal_debug.js";
 
@@ -471,10 +472,9 @@ async function runOnline(file: string | undefined): Promise<void> {
     if (FileParser.file_ext(name).toLowerCase() === "asm") {
         let assembled: ReturnType<typeof asm_to_rk>;
         try {
-            assembled = asm_to_rk(new TextDecoder().decode(data));
+            assembled = asm_to_rk(new TextDecoder().decode(data), asm_file_options(file));
         } catch (e) {
-            const where = e instanceof AsmError ? `${file}:${e.line}: ` : `${file}: `;
-            console.error(`ошибка: ${where}${(e as Error).message}`);
+            console.error(`ошибка: ${asm_error_text(file, e)}`);
             process.exit(1);
         }
         data = assembled.rk;
@@ -635,8 +635,15 @@ async function main() {
         if (ext === "asm") {
             // Assemble on the fly
             const source = (await readFile(programFile, "utf-8")) as string;
-            debugOptions.asmSource = { name: programFile, text: source };
-            const sections = asm(source);
+            const asmOptions = asm_file_options(programFile);
+            debugOptions.asmSource = { name: programFile, text: source, options: asmOptions };
+            let sections: Section[];
+            try {
+                sections = asm(source, asmOptions);
+            } catch (e) {
+                console.error(`ошибка: ${asm_error_text(programFile, e)}`);
+                process.exit(1);
+            }
             if (sections.length === 0) {
                 console.error("ошибка: ассемблер не вернул секций");
                 process.exit(1);
