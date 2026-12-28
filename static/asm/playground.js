@@ -274,8 +274,8 @@ function parse(path) {
   var ret = { root: "", dir: "", base: "", ext: "", name: "" };
   if (path.length === 0)
     return ret;
-  var code = path.charCodeAt(0), isAbsolute2 = code === 47, start;
-  if (isAbsolute2)
+  var code = path.charCodeAt(0), isAbsolute = code === 47, start;
+  if (isAbsolute)
     ret.root = "/", start = 1;
   else
     start = 0;
@@ -300,12 +300,12 @@ function parse(path) {
   }
   if (startDot === -1 || end === -1 || preDotState === 0 || preDotState === 1 && startDot === end - 1 && startDot === startPart + 1) {
     if (end !== -1)
-      if (startPart === 0 && isAbsolute2)
+      if (startPart === 0 && isAbsolute)
         ret.base = ret.name = path.slice(1, end);
       else
         ret.base = ret.name = path.slice(startPart, end);
   } else {
-    if (startPart === 0 && isAbsolute2)
+    if (startPart === 0 && isAbsolute)
       ret.name = path.slice(1, startDot), ret.base = path.slice(1, end);
     else
       ret.name = path.slice(startPart, startDot), ret.base = path.slice(startPart, end);
@@ -313,7 +313,7 @@ function parse(path) {
   }
   if (startPart > 0)
     ret.dir = path.slice(0, startPart - 1);
-  else if (isAbsolute2)
+  else if (isAbsolute)
     ret.dir = "/";
   return ret;
 }
@@ -456,6 +456,7 @@ var ALL_MNEMONICS = new Set([
   "DB",
   "DW",
   "DS",
+  "ALIGN",
   "ORG",
   "SECTION",
   "END",
@@ -487,28 +488,227 @@ function preprocess(source, opts) {
     counter: { n: 0 },
     procCounter: { n: 0 },
     includeStack: opts?.file ? [opts.file] : [],
+    macros: new Map,
     readInclude: opts?.readInclude
   };
   return preprocessImpl(source, opts?.file, ctx);
+}
+function skipQuoted(s, i) {
+  const quote = s[i];
+  let j = i + 1;
+  while (j < s.length && s[j] !== quote)
+    j += s[j] === "\\" ? 2 : 1;
+  return Math.min(j + 1, s.length);
+}
+var MAX_EXPANSION_LENGTH = 65536;
+function replaceWords(s, replace) {
+  let out = "";
+  let i = 0;
+  while (i < s.length) {
+    let end = i + 1;
+    if (s[i] === '"' || s[i] === "'") {
+      end = skipQuoted(s, i);
+    } else if (/\w/.test(s[i])) {
+      while (end < s.length && /\w/.test(s[end]))
+        end++;
+      const prefixed = i > 0 && (s[i - 1] === "@" || s[i - 1] === ".");
+      if (!prefixed && !/[0-9]/.test(s[i])) {
+        const r = replace(s.slice(i, end), end);
+        if (r) {
+          out += r.text;
+          if (out.length > MAX_EXPANSION_LENGTH) {
+            throw new Error("macro expansion is too long");
+          }
+          i = r.end;
+          continue;
+        }
+      }
+    }
+    out += s.slice(i, end);
+    i = end;
+  }
+  return out;
+}
+function macroArgs(s, open, name) {
+  const args = [];
+  let depth = 0;
+  let start = open + 1;
+  let i = open;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '"' || c === "'") {
+      i = skipQuoted(s, i);
+      continue;
+    }
+    if (c === "(")
+      depth++;
+    if (c === ")")
+      depth--;
+    if (depth === 0 || depth === 1 && c === ",") {
+      args.push(s.slice(start, i).trim());
+      start = i + 1;
+    }
+    i++;
+    if (depth === 0)
+      return { args, end: i };
+  }
+  throw new Error(`missing ")" in call of macro ${name}`);
+}
+function expandMacros(s, macros, active = []) {
+  return replaceWords(s, (name, end) => {
+    const macro = macros.get(name);
+    if (!macro || active.includes(name))
+      return;
+    let body = macro.body;
+    const params = macro.params;
+    if (params) {
+      let open = end;
+      while (open < s.length && /\s/.test(s[open]))
+        open++;
+      if (s[open] !== "(")
+        return;
+      const call = macroArgs(s, open, name);
+      end = call.end;
+      const args = params.length === 0 && call.args.length === 1 && call.args[0] === "" ? [] : call.args;
+      if (args.length !== params.length) {
+        throw new Error(`macro ${name} expects ${params.length} argument(s), got ${args.length}`);
+      }
+      const expanded = args.map((a) => expandMacros(a, macros, active));
+      body = replaceWords(body, (word, wordEnd) => {
+        const k = params.indexOf(word);
+        return k < 0 ? undefined : { text: expanded[k], end: wordEnd };
+      });
+    }
+    return { text: expandMacros(body, macros, [...active, name]), end };
+  });
+}
+function dropEmptyStatements(s) {
+  const parts = [];
+  let start = 0;
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === '"' || s[i] === "'") {
+      i = skipQuoted(s, i);
+      continue;
+    }
+    if (s[i] === "\\" && /\s/.test(s[i - 1] ?? " ") && /\s/.test(s[i + 1] ?? " ")) {
+      parts.push(s.slice(start, i));
+      start = i + 1;
+    }
+    i++;
+  }
+  parts.push(s.slice(start));
+  const kept = parts.filter((p) => p.trim());
+  return kept.length === parts.length ? s : kept.map((p) => p.trim()).join(" \\ ");
+}
+function defineMacro(text, macros) {
+  const m = text.match(/^([A-Za-z_]\w*)(?:\(([^)]*)\)(.*)|\s+(.*))?$/);
+  if (!m)
+    throw new Error("invalid #define, expected NAME or NAME(args)");
+  const name = m[1];
+  const body = (m[3] ?? m[4] ?? "").trim();
+  if (/(^|\s)\\$/.test(body)) {
+    throw new Error("#define must fit on one line");
+  }
+  let params;
+  if (m[2] !== undefined) {
+    params = m[2].trim() ? m[2].split(",").map((p) => p.trim()) : [];
+    for (const p of params) {
+      if (!/^[A-Za-z_]\w*$/.test(p)) {
+        throw new Error(`invalid parameter of macro ${name}: "${p}"`);
+      }
+    }
+    if (new Set(params).size !== params.length) {
+      throw new Error(`duplicate parameter of macro ${name}`);
+    }
+  }
+  const old = macros.get(name);
+  if (old && (old.body !== body || old.params?.join() !== params?.join())) {
+    throw new Error(`macro ${name} is already defined (use #undef first)`);
+  }
+  macros.set(name, { params, body });
+}
+function macroDirective(bare, orig, line, stack, macros) {
+  const m = bare.match(/^#\s*(define|undef|ifdef|ifndef|else|endif|if|elif)\b\s*(.*)$/i);
+  if (!m)
+    return false;
+  const directive = m[1].toLowerCase();
+  const rest = m[2];
+  const top = stack[stack.length - 1];
+  const active = top?.active ?? true;
+  if (directive === "if" || directive === "elif") {
+    throw new Error(`#${directive} is not supported, use #ifdef or #ifndef`);
+  }
+  if (directive === "else" || directive === "endif") {
+    if (!top)
+      throw new Error(`#${directive} without #ifdef`);
+    if (rest)
+      throw new Error(`unexpected text after #${directive}`);
+    if (directive === "endif") {
+      stack.pop();
+    } else {
+      if (top.sawElse)
+        throw new Error("duplicate #else");
+      top.sawElse = true;
+      top.active = top.outer && !top.active;
+    }
+    return true;
+  }
+  if (directive === "define") {
+    if (active)
+      defineMacro(rest, macros);
+    return true;
+  }
+  if (!/^[A-Za-z_]\w*$/.test(rest)) {
+    throw new Error(`#${directive} requires a single name`);
+  }
+  if (directive === "undef") {
+    if (active)
+      macros.delete(rest);
+    return true;
+  }
+  stack.push({
+    outer: active,
+    active: active && macros.has(rest) === (directive === "ifdef"),
+    sawElse: false,
+    line: orig,
+    source: line
+  });
+  return true;
 }
 function preprocessImpl(source, file, ctx) {
   const lines = source.split(`
 `);
   const out = [];
   const stack = [];
+  const ifdefs = [];
   let proc = null;
   for (let i = 0;i < lines.length; i++) {
     const line = lines[i];
     const orig = i + 1;
-    const bare = stripComment(line).trim();
+    const code = stripComment(line).trim();
+    let bare = code;
+    try {
+      const isDirective = macroDirective(code, orig, line, ifdefs, ctx.macros);
+      if (isDirective || ifdefs[ifdefs.length - 1]?.active === false) {
+        out.push({ text: "", orig, file, src: line });
+        continue;
+      }
+      const expanded = expandMacros(code, ctx.macros);
+      if (expanded !== code)
+        bare = dropEmptyStatements(expanded).trim();
+    } catch (e) {
+      throw new AsmError(e.message, orig, line, firstNonSpaceCol(line), file);
+    }
     const incMatch = bare.match(/^\.?include\s+(.+)$/i);
     if (incMatch) {
       const arg = incMatch[1].trim();
       const m1 = arg.match(/^"([^"]*)"$/);
       const m2 = arg.match(/^'([^']*)'$/);
-      const path = m1?.[1] ?? m2?.[1];
+      const m3 = arg.match(/^[^\s"']+$/);
+      const path = m1?.[1] ?? m2?.[1] ?? m3?.[0];
       if (path === undefined) {
-        throw new AsmError('include requires a quoted filename, e.g. include "foo.inc"', orig, line, firstNonSpaceCol(line), file);
+        throw new AsmError('invalid include filename, expected include "foo.inc" or include foo.inc', orig, line, firstNonSpaceCol(line), file);
       }
       if (!ctx.readInclude) {
         throw new AsmError("include is not supported in this environment", orig, line, firstNonSpaceCol(line), file);
@@ -622,7 +822,14 @@ function preprocessImpl(source, file, ctx) {
       }
       continue;
     }
-    out.push({ text: line, orig, file });
+    if (bare === code)
+      out.push({ text: line, orig, file });
+    else
+      out.push({ text: bare, orig, file, src: line });
+  }
+  if (ifdefs.length) {
+    const top = ifdefs[ifdefs.length - 1];
+    throw new AsmError("#ifdef without #endif", top.line, top.source, firstNonSpaceCol(top.source), file);
   }
   if (stack.length) {
     const top = stack[stack.length - 1];
@@ -634,7 +841,7 @@ function preprocessImpl(source, file, ctx) {
   return out;
 }
 var MAX_STATEMENTS_PER_LINE = 10;
-function splitStatements(line) {
+function splitStatements(line, max = MAX_STATEMENTS_PER_LINE) {
   const src = stripComment(line);
   const out = [];
   let start = 0;
@@ -679,8 +886,8 @@ function splitStatements(line) {
     i += 2;
   }
   out.push(src.slice(start));
-  if (out.length > MAX_STATEMENTS_PER_LINE) {
-    throw new Error(`too many statements on one line (max ${MAX_STATEMENTS_PER_LINE})`);
+  if (out.length > max) {
+    throw new Error(`too many statements on one line (max ${max})`);
   }
   return out;
 }
@@ -790,7 +997,16 @@ function splitOperands(s) {
     r.push(current.trim());
   return r;
 }
-var DIRECTIVES = new Set(["ORG", "SECTION", "END", "DB", "DW", "DS", "EQU"]);
+var DIRECTIVES = new Set([
+  "ORG",
+  "SECTION",
+  "END",
+  "DB",
+  "DW",
+  "DS",
+  "ALIGN",
+  "EQU"
+]);
 function stripDirectiveDot(s) {
   if (s.startsWith(".") && DIRECTIVES.has(s.slice(1).toUpperCase())) {
     return s.slice(1);
@@ -882,9 +1098,8 @@ function tokenizeExpr(expr) {
       let j = i + 1;
       while (j < expr.length && /\w/.test(expr[j]))
         j++;
-      if (j === i + 1)
-        throw new Error("expected identifier after '.'");
-      tokens.push({ kind: "id", val: expr.slice(i, j) });
+      const val = j === i + 1 ? "$" : expr.slice(i, j);
+      tokens.push({ kind: "id", val });
       i = j;
       continue;
     }
@@ -1215,23 +1430,28 @@ function dwBytes(operands, symbols, pc = 0, lastLabel = "") {
   }
   return out;
 }
-function parseDs(operands) {
+function parseDs(m, operands) {
   if (operands.length !== 1)
-    throw new Error("DS takes one operand: count [(fill)]");
-  const m = operands[0].match(/^(.+?)\s+\((.+)\)\s*$/);
-  if (m)
-    return { count: m[1], fill: m[2] };
-  return { count: operands[0], fill: "0" };
+    throw new Error(`${m} takes one operand: count [(fill)]`);
+  const parts = operands[0].match(/^(.+?)\s+\((.+)\)\s*$/);
+  if (parts)
+    return { count: parts[1], fill: parts[2] };
+  return { count: operands[0] };
 }
-function dsBytes(operands, symbols, pc = 0, lastLabel = "") {
-  const { count, fill } = parseDs(operands);
-  const n = evalExpr(count, symbols, pc, lastLabel);
+function dsBytes(m, operands, symbols, pc = 0, lastLabel = "") {
+  const { fill = "0" } = parseDs(m, operands);
+  const n = countDs(m, operands, symbols, pc, lastLabel);
   const f = evalExpr(fill, symbols, pc, lastLabel) & 255;
   return new Array(n).fill(f);
 }
-function countDs(operands, symbols, pc = 0, lastLabel = "") {
-  const { count } = parseDs(operands);
-  return evalExpr(count, symbols, pc, lastLabel);
+function countDs(m, operands, symbols, pc = 0, lastLabel = "") {
+  const n = evalExpr(parseDs(m, operands).count, symbols, pc, lastLabel);
+  if (m !== "ALIGN")
+    return n;
+  if (n < 1 || n > 32768) {
+    throw new Error("ALIGN boundary must be between 1 and 8000h");
+  }
+  return (n - pc % n) % n;
 }
 function countDb(operands) {
   let n = 0;
@@ -1251,9 +1471,9 @@ function asm(source, opts) {
   let lastLabel = "";
   let ended = false;
   for (let idx = 0;idx < pp.length && !ended; idx++) {
-    const { text: line, orig, file } = pp[idx];
+    const { text: line, orig, file, src = line } = pp[idx];
     try {
-      for (const stmt of splitStatements(line)) {
+      for (const stmt of splitStatements(line, src === line ? undefined : Infinity)) {
         const parts = parseLine(stmt);
         if (parts.label) {
           let labelName = parts.label;
@@ -1265,10 +1485,10 @@ function asm(source, opts) {
             lastLabel = parts.label;
           }
           if (parts.isEqu) {
-            tryDefineEqu(symbols, pending, labelName, parts.operands[0], pc, lastLabel, orig, line, file);
+            tryDefineEqu(symbols, pending, labelName, parts.operands[0], pc, lastLabel, orig, src, file);
             continue;
           }
-          ensureSymbolFree(symbols, pending, labelName, orig, line, file);
+          ensureSymbolFree(symbols, pending, labelName, orig, src, file);
           symbols.set(labelName.toUpperCase(), pc);
         }
         if (!parts.mnemonic)
@@ -1294,8 +1514,8 @@ function asm(source, opts) {
           pc += parts.operands.length * 2;
           continue;
         }
-        if (m === "DS") {
-          pc += countDs(parts.operands, symbols, pc, lastLabel);
+        if (m === "DS" || m === "ALIGN") {
+          pc += countDs(m, parts.operands, symbols, pc, lastLabel);
           continue;
         }
         pc += instrSize(m);
@@ -1303,7 +1523,7 @@ function asm(source, opts) {
     } catch (e) {
       if (e instanceof AsmError)
         throw e;
-      throw new AsmError(e.message, orig, line, firstNonSpaceCol(line), file);
+      throw new AsmError(e.message, orig, src, firstNonSpaceCol(src), file);
     }
   }
   resolvePendingEqus(symbols, pending);
@@ -1313,9 +1533,9 @@ function asm(source, opts) {
   let lastLabel2 = "";
   let endedPass2 = false;
   for (let idx = 0;idx < pp.length && !endedPass2; idx++) {
-    const { text: line, orig, file } = pp[idx];
+    const { text: line, orig, file, src = line } = pp[idx];
     try {
-      for (const stmt of splitStatements(line)) {
+      for (const stmt of splitStatements(line, src === line ? undefined : Infinity)) {
         const parts = parseLine(stmt);
         if (parts.label && !parts.label.startsWith("@") && !parts.label.startsWith(".") && !parts.isEqu) {
           lastLabel2 = parts.label;
@@ -1353,13 +1573,13 @@ function asm(source, opts) {
         }
         if (!current)
           throw new Error("code before ORG");
-        const bytes = m === "DB" ? dbBytes(parts.operands, symbols, curPc, lastLabel2) : m === "DW" ? dwBytes(parts.operands, symbols, curPc, lastLabel2) : m === "DS" ? dsBytes(parts.operands, symbols, curPc, lastLabel2) : encode(m, parts.operands, symbols, curPc, lastLabel2);
+        const bytes = m === "DB" ? dbBytes(parts.operands, symbols, curPc, lastLabel2) : m === "DW" ? dwBytes(parts.operands, symbols, curPc, lastLabel2) : m === "DS" || m === "ALIGN" ? dsBytes(m, parts.operands, symbols, curPc, lastLabel2) : encode(m, parts.operands, symbols, curPc, lastLabel2);
         current.data.push(...bytes);
       }
     } catch (e) {
       if (e instanceof AsmError)
         throw e;
-      throw new AsmError(e.message, orig, line, firstNonSpaceCol(line), file);
+      throw new AsmError(e.message, orig, src, firstNonSpaceCol(src), file);
     }
   }
   if (current && current.data.length) {
@@ -1431,9 +1651,9 @@ function collectSymbols(pp) {
   let lastLabel = "";
   let ended = false;
   for (let idx = 0;idx < pp.length && !ended; idx++) {
-    let { text: line, orig, file } = pp[idx];
+    let { text: line, orig, file, src = line } = pp[idx];
     try {
-      for (const stmt of splitStatements(line)) {
+      for (const stmt of splitStatements(line, src === line ? undefined : Infinity)) {
         let parts = parseLine(stmt);
         if (parts.label) {
           let labelName = parts.label;
@@ -1445,10 +1665,10 @@ function collectSymbols(pp) {
             lastLabel = parts.label;
           }
           if (parts.isEqu) {
-            tryDefineEqu(symbols, pending, labelName, parts.operands[0], pc, lastLabel, orig, line, file);
+            tryDefineEqu(symbols, pending, labelName, parts.operands[0], pc, lastLabel, orig, src, file);
             continue;
           }
-          ensureSymbolFree(symbols, pending, labelName, orig, line, file);
+          ensureSymbolFree(symbols, pending, labelName, orig, src, file);
           symbols.set(labelName.toUpperCase(), pc);
         }
         if (!parts.mnemonic)
@@ -1474,8 +1694,8 @@ function collectSymbols(pp) {
           pc += parts.operands.length * 2;
           continue;
         }
-        if (m === "DS") {
-          pc += countDs(parts.operands, symbols, pc, lastLabel);
+        if (m === "DS" || m === "ALIGN") {
+          pc += countDs(m, parts.operands, symbols, pc, lastLabel);
           continue;
         }
         pc += instrSize(m);
@@ -1483,7 +1703,7 @@ function collectSymbols(pp) {
     } catch (e) {
       if (e instanceof AsmError)
         throw e;
-      throw new AsmError(e.message, orig, line, firstNonSpaceCol(line), file);
+      throw new AsmError(e.message, orig, src, firstNonSpaceCol(src), file);
     }
   }
   resolvePendingEqus(symbols, pending);
@@ -1497,16 +1717,16 @@ function lineInfo(source, opts) {
   let lastLabel = "";
   let done = false;
   for (let idx = 0;idx < pp.length; idx++) {
-    let { text: line, orig, file } = pp[idx];
+    let { text: line, orig, file, src = line } = pp[idx];
     if (done) {
-      out.push({ orig, file, prefix: "", display: line, bytes: [] });
+      out.push({ orig, file, prefix: "", display: src, bytes: [] });
       continue;
     }
     try {
-      const statements = splitStatements(line);
+      const statements = splitStatements(line, src === line ? undefined : Infinity);
       for (let si = 0;si < statements.length; si++) {
         const stmt = statements[si];
-        const display = si === 0 ? line : "";
+        const display = si === 0 ? src : "";
         let parts = parseLine(stmt);
         if (parts.label && !parts.label.startsWith("@") && !parts.label.startsWith(".") && !parts.isEqu) {
           lastLabel = parts.label;
@@ -1553,8 +1773,8 @@ function lineInfo(source, opts) {
           done = true;
           break;
         }
-        if (m === "DS") {
-          const n = countDs(parts.operands, symbols, pc, lastLabel);
+        if (m === "DS" || m === "ALIGN") {
+          const n = countDs(m, parts.operands, symbols, pc, lastLabel);
           out.push({
             orig,
             file,
@@ -1594,7 +1814,7 @@ function lineInfo(source, opts) {
     } catch (e) {
       if (e instanceof AsmError)
         throw e;
-      throw new AsmError(e.message, orig, line, firstNonSpaceCol(line), file);
+      throw new AsmError(e.message, orig, src, firstNonSpaceCol(src), file);
     }
   }
   return out;
@@ -1603,7 +1823,7 @@ var DATA_DIRECTIVES = new Set(["DB", "DW", "DS"]);
 if (false) {}
 
 // docs/build-info.ts
-var BUILD_TIME = "2026-12-05 17:57:19";
+var BUILD_TIME = "2026-12-28 19:09:49";
 
 // docs/inline-panel.ts
 var arrowSteps = new Map([
@@ -1996,9 +2216,9 @@ function includeClosure(tabs, entry) {
     out.push(tab);
     for (const line of tab.source.split(`
 `)) {
-      const m = line.match(/^\s*\.?include\s+(?:"([^"]*)"|'([^']*)')/i);
+      const m = line.match(/^\s*\.?include\s+(?:"([^"]*)"|'([^']*)'|([^\s"';]+)\s*(?:;|$))/i);
       if (m)
-        visit(m[1] ?? m[2]);
+        visit(m[1] ?? m[2] ?? m[3]);
     }
   };
   visit(entry);
@@ -2492,6 +2712,7 @@ var DIRECTIVES2 = new Set([
   "db",
   "dw",
   "ds",
+  "align",
   "end",
   "section",
   "include",
@@ -2541,8 +2762,8 @@ function highlightLine(line) {
       firstTok = false;
       continue;
     }
-    if (c === "$" && !/[A-Za-z0-9_]/.test(line[i + 1] ?? "")) {
-      out += `<span class="tok-number">$</span>`;
+    if ((c === "$" || c === ".") && !/[A-Za-z0-9_]/.test(line[i + 1] ?? "")) {
+      out += `<span class="tok-number">${c}</span>`;
       i++;
       firstTok = false;
       continue;
@@ -2555,6 +2776,13 @@ function highlightLine(line) {
         firstTok = false;
         continue;
       }
+    }
+    const hash = firstTok && /^#\s*(?:define|undef|ifdef|ifndef|else|endif)\b/i.exec(line.slice(i));
+    if (hash) {
+      out += `<span class="tok-directive">${esc(hash[0])}</span>`;
+      i += hash[0].length;
+      firstTok = false;
+      continue;
     }
     const idm = /^[@.]?[A-Za-z_][A-Za-z0-9_]*/.exec(line.slice(i));
     if (idm) {
