@@ -50,15 +50,12 @@ start:
             inx d
             dcr b
             jnz @copy
+            lda intro
+            ora a
+            cnz title
 restart:
             lxi sp, stack
-            lxi h, vars
-            mvi b, vars_end - vars
-@zero:
-            mvi m, 0
-            inx h
-            dcr b
-            jnz @zero
+            call clear_vars
             mvi a, 0FFh             ; нажатое до сих пор не действует
             sta used
             call load_room
@@ -119,6 +116,16 @@ main_loop:
             call clock
             call present
             jmp main_loop
+
+clear_vars:
+            lxi h, vars
+            mvi b, vars_end - vars
+@zero:
+            mvi m, 0
+            inx h
+            dcr b
+            jnz @zero
+            ret
 
 ; --------------------------------------------------------- клавиши ---
 
@@ -1262,6 +1269,184 @@ fall_land:
             lxi h, s_heavy
             jmp go
 
+; ------------------------------------------------------- заставка ---
+
+title_floor equ 30
+; Рисует прямо на видимый экран: между долями мелодии успевает только
+; маятник и одна из шестерён.
+title:
+            call clear_vars
+            call clear_backdrop
+            lxi h, backdrop + row_len + 3
+            mvi a, f_logo
+            call draw_opaque
+            lxi h, backdrop + 12 * row_len + 38
+            mvi a, f_pivot
+            call draw_opaque
+            lxi h, backdrop + title_floor * row_len
+            mvi b, 13
+@floor:
+            push b
+            push h
+            mvi a, f_slab
+            call draw_opaque
+            pop h
+            lxi d, 6
+            dad d
+            pop b
+            dcr b
+            jnz @floor
+            lxi h, backdrop         ; герой и стражник - часть фона
+            shld back
+            lxi h, title_floor * 256 + 20
+            shld object_x
+            mvi a, 1
+            sta object_dir
+            mvi a, f_fight
+            lxi h, hero_rect
+            call draw_object
+            lxi h, title_floor * 256 + 58
+            shld object_x
+            mvi a, 0FFh
+            sta object_dir
+            mvi a, f_g_ready
+            lxi h, hero_rect
+            call draw_object
+            lxi h, text_start
+            lxi d, backdrop + 32 * row_len + 31
+            call print
+            lxi h, text_keys
+            lxi d, backdrop + 34 * row_len + 9
+            call print
+            lxi h, 12 * 256 + 39
+            shld blade_0
+            lxi h, 13 * row_len + 3
+            shld gear0_at
+            lxi h, 14 * row_len + 67
+            shld gear1_at
+            call copy_all
+            lxi h, buf_a
+            shld front
+            shld back
+            call setup_video
+@tune:
+            lxi h, tune_title
+@slice:
+            mov a, m
+            ora a
+            jz @tune
+            call play_slice
+            push h
+            lxi h, seed
+            inr m
+            lxi h, ticks
+            inr m
+            lxi h, blade_rect_0     ; буфер один: стереть нарисованное сейчас
+            call restore
+            lxi h, blade_rect_0
+            call restore
+            call turn_gears
+            call copy_gears
+            call draw_blades
+            pop h
+            call space
+            jc @slice
+            ret
+
+; NC, если нажат пробел. АР2 - выход.
+space:
+            mvi a, 0FEh
+            sta kbd_cols
+            lda kbd_rows
+            ani 4
+            jz exit
+            mvi a, 7Fh
+            sta kbd_cols
+            lda kbd_rows
+            ral
+            ret
+
+; Строка HL (до нуля) по адресу DE.
+print:
+            mov a, m
+            ora a
+            rz
+            stax d
+            inx h
+            inx d
+            jmp print
+
+; ---------------------------------------------------------- музыка ---
+
+; Одна доля мелодии, запись по адресу HL из build.ts: период верхнего голоса,
+; полупериод нижнего, число этих полупериодов, ширина импульсов (верхний
+; голос в старших битах). Голоса - короткие импульсы, поэтому не мешают друг
+; другу; круг без импульсов занимает 40 тактов.
+play_slice:
+            mov d, m
+            inx h
+            mov e, m
+            inx h
+            mov b, m
+            inx h
+            mov a, m
+            inx h
+            push h
+            mov c, a
+            ani 0Fh
+            sta @low + 1
+            mov a, c
+            rrc
+            rrc
+            rrc
+            rrc
+            ani 0Fh
+            sta @high + 1
+            mov h, b
+            mov b, d
+            mov c, e
+@loop:
+            dcr b
+            jz @upper
+@next:
+            dcr c
+            jz @lower
+            jmp @loop
+@upper:
+            ei
+            mov b, d
+@high:      mvi a, 0
+@wide:
+            dcr a
+            jnz @wide
+            di
+            jmp @next
+@lower:
+            mov c, e
+            dcr h
+            jz @end
+            mov a, h
+            ani 1
+            jnz @loop
+            ei
+@low:       mvi a, 0
+@wide2:
+            dcr a
+            jnz @wide2
+            di
+            jmp @loop
+@end:
+            pop h
+            ret
+
+; Мелодия HL до нуля.
+play_tune:
+            mov a, m
+            ora a
+            rz
+            call play_slice
+            jmp play_tune
+
 ; --------------------------------------------------------- маятник ---
 
 ; A = кадр маятника 0-8, B = сторона (1 вправо, -1 влево).
@@ -1622,18 +1807,12 @@ the_end:
             call chime
             mvi d, 236
             call chime
+            lxi h, tune_end
+            call play_tune
 @wait:
-            mvi a, 0FEh
-            sta kbd_cols
-            lda kbd_rows
-            ani 4                   ; АР2
-            jz exit
-            mvi a, 7Fh
-            sta kbd_cols
-            lda kbd_rows
-            ral
+            call space
             jc @wait
-            jmp restart
+            jmp start
 
 strike:
             mvi e, 3
@@ -2252,15 +2431,7 @@ copy_count: mvi a, 0
 
 ; Читает описание комнаты room и рисует её на фоне.
 load_room:
-            lxi h, backdrop
-            lxi b, screen_len
-@clear:
-            mvi m, 0
-            inx h
-            dcx b
-            mov a, b
-            ora c
-            jnz @clear
+            call clear_backdrop
             lda room
             add a
             mov e, a
@@ -2914,6 +3085,18 @@ put_text:
             jnz @loop
             ret
 
+clear_backdrop:
+            lxi h, backdrop
+            lxi b, screen_len
+@clear:
+            mvi m, 0
+            inx h
+            dcx b
+            mov a, b
+            ora c
+            jnz @clear
+            ret
+
 copy_all:
             lxi h, buf_a
             call @copy
@@ -3239,6 +3422,7 @@ gear1_at:   ds 2
 room_name:  ds 2
 room_vars_len equ 28
 vars_end:
+intro:      db 1                    ; 0 - без заставки (для проверок)
 room:       db 0                    ; не сбрасывается с новой попыткой
 seed:       dw 5A31h                ; не сбрасывается с новой попыткой
 

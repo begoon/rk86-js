@@ -415,10 +415,53 @@ test("the last lever stops the clock, Space starts from the first room", () => {
     expect([screen.width, screen.height]).toEqual([78, 36]);
     const line = [0x6000, 0x6b00].map((at) => String.fromCharCode(...memory.buf.slice(at + 35 * 78 + 6, at + 35 * 78 + 10)));
     expect(line).toContain("~asy");
-    b.keys("A"); b.until("the first room", () => b.steps > steps + 5, 6); b.keys("");
+    b.run(3); // the bells and the tune
+    b.keys("A"); b.run(0.3); b.keys(""); b.until("the first room", () => b.steps > steps + 5, 3);
     expect([b.get("room"), b.x, b.get("level")]).toEqual([0, 9, 2]);
     expect([...b.stray]).toEqual([]);
 });
+
+// Ticks of every pulse of the two voices, by slices of the tune.
+function listen(g: Game, slices: number) {
+    const { cpu, memory, runner } = g.machine, from = symbols.PLAY_SLICE;
+    const [high, low] = Array.from({ length: 120 }, (_, i) => from + i).filter((at) => memory.buf[at] === 0xfb);
+    const heard: { begin: number; end: number; high: number[]; low: number[] }[] = [];
+    const instruction = cpu.instruction;
+    let inside = false;
+    cpu.instruction = () => {
+        const now = runner.total_ticks, last = heard.at(-1)!;
+        if (cpu.pc === from) { heard.push({ begin: now, end: 0, high: [], low: [] }); inside = true; }
+        else if (inside && cpu.pc === high) last.high.push(now);
+        else if (inside && cpu.pc === low) last.low.push(now);
+        else if (inside && memory.buf[cpu.pc] === 0xc9 && cpu.pc < from + 120) { last.end = now; inside = false; }
+        return instruction();
+    };
+    while (heard.length <= slices) g.run(0.05);
+    return heard.slice(0, slices);
+}
+
+test("the title plays in tune and in time, Space starts the game", () => {
+    const g = new Game(0, true);
+    const heard = listen(g, 256);
+    const pitch = (at: number[]) => (g.machine.runner.FREQ * (at.length - 1)) / (at.at(-1)! - at[0]);
+    const cents = (a: number, b: number) => Math.abs(1200 * Math.log2(a / b));
+    // the first bar: E5 E5 E5 D5 C5 C5 B4 B4 over A2 E3 A3 E3
+    const melody = [659.3, 659.3, 659.3, 587.3, 523.3, 523.3, 493.9, 493.9], bass = [110, 164.8, 220, 164.8];
+    for (let i = 0; i < 16; i++) {
+        expect(cents(pitch(heard[i].high), melody[i >> 1])).toBeLessThan(20);
+        expect(cents(pitch(heard[i].low), bass[(i >> 1) & 3])).toBeLessThan(20);
+    }
+    // no slice is late, and the picture takes little of the time
+    const gaps = heard.slice(1).map((h, i) => h.begin - heard[i].end), lengths = heard.map((h) => h.end - h.begin);
+    expect(Math.max(...gaps) / g.machine.runner.FREQ).toBeLessThan(0.02);
+    expect(Math.min(...lengths) / g.machine.runner.FREQ).toBeGreaterThan(0.115);
+    expect(Math.max(...lengths) / g.machine.runner.FREQ).toBeLessThan(0.135);
+    expect(g.steps).toBe(0);
+    g.keys("A"); g.run(0.3); g.keys(""); g.run(0.5);
+    expect(g.steps).toBeGreaterThan(3);
+    expect([g.get("room"), g.get("hero_x"), g.get("dead")]).toEqual([0, 9, 0]);
+    expect([...g.stray]).toEqual([]);
+}, 30000);
 
 test("АР2 leaves to the monitor", () => {
     const b = bot();

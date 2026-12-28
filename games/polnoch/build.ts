@@ -3,6 +3,8 @@ import { asm_to_rk } from "../../src/lib/terminal/asm_rk.ts";
 import { frames, GUARD_LOOK, type Frame } from "./frames.ts";
 import { bladeAt, CHARS, COLUMNS, gearFrames, GEARS, pendulumFrames, PHASES, rooms, STOREY, STYLES, stamps, TILE, TOP } from "./room.ts";
 
+import { tuneEnd, tuneTitle } from "./music.ts";
+
 const dir = import.meta.dir;
 const hex = (n: number) => `0${(n & 255).toString(16).toUpperCase().padStart(2, "0")}h`;
 const db = (bytes: number[]) => {
@@ -69,6 +71,10 @@ const data = [
     "text_fight:", line("СТРЕЛКИ - ШАГИ   ПРОБЕЛ - УДАР   ВВЕРХ - ЗАЩИТА"),
     "text_win:", line("ДВЕРЬ ОТКРЫТА. ВЫШЕ, К ЧАСАМ!"),
     "text_end:", line("ЧАСЫ СТОЯТ. ПОЛНОЧЬ НЕ НАСТУПИТ.   ПРОБЕЛ - СНАЧАЛА"),
+    "text_start:", line("ПРОБЕЛ - НАЧАТЬ"),
+    "text_keys:", line("СТРЕЛКИ - БЕГ И ПРЫЖКИ   ПРОБЕЛ - УДАР   ВВЕРХ - ЗАЩИТА"),
+    "tune_title:", db([...tuneTitle, 0]),
+    "tune_end:", db([...tuneEnd, 0]),
     "row_table:", ...Array.from({ length: 36 }, (_, i) => `            dw ${i * COLUMNS}`),
     "room_table:", ...rooms.map((_, i) => `            dw room_${i}`), ...roomSource,
     "frame_table:", ...all.map((f) => `            dw p_${f.name}`),

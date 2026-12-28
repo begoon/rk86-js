@@ -204,6 +204,20 @@ const stamp = (name: string, w: number, h: number, on: (x: number, y: number) =>
     }
     return { name, x: 0, y: 0, w, h, cells };
 };
+// The title, 18 x 20 dots a letter; a dot is 3 x 4 pixels. The first О is a clock.
+const ring = (x: number, y: number, thick: number) => {
+    const [px, py] = [(x - 8.5) * 3, (y - 9.5) * 4];
+    return Math.hypot(px / 27, py / 40) <= 1 && Math.hypot(px / (27 - thick), py / (40 - thick)) > 1;
+};
+const letters: ((x: number, y: number) => boolean)[] = [
+    (x, y) => x < 4 || x > 13 || y < 3,
+    (x, y) => ring(x, y, 7) || ((x === 8 || x === 9) && y > 4 && y < 11) || (y > 5 && y < 11 && x === 5 + Math.floor((y - 5) / 2)),
+    (x, y) => x > 13 || (y < 3 && x > 4) || (x >= 5 - 5 * (y / 19) ** 2 && x < 9 - 5 * (y / 19) ** 2),
+    (x, y) => x < 4 || x > 13 || (y > 7 && y < 11),
+    (x, y) => ring(x, y, 12),
+    (x, y) => x > 13 || (x < 4 && y < 10) || (y > 8 && y < 12 && x > 0),
+    (x, y) => x < 4 || (y > 7 && y < 11 && x < 16) || (y > 16 && x < 16) || (x > 13 && y > 8 && y < 19),
+];
 const brick = (x: number, y: number, bx: number, by: number) => y === by && x >= bx && x < bx + 4 && x !== bx + 1;
 export const stamps: Frame[] = [
     stamp("slab", 6, 1, (x, y) => y === 0 || x % 4 !== 3),
@@ -254,6 +268,10 @@ export const stamps: Frame[] = [
     }),
     // the carriage: a plate with rivets on two rollers
     stamp("carriage", 6, 2, (x, y) => (y === 0 ? true : y === 1 ? x % 3 !== 1 : y === 2 ? x === 2 || x === 3 || x === 8 || x === 9 : false)),
+    stamp("logo", 72, 10, (x, y) => {
+        const n = Math.floor(x / 21), left = x - n * 21;
+        return left < 18 && letters[n](left, y);
+    }),
     stamp("pivot", 4, 1, (x, y) => Math.abs(x - 3) + y < 4),
 ];
 

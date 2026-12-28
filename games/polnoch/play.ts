@@ -30,7 +30,7 @@ export class Game {
     gaps: number[] = [];
     onstep = () => {};
     private t0: number;
-    constructor(room = 5) {
+    constructor(room = 5, title = false) {
         const { machine } = this;
         machine.screen.color_mode = "mono";
         machine.memory.load_file(parse_rk86_binary("mon32.bin", [...readFileSync(`${FILES}/mon32.bin`)]));
@@ -38,6 +38,7 @@ export class Game {
         const file = parse_rk86_binary("polnoch.rk", [...readFileSync(`${dir}/polnoch.rk`)]);
         machine.memory.load_file(file);
         machine.memory.write_raw(symbols.ROOM, room);
+        if (!title) machine.memory.write_raw(symbols.INTRO, 0);
         machine.cpu.jump(0);
         this.t0 = machine.runner.total_ticks;
         this.renderer.connect(machine);
@@ -99,7 +100,7 @@ export class Game {
 
 if (import.meta.main) {
     const [, , out, story, times, columnsArg] = process.argv;
-    const game = new Game(+(process.env.ROOM ?? 6) - 1);
+    const game = new Game(+(process.env.ROOM ?? 6) - 1, !!process.env.TITLE);
     const { frames } = await import("./frames.ts");
     if (process.env.LOG) game.onstep = () => console.log(game.time.toFixed(2), "x", game.get("hero_x"), "y", game.get("hero_y"), "level", game.get("level"), frames[game.get("frame")]?.name, game.held);
     const events: { t: number; f: () => void }[] = [];
