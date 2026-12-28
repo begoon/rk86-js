@@ -42,12 +42,15 @@ const roomSource = rooms.flatMap((room, n) => {
         const codes = [...row].map((c) => ".=#~".indexOf(c));
         return [0, 4, 8, 12].map((i) => [0, 1, 2, 3].reduce((byte, k) => (byte << 2) | (codes[i + k] ?? 0), 0));
     });
-    const [tile, level, facing] = room.start, [doorTile, doorLevel] = room.door;
-    const things: [string, number, number][] = [["door", doorTile * TILE, floor(doorLevel) - 9], ...(room.flask ? [["flask", room.flask[0] * TILE + 2, floor(room.flask[1]) - 2] as [string, number, number]] : []), ...(room.things ?? [])];
+    const [tile, level, facing] = room.start, [doorTile, doorLevel] = room.door ?? [0, 255];
+    // a weight takes the place of a blade
+    const swings = [...(room.blades ?? []), ...(room.weights ?? []).map(([tile, level]) => [tile * TILE + 3, 0x80 | level])];
+    if (swings.length > 2) throw new Error(`${room.name}: too many blades and weights`);
+    const things: [string, number, number][] = [...(room.door ? [[room.lever ? "door_shut" : "door", doorTile * TILE, floor(doorLevel) - 9] as [string, number, number]] : []), ...(room.lever ? [["lever", room.lever[0] * TILE + 1, floor(room.lever[1]) - 3] as [string, number, number]] : []), ...(room.weights ?? []).flatMap(([tile, level]) => Array.from({ length: Math.ceil(floor(level) / 6) }, (_, i): [string, number, number] => ["rail", tile * TILE + 2, Math.max(0, floor(level) - 6 * (i + 1))])), ...(room.flask ? [["flask", room.flask[0] * TILE + 2, floor(room.flask[1]) - 2] as [string, number, number]] : []), ...(room.things ?? [])];
     const [g0, g1] = room.gears ?? [[0, 0], [0, 0]];
     return [
         `room_${n}:`, db(tiles),
-        db([tile * TILE + (facing > 0 ? 3 : 4), level, facing, doorTile * TILE, doorLevel, ...(room.guard ?? [0, 0, 0]), STYLES.indexOf(room.style ?? "guard"), room.next ? STYLES.indexOf(room.next) + 1 : 0, ...(room.flask ? [room.flask[0] * TILE + 2, room.flask[1]] : [0, 0]), ...(room.blades?.[0] ?? [0, 0]), ...(room.blades?.[1] ?? [0, 0]), ...(room.carriage ?? [0, 0, 0, 0])]),
+        db([tile * TILE + (facing > 0 ? 3 : 4), level, facing, doorTile * TILE, doorLevel, ...(room.guard ?? [0, 0, 0]), STYLES.indexOf(room.style ?? "guard"), room.next ? STYLES.indexOf(room.next) + 1 : 0, ...(room.flask ? [room.flask[0] * TILE + 2, room.flask[1]] : [0, 0]), ...(room.lever ? [room.lever[0] * TILE + 3, room.lever[1]] : [0, 0]), ...(swings[0] ?? [0, 0]), ...(swings[1] ?? [0, 0]), ...(room.carriage ?? [0, 0, 0, 0])]),
         `            dw ${at(...g0)}, ${at(...g1)}, name_${n}`,
         ...things.map(([name, x, y]) => `            db f_${name}\n            dw backdrop + ${at(x, y)}`),
         "            db 0FFh",
@@ -65,7 +68,7 @@ const data = [
     "blade_table:", db(bladeAt.flat()),
     "text_fight:", line("СТРЕЛКИ - ШАГИ   ПРОБЕЛ - УДАР   ВВЕРХ - ЗАЩИТА"),
     "text_win:", line("ДВЕРЬ ОТКРЫТА. ВЫШЕ, К ЧАСАМ!"),
-    "text_end:", line("ПРОДОЛЖЕНИЕ СЛЕДУЕТ. ДО ПОЛНОЧИ ЕЩЕ ДАЛЕКО..."),
+    "text_end:", line("ЧАСЫ СТОЯТ. ПОЛНОЧЬ НЕ НАСТУПИТ.   ПРОБЕЛ - СНАЧАЛА"),
     "row_table:", ...Array.from({ length: 36 }, (_, i) => `            dw ${i * COLUMNS}`),
     "room_table:", ...rooms.map((_, i) => `            dw room_${i}`), ...roomSource,
     "frame_table:", ...all.map((f) => `            dw p_${f.name}`),

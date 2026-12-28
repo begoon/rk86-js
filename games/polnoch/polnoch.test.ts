@@ -351,6 +351,75 @@ test("each guard asks for his own way of fighting", () => {
     expect(wins("masher", 19)).toBe(0);
 }, 90000);
 
+test("a weight crushes on the tick, stops whoever walks into it, and lets pass in time", () => {
+    // under it
+    const under = new Bot(19);
+    under.run(0.5); under.place(27, 1, 1);
+    under.until("crushed", () => under.get("dead") === 1, 3);
+    expect(under.get("ticks") & 31).toBe(0);
+    // it stands on the floor: no way through
+    const b = new Bot(19);
+    b.run(0.5); b.place(15, 1, 1);
+    b.until("it has just fallen", () => (b.get("ticks") & 31) === 1, 3);
+    b.keys("R"); b.run(0.6);
+    expect([b.get("dead"), b.get("level")]).toEqual([0, 1]);
+    expect(b.x).toBeLessThanOrEqual(22);
+    // it is up: run
+    b.stand(); b.put("hero_x", 15);
+    b.until("it is up", () => (b.get("ticks") & 31) === 17, 3);
+    b.keys("R"); b.until("past it", () => b.x > 31, 1.5); b.stand();
+    expect(b.get("dead")).toBe(0);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("a weight crushes the guard too", () => {
+    const b = new Bot(23);
+    b.run(0.5); b.put("foe_x", 27);
+    b.until("crushed", () => b.get("foe_dead") === 1, 3);
+    expect([b.get("foe_lives"), b.get("dead")]).toEqual([0, 0]);
+});
+
+test("the door is barred until the lever is pulled", () => {
+    const b = new Bot(20);
+    const door = () => Array.from({ length: 9 }, (_, y) => b.machine.memory.buf[0x5400 + (25 + y) * 78 + 68]).join();
+    b.run(0.5);
+    const barred = door();
+    b.place(68, 2, 1);
+    b.keys("U"); b.run(1); b.letGo(); b.stand();
+    expect([b.get("room"), b.get("lever_x")]).toEqual([20, 15]);
+    b.place(17, 0, -1);
+    b.keys("U"); b.run(0.4); b.stand();
+    expect(b.get("lever_x")).toBe(0);
+    expect(door()).not.toBe(barred);
+    for (const at of [0x6000, 0x6b00]) expect(Array.from({ length: 9 }, (_, y) => b.machine.memory.buf[at + (25 + y) * 78 + 68]).join()).toBe(door());
+    b.place(68, 2, 1);
+    b.keys("U"); b.until("the door", () => b.get("room") === 21, 6);
+    // a new attempt bars it again
+    const again = new Bot(20);
+    again.run(0.5); again.put("lever_x", 0); again.place(45, 2, 1);
+    again.until("crushed", () => again.get("dead") === 1, 3);
+    again.until("a new start", () => again.get("dead") === 0, 4);
+    expect(again.get("lever_x")).toBe(15);
+    expect([...b.stray, ...again.stray]).toEqual([]);
+});
+
+test("the last lever stops the clock, Space starts from the first room", () => {
+    const b = new Bot(23);
+    b.run(0.5); b.place(68, 1, 1);
+    b.keys("U"); b.run(0.3); b.keys("");
+    b.run(3);
+    const steps = b.steps, ticks = b.get("ticks");
+    b.run(2);
+    expect([b.steps, b.get("ticks")]).toEqual([steps, ticks]); // time stands still
+    const { screen, memory } = b.machine;
+    expect([screen.width, screen.height]).toEqual([78, 36]);
+    const line = [0x6000, 0x6b00].map((at) => String.fromCharCode(...memory.buf.slice(at + 35 * 78 + 6, at + 35 * 78 + 10)));
+    expect(line).toContain("~asy");
+    b.keys("A"); b.until("the first room", () => b.steps > steps + 5, 6); b.keys("");
+    expect([b.get("room"), b.x, b.get("level")]).toEqual([0, 9, 2]);
+    expect([...b.stray]).toEqual([]);
+});
+
 test("АР2 leaves to the monitor", () => {
     const b = bot();
     b.machine.keyboard.onkeydown("F5"); b.run(0.2);

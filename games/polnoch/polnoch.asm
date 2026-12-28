@@ -93,6 +93,8 @@ main_loop:
             call restore
             lxi h, flask_rect
             call restore
+            lxi h, door_rect
+            call restore
             lxi h, debris_rect
             call restore
             call copy_gears
@@ -147,6 +149,13 @@ read_keys:
             cma
             ora a
             mvi b, 9
+            jnz select_room
+            mvi a, 0DFh             ; H-L - комнаты 20-24
+            sta kbd_cols
+            lda kbd_rows
+            cma
+            ora a
+            mvi b, 17
             jnz select_room
             mvi a, 7Fh
             sta kbd_cols
@@ -276,6 +285,8 @@ move:
 @go:
             call blocked
             rc
+            call weighed
+            rc
             mov a, l
             sta hero_x
             dcr b
@@ -335,6 +346,8 @@ s_step:     db f_step1, 1 | CAREFUL, f_step2, 1 | CAREFUL, f_step3, 1 | CAREFUL,
             db GOTO
             dw s_stand
 
+s_lever:    db f_crouch1, 0, f_crouch2, 0, f_crouch2, 0, f_crouch1, 0, GOTO
+            dw s_stand
 s_crouch:   db f_crouch1, 0, f_crouch2, 0
 s_low:      db CALL_
             dw ctl_low
@@ -516,6 +529,20 @@ ctl_stand:
             lda guard_next          ; за дверью ещё стражник: заперто
             ora a
             jnz @jump
+            lda lever_x             ; рычаг не тронут: дверь на засове
+            ora a
+            jz @door
+            lxi h, hero_x
+            sub m
+            adi 3
+            cpi 7
+            jnc @jump
+            lxi h, lever_level
+            lda level
+            cmp m
+            jz pull
+            jmp @jump
+@door:
             lxi h, door_level       ; у двери?
             lda level
             cmp m
@@ -1275,6 +1302,9 @@ draw_pendulum:
             lda pendulum_x
             ora a
             rz
+            lda pendulum_row
+            ora a
+            jm draw_weight
             call pendulum
             adi f_pendulum0
             mov c, a
@@ -1314,6 +1344,9 @@ check_blade:
             lda dead
             ora a
             rnz
+            lda pendulum_row
+            ora a
+            jm check_weight
             call pendulum
             mov e, a
             add a
@@ -1370,6 +1403,7 @@ check_blade:
             cmp b
             rc
 ; Герой убит. Если под ногами пусто, тело сначала падает.
+killed:
             mvi a, 1
             sta dead
             call snd_land
@@ -1393,6 +1427,213 @@ check_blade:
             jnz die
             xra a
             jmp drop_with
+
+; ------------------------------------------------------------ гири ---
+
+; Гиря занимает место маятника: бит 7 строки подвеса, в младших - ярус.
+; Высота над полом по шагам: удар вместе с тиком часов, медленный подъём.
+weight_table:
+            db 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8
+            db 9, 10, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 11, 8, 4
+
+; A = высота гири, сдвинутой на C шагов, E = шаг. HL портит.
+weight_height:
+            lda ticks
+            add c
+            ani 1Fh
+            mov e, a
+            mvi d, 0
+            lxi h, weight_table
+            dad d
+            mov a, m
+            ret
+
+draw_weight:
+            lda blade_phase
+            mov c, a
+            call weight_height
+            mov c, a
+            mov a, e
+            ora a
+            jnz @quiet
+            push b
+            mvi a, 150
+            mvi b, 2
+            call tone
+            pop b
+@quiet:
+            lda pendulum_row
+            ani 3
+            call floor_row
+            sub c
+            sui 3
+            sta object_y
+            lda pendulum_x
+            sui 3
+            sta object_x
+            mvi a, 1
+            sta object_dir
+            mvi a, f_weight
+            lhld pendulum_rect
+            jmp draw_object
+
+; Гиря бьёт, только когда падает: под стоящую не войти, см. weighed.
+check_weight:
+            ani 3
+            lxi h, level
+            cmp m
+            rnz
+            lda pendulum_x
+            lxi h, hero_x
+            sub m
+            adi 3
+            cpi 7
+            rnc
+            lda blade_phase
+            mov c, a
+            call weight_height
+            mov a, e
+            ora a
+            jz killed
+            cpi 31
+            jz killed
+            ret
+
+; CF, если в столбце L героя остановит опущенная гиря.
+weighed:
+            push b
+            push h
+            mov b, l
+            lhld blade_0
+            mvi c, 0
+            call @one
+            jc @out
+            lhld blade_1
+            mvi c, 16
+            call @one
+@out:
+            pop h
+            pop b
+            ret
+@one:
+            mov a, h
+            ora a
+            rp
+            ani 3
+            mov e, a
+            lda level
+            cmp e
+            jnz @free
+            push h
+            call weight_height
+            pop h
+            cpi 10                  ; выше головы
+            jnc @free
+            lda hero_x
+            call @away
+            mov e, a
+            mov a, b
+            call @away
+            cmp e                   ; отойти можно
+            jnc @free
+            cpi 5
+            ret
+@free:
+            ora a
+            ret
+@away:
+            sub l
+            rnc
+            cma
+            inr a
+            ret
+
+; ---------------------------------------------------------- рычаги ---
+
+pull:
+            mvi a, K_UP
+            call consume
+            lda lever_x
+            sui 2
+            mov c, a
+            xra a
+            sta lever_x
+            lda level
+            call floor_row
+            sui 3
+            lxi d, 0
+            call cell_addr
+            shld flask_rect
+            shld flask_rect + 4
+            xchg
+            lxi h, 304h
+            shld flask_rect + 2
+            shld flask_rect + 6
+            lxi h, backdrop
+            dad d
+            mvi a, f_lever_down
+            call draw_opaque
+            mvi a, 150              ; лязг
+            mvi b, 6
+            call tone
+            mvi a, 30
+            mvi b, 12
+            call tone
+            lda room
+            cpi room_count - 1
+            jz @stop
+            lda door_x              ; засов отошёл
+            mov c, a
+            lda door_level
+            call floor_row
+            sui 9
+            lxi d, 0
+            call cell_addr
+            shld door_rect
+            shld door_rect + 4
+            xchg
+            lxi h, 906h
+            shld door_rect + 2
+            shld door_rect + 6
+            lxi h, backdrop
+            dad d
+            mvi a, f_door
+            call draw_opaque
+@pose:
+            lxi h, s_lever
+            jmp go
+; Последний рычаг останавливает часы.
+@stop:
+            mvi a, 1
+            sta finished
+            xra a
+            sta room
+            lxi h, text_end
+            call put_text
+            jmp @pose
+
+; Время встало: картинка замирает, часы бьют и умолкают.
+the_end:
+            mvi d, 118
+            call chime
+            mvi d, 148
+            call chime
+            mvi d, 178
+            call chime
+            mvi d, 236
+            call chime
+@wait:
+            mvi a, 0FEh
+            sta kbd_cols
+            lda kbd_rows
+            ani 4                   ; АР2
+            jz exit
+            mvi a, 7Fh
+            sta kbd_cols
+            lda kbd_rows
+            ral
+            jc @wait
+            jmp restart
 
 strike:
             mvi e, 3
@@ -2813,6 +3054,15 @@ snd_land:
 
 ; Часы: тик-так раз в 16 шагов.
 clock:
+            lda finished
+            ora a
+            jz @tick
+            inr a
+            sta finished
+            cpi 9                   ; герой успевает выпрямиться
+            jz the_end
+            ret
+@tick:
             lda ticks
             ani 0Fh
             rnz
@@ -2826,14 +3076,7 @@ clock:
 win:
             lxi h, room
             inr m
-            mov a, m
-            cpi room_count
             lxi h, text_win
-            jnz @text
-            xra a
-            sta room
-            lxi h, text_end
-@text:
             call put_text
             call copy_all
             mvi d, 118              ; ми, потом до: тихий перезвон
@@ -2923,6 +3166,8 @@ style_feint: ds 1
             ds 1
 reserve_wait: ds 1
 flask_rect: ds 8
+door_rect:  ds 8
+finished:   ds 1                    ; часы остановлены, шагов с тех пор
 front:      ds 2
 back:       ds 2
 hero_rect:  ds 8                    ; где нарисовано: смещение, ширина, высота
@@ -2981,6 +3226,8 @@ guard_style: ds 1
 guard_next: ds 1                    ; за дверью ещё один: повадки + 1
 flask_x:    ds 1                    ; 0 - фляги нет
 flask_level: ds 1
+lever_x:    ds 1                    ; 0 - рычага нет или он уже опущен
+lever_level: ds 1
 blade_0:    ds 2                    ; столбец и строка подвеса, 0 - нет
 blade_1:    ds 2
 carriage_x: ds 1                    ; 0 - каретки нет
@@ -2990,7 +3237,7 @@ carriage_max: ds 1
 gear0_at:   ds 2                    ; 0 - шестерён нет
 gear1_at:   ds 2
 room_name:  ds 2
-room_vars_len equ 26
+room_vars_len equ 28
 vars_end:
 room:       db 0                    ; не сбрасывается с новой попыткой
 seed:       dw 5A31h                ; не сбрасывается с новой попыткой

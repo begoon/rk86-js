@@ -8,7 +8,7 @@ export const setup = (seed: number, room = 5) => {
     const g = new Game(room);
     g.run(0.3);
     const level = rooms[room].guard![1];
-    g.put("hero_x", { 11: 49, 12: 44, 13: 30, 15: 26, 16: 33, 17: 42 }[room] ?? 38); g.put("level", level); g.put("hero_y", 12 + 11 * level); g.put("dir", 1);
+    g.put("hero_x", { 11: 49, 12: 44, 13: 30, 15: 26, 16: 33, 17: 42, 22: 49, 23: 33 }[room] ?? 38); g.put("level", level); g.put("hero_y", 12 + 11 * level); g.put("dir", 1);
     g.put("seed", (seed * 37 + 1) & 255); g.put("seed", (seed * 101 + 7) & 255, 1);
     g.run(0.1);
     return g;

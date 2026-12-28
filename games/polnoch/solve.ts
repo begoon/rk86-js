@@ -19,14 +19,13 @@ export const moves: Record<string, string> = {
 const FLOOR = (level: number) => TOP + STOREY * level + STOREY - 1;
 // On the carriage a place is counted from its edge: waiting brings the hero
 // to any point of the way. `ride` is where the carriage was: x, dir, wait.
-export interface State { x: number; level: number; map: string; ride?: [number, number, number] }
-const key = (s: State) => `${s.ride ? `carriage+${s.x - s.ride[0]}` : s.x},${s.level},${s.map}`;
+export interface State { x: number; level: number; map: string; lever?: boolean; ride?: [number, number, number] }
+const key = (s: State) => `${s.ride ? `carriage+${s.x - s.ride[0]}` : s.x},${s.level},${s.map}${s.lever ? ",lever" : ""}`;
 
 export function start(room: number): State {
     const [tile, level, dir] = rooms[room].start;
     return { x: tile * TILE + (dir > 0 ? 3 : 4), level, map: rooms[room].map.join("").replace(/./g, (c) => String(".=#~".indexOf(c))) };
 }
-export const atDoor = (room: number, s: State) => s.level === rooms[room].door[1] && s.x >= rooms[room].door[0] * TILE && s.x < (rooms[room].door[0] + 1) * TILE;
 
 const ready: [Game, ReturnType<Game["save"]>][] = [];
 // Plays a move from a state in both directions; null if the hero dies.
@@ -41,6 +40,7 @@ export function play(room: number, from: State, side: "L" | "R", move: string, w
     for (const [name, value] of [["hero_x", from.x], ["level", from.level], ["hero_y", FLOOR(from.level)], ["dir", side === "R" ? 1 : 255], ["foe_dead", 1], ["guard_x", 0], ["guard_next", 0], ["side_0", 0], ["side_1", 0]] as const) g.put(name, value);
     [...from.map].forEach((c, i) => g.put("map", +c, i));
     if (from.ride) ["carriage_x", "carriage_dir", "carriage_wait"].forEach((name, i) => g.put(name, from.ride![i]));
+    if (from.lever) g.put("lever_x", 0);
     let dead = false;
     g.onstep = () => { if (g.get("dead")) dead = true; };
     g.run(0.1 + wait);
@@ -66,7 +66,7 @@ export function play(room: number, from: State, side: "L" | "R", move: string, w
     const map = Array.from({ length: 39 }, (_, i) => String(g.vars[symbols.MAP - symbols.VARS + i])).join("");
     const x = g.get("hero_x"), level = g.get("level");
     const riding = map[level * 13 + Math.floor(x / TILE)] === "0";
-    return { x, level, map, ...(riding ? { ride: [g.get("carriage_x"), g.get("carriage_dir"), g.get("carriage_wait")] as [number, number, number] } : {}) };
+    return { x, level, map, ...(rooms[room].lever && !g.get("lever_x") ? { lever: true } : {}), ...(riding ? { ride: [g.get("carriage_x"), g.get("carriage_dir"), g.get("carriage_wait")] as [number, number, number] } : {}) };
 }
 
 // A move that ends in the next room has gone through the door.
@@ -98,7 +98,7 @@ export async function solve(room: number, workers = 3) {
     };
     const first = start(room), states = new Map([[key(first), first]]), from = new Map<string, string[]>();
     const way = new Map<string, string[]>([[key(first), []]]);
-    const { blades, carriage } = rooms[room];
+    const { carriage } = rooms[room], blades = rooms[room].blades ?? rooms[room].weights;
     const waits = carriage ? [0, 0.7, 1.4, 2.1, 2.8, 3.5, 4.2, 4.9, 5.6] : blades ? [0, 0.35, 0.7, 1.05, 1.4, 1.75] : [0];
     let deaths = 0, layer = [first];
     while (layer.length) {

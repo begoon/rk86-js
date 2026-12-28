@@ -14,7 +14,13 @@ export interface Room {
     // . empty (spikes on the lowest floor)  = floor  ~ crumbling floor  # wall
     map: [string, string, string];
     start: [tile: number, level: number, dir: 1 | -1];
-    door: [tile: number, level: number];
+    // no door in the last room
+    door?: [tile: number, level: number];
+    // the door is barred until it is pulled; the last one stops the clock
+    lever?: [tile: number, level: number];
+    // slam down on the tick, the second one on the next tick; nothing may be
+    // above them, and together with the blades there are at most two
+    weights?: [tile: number, level: 1 | 2][];
     // x, level, the leftmost x he goes to
     guard?: [x: number, level: number, min: number];
     style?: Style;
@@ -150,6 +156,38 @@ export const rooms: Room[] = [
         start: [1, 2, 1], door: [11, 2], guard: [56, 2, 30], style: "captain", flask: [1, 0],
         things: [["window", 33, 3], ["chain", 24, 0], ["chain", 52, 0], ["window", 33, 14]],
     },
+    {
+        name: "20. ГИРИ.  БЬЮТ ВМЕСТЕ С ЧАСАМИ",
+        map: ["#...........#", "#===========#", "#===========#"],
+        start: [1, 1, 1], door: [11, 1], weights: [[4, 1], [7, 1]],
+        gears: [[30, 25], [42, 27]],
+        things: [["window", 9, 3], ["chain", 60, 0], ["barrel", 12, 30]],
+    },
+    {
+        name: "21. ЗАСОВ.  У РЫЧАГА - ВВЕРХ",
+        map: ["#.====......#", "#....==.===.#", "#===========#"],
+        start: [1, 2, 1], door: [11, 2], lever: [2, 0], weights: [[7, 2]],
+        things: [["window", 54, 3], ["barrel", 50, 19], ["chain", 14, 13]],
+    },
+    {
+        name: "22. ХОД ЧАСОВ.  МЕСТО НА КАРЕТКЕ ВАЖНО",
+        map: ["#...........#", "#==.......==#", "#...........#"],
+        start: [1, 1, 1], door: [11, 1], carriage: [18, 1, 18, 54], weights: [[5, 1], [8, 1]],
+        things: [["window", 9, 3], ["chain", 62, 0], ["chain", 62, 6]],
+    },
+    {
+        name: "23. ПОСЛЕДНИЙ СТРАЖ",
+        map: ["#.====~~====#", "#==.........#", "#===........#"],
+        start: [1, 2, 1], door: [11, 0], guard: [62, 0, 40], style: "duellist", blades: [[32, 0]],
+        gears: [[42, 15], [54, 17]],
+        things: [["pivot", 31, 0], ["chain", 26, 13], ["window", 24, 17]],
+    },
+    {
+        name: "24. ЧАСЫ.  ОСТАНОВИ ИХ",
+        map: ["#...........#", "#.........==#", "#===========#"],
+        start: [1, 2, 1], lever: [11, 1], guard: [42, 2, 34], style: "guard", weights: [[4, 2], [8, 2]],
+        things: [["face", 28, 1], ["window", 8, 4], ["window", 60, 4]],
+    },
 ];
 for (const { name, map } of rooms) for (const line of map) {
     if (!/^#[.=~#]{11}#$/.test(line)) throw new Error(`${name}: ${line}`);
@@ -188,6 +226,24 @@ export const stamps: Frame[] = [
         if (Math.abs(x) > arch) return false;
         if (Math.abs(x) > arch - 1.2 || y === 12) return true;
         return Math.hypot((x - 1) * 0.75, y - 6) < 3 && Math.hypot((x - 3) * 0.75, y - 5) > 2.6;
+    }),
+    stamp("weight", 6, 3, (x, y) => (y === 0 ? x > 3 && x < 8 : y === 1 ? x > 0 && x < 11 : y === 5 || x === 0 || x === 11 || (x + y) % 2 === 0)),
+    stamp("rail", 2, 6, (x, y) => (x === 1 || x === 2) && y % 3 !== 2),
+    // bars across the door
+    stamp("door_shut", 6, 9, (x, y) => y >= 1 && x < 11 && (x === 0 || x === 10 || y === 1 || (y > 2 && x > 1 && x < 9 && x % 2 === 0) || (y > 6 && y < 10) || (y > 11 && y < 15))),
+    stamp("lever", 4, 3, (x, y) => (y > 3 ? x > 0 && x < 7 : x === 6 - y || (y === 0 && x === 7))),
+    stamp("lever_down", 4, 3, (x, y) => (y > 3 ? x > 0 && x < 7 : x === y || (y === 0 && x === 1))),
+    // the great clock, three minutes to midnight
+    stamp("face", 22, 14, (x, y) => {
+        const px = (x + 0.5) * 3 - 66, py = (y + 0.5) * 4 - 56, r = Math.hypot(px, py);
+        if (r > 50 && r < 55) return true;
+        const hour = Math.abs((((Math.atan2(px, -py) * 6) / Math.PI + 12.5) % 1) - 0.5) * r * 0.52;
+        if (r > 40 && r < 48 && hour < 2.2) return true;
+        const hand = (degrees: number, length: number, wide: number) => {
+            const a = (degrees * Math.PI) / 180, along = px * Math.sin(a) - py * Math.cos(a), across = px * Math.cos(a) + py * Math.sin(a);
+            return along > -6 && along < length && Math.abs(across) < wide;
+        };
+        return r < 5 || hand(-18, 40, 1.8) || hand(-1.5, 27, 3.2);
     }),
     stamp("flask", 2, 2, (x, y) => (y === 0 ? x === 1 || x === 2 : y === 1 ? x === 1 : y === 2 ? x === 0 || x === 3 : true)),
     stamp("no_flask", 2, 2, () => 0),
