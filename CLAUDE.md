@@ -579,7 +579,10 @@ on every build/dev.
   on the hardware and in Emu80, with no per-program exceptions: every
   frame starts where the previous one stopped fetching
   (`screen.dma_offset` into the channel 2 block, reset when the CPU
-  programs the channel 2 address, kept in snapshots). When the count
+  programs the channel 2 address, kept in snapshots). Writing only the
+  address leaves the counter (`memory.video_memory_size`) with what was
+  left of the block, as on the chip: a program that never writes the
+  counter again stays rolled once it is out of step with the frame. When the count
   runs out, autoload reloads channel 2 from channel 3
   (`memory.dma_reload_base/size`, kept in snapshots; a channel 2 write
   also writes channel 3 only while the mode register `dma_mode_value`,

@@ -498,6 +498,10 @@ export class Memory {
                 this.video_memory_base = (this.video_memory_base_buf & 0x00ff) | (byte << 8);
                 this.video_memory_base_buf = this.video_memory_base;
                 if (autoload) this.dma_reload_base = this.video_memory_base;
+                // Only the address changes: the counter goes on from where it
+                // was. At terminal count autoload gives a full block.
+                const left = this.video_memory_size - this.machine.screen.dma_offset;
+                this.video_memory_size = left > 0 ? left : autoload ? this.dma_reload_size : 0x4000;
                 this.machine.screen.set_video_memory(this.video_memory_base);
                 this.machine.screen.dma_programmed();
                 this.ik57_ff = 0;

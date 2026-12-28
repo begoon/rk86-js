@@ -92,7 +92,8 @@ export class Screen {
     // and STOPKR program a 34-38 row VG75 over the monitor's 30-row count
     // and roll as on the hardware). Moved to where the frame's fetches end
     // at the start of each vertical retrace (tick_frame()); reset when the
-    // CPU programs the channel 2 address.
+    // CPU programs the channel 2 address (the counter keeps what was left
+    // of the block, see Memory).
     dma_offset = 0;
     // The DMA as it was when the frame on screen started: decode_screen()
     // fetches the frame from it. Recorded at every frame boundary.

@@ -201,3 +201,38 @@ test("2 KB window: CRTC command register at 8801", () => {
     expect(memory.video_screen_size_x_buf).toBe(80);
     expect(memory.video_screen_size_y_buf).toBe(26);
 });
+
+// A 12-byte block at 1000h with `fetched` bytes of it taken by the frame.
+function dmaAt(fetched: number) {
+    const { memory, screen } = build(RK86_CLASSIC);
+    const state = Object.assign(screen, { dma_offset: 0 });
+    screen.set_video_memory = () => (state.dma_offset = 0);
+    memory.write(0xe008, 0x80);
+    for (const [address, byte] of [[0xe004, 0x00], [0xe004, 0x10], [0xe005, 11], [0xe005, 0x40]]) {
+        memory.write(address, byte);
+    }
+    memory.write(0xe008, 0xa4);
+    expect(memory.video_memory_size).toBe(12);
+    state.dma_offset = fetched;
+    return memory;
+}
+
+test("writing only the channel 2 address leaves its counter running", () => {
+    const memory = dmaAt(5);
+    memory.write(0xe004, 0x00);
+    memory.write(0xe004, 0x20);
+    expect([memory.video_memory_base, memory.video_memory_size]).toEqual([0x2000, 7]);
+    // Autoload still gives the whole block, now at the new address.
+    expect([memory.dma_reload_base, memory.dma_reload_size]).toEqual([0x2000, 12]);
+    // Writing the counter too starts a whole block.
+    memory.write(0xe005, 11);
+    memory.write(0xe005, 0x40);
+    expect(memory.video_memory_size).toBe(12);
+});
+
+test("the channel 2 address written at terminal count starts a whole block", () => {
+    const memory = dmaAt(12);
+    memory.write(0xe004, 0x00);
+    memory.write(0xe004, 0x20);
+    expect([memory.video_memory_base, memory.video_memory_size]).toEqual([0x2000, 12]);
+});
