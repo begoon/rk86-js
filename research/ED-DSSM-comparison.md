@@ -12,6 +12,28 @@ is the same program with two edits in the editor, which look deliberate.
 ED-DSSM2.RKR's catalog description now names them. No bytes were
 changed.
 
+## Why both are kept
+
+ED-DSSM2.RKR is a variant, not a duplicate. Files removed from the
+catalog were either the same program with no difference that matters
+(DISMIC.PKI has the same program bytes as ED-DSSM2.RKR; CHESS_X.GAM
+differs from CHESS.GAM only in saved game state) or broken copies
+(PROGR1.RKR, MUSIC.RKR). ED-DSSM2.RKR is neither:
+
+- **The code differs, and the user can notice it.** One edit prevents
+  a memory wipe, the other changes how loading from tape by name works.
+- **It does not look like damage.** `F2` → `ED` at 06F6 is not a bit
+  flip and points to an existing routine entry. The edit at 045E is one
+  bit, but it makes sense as a fix.
+- **Neither file replaces the other.** ED-DSSM.RKR is the authors'
+  program and matches the magazine listing, but has the memory-wipe bug.
+  ED-DSSM2.RKR fixes that bug and makes loading from tape worse.
+- **It is the only copy of this variant left** since DISMIC.PKI was
+  removed (see [DUPLICATES-CHECK.md](DUPLICATES-CHECK.md)).
+
+Two nearly identical entries can confuse people, so the description of
+ED-DSSM2.RKR explains the difference. ED-DSSM.RKR is the better default.
+
 ## Relation to the other Микрон files
 
 - The editor (0000–07FF) of ED-DSSM.RKR is byte-for-byte the same as
@@ -38,8 +60,12 @@ computes its size (end − start) into BC and compares the high byte with
   when the marks are in the wrong order, is not caught.
 - `JNC` is unsigned: that case also gives «МАЛО ОЗУ».
 
-The two only behave differently for sizes of 8F00 and above. This is
-arguably a small fix. It is also a one-bit difference (`F2` → `D2`).
+The two only behave differently for sizes of 8F00 and above. The
+simplest way to get there is АР2 S with nothing selected: the zero
+length is stored as FFFF. The original accepts it, and the next АР2 E
+copies over all of memory and destroys the program. ED-DSSM2 prints
+«МАЛО ОЗУ» instead. So the edit fixes a real bug, although it is only a
+one-bit difference (`F2` → `D2`).
 
 ### 06F5: loading text from tape
 
@@ -67,5 +93,15 @@ forever when the file is not on the tape.
 Neither change affects the start screen («DIS.*МИКРОН*»,
 «КОНЕЦ ТЕКСТА: 2101Н»). They only matter in the two cases above.
 
-Neither case was tested in the emulator (both need marking a fragment or
-loading text from tape); the analysis is from the code.
+## How this was checked
+
+The tests in [rk86-disasm-micron](https://github.com/begoon/rk86-disasm-micron)
+run both files on an emulated 8080 with the Monitor calls replaced:
+
+- АР2 S with nothing selected, then АР2 E: ED-DSSM overwrites memory
+  from address 0, ED-DSSM2 prints «МАЛО ОЗУ».
+- A tape with files ONE and TWO, loading TWO by name: ED-DSSM finds it,
+  ED-DSSM2 stops with «ОШИБКА» at ONE.
+
+Marks in the wrong order were not tested; that case is from the code.
+Nothing was checked on a real Радио-86РК.
