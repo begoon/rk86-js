@@ -41,7 +41,7 @@ const SCENARIOS = join(import.meta.dir, "screens/scenarios.json");
 const LAUNCH_AT_S = 1;
 const KEY_DOWN_MS = 50;
 const KEY_GAP_MS = 50;
-const MAX_RUN_S = 120;
+const MAX_RUN_S = 180;
 
 interface Scenario {
     shots: number[];

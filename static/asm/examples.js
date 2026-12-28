@@ -23,6 +23,7 @@ window.asm8Examples = [
     { name: "pikachu (DMA reload scroll)", filename: "pikachu.asm" },
     { name: "split screen scroll", filename: "splitscreen.asm" },
     { name: "intro", filename: "intro.asm" },
+    { name: "intro3d", filename: "intro3d.asm" },
     { name: "banner", filename: "banner.asm" },
     { name: "pong", filename: "pong.asm" },
     { name: "sokoban", filename: "sokoban.asm" },

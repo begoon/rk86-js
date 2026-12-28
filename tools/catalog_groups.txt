@@ -78,5 +78,6 @@ CPM.RKR DSSM-CPM.RKR resource-cpm.json
 # Morse code: the receiver and the trainer
 MORSE16.RKR morse-trainer.json
 
-# The intro: black and white, then one build per colour mapping
-intro.rk intro-tolkalin.rk intro-akimenko.rk intro-apogey.rk
+# The intro: black and white, then one build per colour mapping, then the
+# 3D one
+intro.rk intro-tolkalin.rk intro-akimenko.rk intro-apogey.rk intro3d.rk
