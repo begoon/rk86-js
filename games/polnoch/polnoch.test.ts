@@ -21,7 +21,7 @@ class Bot extends Game {
         }
     }
     noGuard() {
-        this.put("foe_dead", 1); this.put("foe_frame", frames.length - 1);
+        this.put("foe_dead", 1); this.put("guard_next", 0); this.put("foe_frame", frames.length - 1);
         this.put("foe_script", symbols.S_CORPSE & 255); this.put("foe_script", symbols.S_CORPSE >> 8, 1);
     }
     // Lets go of a ledge first: the hero hangs there until a key is pressed.
@@ -281,6 +281,75 @@ test("the guard of the fifth room can be beaten too", () => {
     const won = Array.from({ length: 16 }, (_, i) => duel("good", i + 1, 60, 4)).filter((d) => d.result === "won").length;
     expect(won).toBeGreaterThanOrEqual(7);
 }, 60000);
+
+test("the blade kills the guard too", () => {
+    const b = new Bot(15);
+    b.run(0.5); b.put("foe_x", 56);
+    b.until("the guard is cut", () => b.get("foe_dead") === 1, 20);
+    b.run(0.5);
+    expect([frames[b.get("foe_frame")].name, b.get("foe_lives"), b.get("dead")]).toEqual(["g_die3", 0, 0]);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("a rotten board drops the guard, and he does not get up", () => {
+    const b = new Bot(16);
+    b.run(0.5); b.put("foe_x", 45); b.put("hero_x", 33); b.put("lives", 20);
+    b.until("he falls", () => b.get("foe_level") === 2, 10);
+    b.run(1);
+    expect([frames[b.get("foe_frame")].name, b.get("foe_level"), b.get("foe_y"), b.get("foe_dead")]).toEqual(["g_die3", 2, 34, 1]);
+    expect([b.get("level"), b.get("dead")]).toEqual([1, 0]);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("the hero falls through a board in the middle of a fight, alive", () => {
+    const b = new Bot(16);
+    b.run(0.5); b.put("hero_x", 45); b.put("foe_x", 62); b.put("lives", 20);
+    b.until("he falls", () => b.get("level") === 2, 3);
+    b.stand();
+    expect([b.get("dead"), b.get("hero_y")]).toEqual([0, 34]);
+});
+
+test("the second guard comes through the door, which is shut until then", () => {
+    const b = new Bot(14);
+    b.run(0.5); b.put("hero_x", 68);
+    b.put("foe_dead", 1); b.put("foe_lives", 0); b.put("foe_script", symbols.S_FALLEN & 255); b.put("foe_script", symbols.S_FALLEN >> 8, 1);
+    b.run(0.2); b.keys("U"); b.run(0.5); b.keys("");
+    expect(b.get("room")).toBe(14);
+    b.put("hero_x", 30);
+    b.until("the second one", () => b.get("foe_dead") === 0, 3);
+    expect([b.get("foe_x"), b.get("foe_level"), b.get("foe_lives"), b.get("guard_next")]).toEqual([69, 2, 3, 0]);
+    // the first one still lies where he fell
+    const body = b.machine.memory.buf.slice(0x5400 + 33 * 78 + 48, 0x5400 + 33 * 78 + 60);
+    expect([...body].some((c: number) => c)).toBe(true);
+    b.noGuard(); b.run(0.2); b.stand(); b.put("hero_x", 68); b.run(0.2);
+    b.keys("U"); b.until("the door", () => b.get("room") === 15, 6);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("the flask gives back one life, and waits while there are three", () => {
+    const b = new Bot(14);
+    b.run(0.5); b.place(14, 1, -1);
+    b.keys("L"); b.until("at the flask", () => b.x <= 9); b.stand();
+    expect([b.get("lives"), b.get("flask_x")]).toEqual([3, 8]);
+    b.put("lives", 1); b.run(0.4);
+    expect([b.get("lives"), b.get("flask_x")]).toEqual([2, 0]);
+    b.put("lives", 1); b.run(0.4);
+    expect(b.get("lives")).toBe(1);
+    // erased from the room and from both screens
+    b.keys("R"); b.run(1); b.stand();
+    for (const at of [0x5400, 0x6000, 0x6b00]) expect([21, 22].flatMap((y) => [8, 9].map((x) => b.machine.memory.buf[at + y * 78 + x]))).toEqual([0, 0, 0, 0]);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("each guard asks for his own way of fighting", () => {
+    const wins = (policy: string, room: number) => Array.from({ length: 16 }, (_, i) => duel(policy, i + 1, 60, room - 1)).filter((d) => d.result === "won").length / 16;
+    expect(wins("good", 13)).toBeGreaterThan(0.85); // the recruit
+    expect(wins("good", 14)).toBeGreaterThan(0.35); // the duellist
+    expect(wins("masher", 14)).toBeLessThan(0.3);
+    expect(wins("patient", 18)).toBeGreaterThan(wins("good", 18)); // the trickster
+    expect(wins("patient", 19)).toBeGreaterThan(0.2); // the captain
+    expect(wins("masher", 19)).toBe(0);
+}, 90000);
 
 test("АР2 leaves to the monitor", () => {
     const b = bot();

@@ -38,7 +38,7 @@ export function play(room: number, from: State, side: "L" | "R", move: string, w
     }
     const [g, begin] = ready[room];
     g.load(begin);
-    for (const [name, value] of [["hero_x", from.x], ["level", from.level], ["hero_y", FLOOR(from.level)], ["dir", side === "R" ? 1 : 255], ["foe_dead", 1], ["guard_x", 0], ["side_0", 0], ["side_1", 0]] as const) g.put(name, value);
+    for (const [name, value] of [["hero_x", from.x], ["level", from.level], ["hero_y", FLOOR(from.level)], ["dir", side === "R" ? 1 : 255], ["foe_dead", 1], ["guard_x", 0], ["guard_next", 0], ["side_0", 0], ["side_1", 0]] as const) g.put(name, value);
     [...from.map].forEach((c, i) => g.put("map", +c, i));
     if (from.ride) ["carriage_x", "carriage_dir", "carriage_wait"].forEach((name, i) => g.put(name, from.ride![i]));
     let dead = false;
@@ -127,7 +127,7 @@ export async function solve(room: number, workers = 3) {
     const stay = await run(doubtful.map((k, id) => ({ id, room, from: states.get(k)!, side: "R", move: "stay", wait: 0 })));
     for (const worker of pool) worker.terminate();
     const stuck = doubtful.filter((_, id) => stay[id].next !== null);
-    return { room, places: states.size, deaths, solution: way.get(WON) ?? null, stuck: stuck.map((k) => ({ at: k, way: way.get(k)! })) };
+    return { room, reached: [...states.values()], places: states.size, deaths, solution: way.get(WON) ?? null, stuck: stuck.map((k) => ({ at: k, way: way.get(k)! })) };
 }
 if (isMainThread && import.meta.main) {
     for (const n of process.argv.slice(2).map(Number)) {

@@ -73,8 +73,10 @@ restart:
 main_loop:
             call read_keys
             call move_carriage
+            call support
             call step_hero
             call step_guard
+            call drink
             call crumble
             call poll
             call turn_gears
@@ -89,6 +91,8 @@ main_loop:
             call restore
             lxi h, hero_rect
             call restore
+            lxi h, flask_rect
+            call restore
             lxi h, debris_rect
             call restore
             call copy_gears
@@ -100,6 +104,13 @@ main_loop:
             call poll
             call draw_debris
             call draw_guard
+            lda guard_x
+            ora a
+            jz @alone
+            call swap               ; лезвия бьют и стражника
+            call check_blades
+            call swap
+@alone:
             call poll
             call draw_hero
             call check_blades
@@ -129,6 +140,13 @@ read_keys:
             cma
             ani 0Fh
             mvi b, 6
+            jnz select_room
+            mvi a, 0EFh             ; A-G - комнаты 13-19
+            sta kbd_cols
+            lda kbd_rows
+            cma
+            ora a
+            mvi b, 9
             jnz select_room
             mvi a, 7Fh
             sta kbd_cols
@@ -394,7 +412,13 @@ s_retreat:  db CALL_
             dw step_back
             db f_advance1, 0, GOTO
             dw s_fight
-s_slow:     db f_lunge1, 0, f_lunge1, 0, f_lunge1, 0, f_lunge1, 0, f_lunge1, 0    ; замах стражника виден дольше
+; Обман: замах, пауза, и только потом настоящий удар.
+s_feint:    db f_lunge1, 0, f_lunge1, 0, f_lunge1, 0
+            db f_fight, 0, f_fight, 0, f_fight, 0, f_fight, 0, CALL_
+            dw wind_up
+; Замах стражника виден дольше; style_windup - сколько байтов пропустить.
+s_slow:     db f_lunge1, 0, f_lunge1, 0, f_lunge1, 0, f_lunge1, 0
+            db f_lunge1, 0, f_lunge1, 0, f_lunge1, 0, f_lunge1, 0
 s_strike:   db f_lunge1, 0, f_lunge1, 0, CALL_
             dw thrust
             db f_lunge2, 1 | CAREFUL, f_lunge2, 0, f_fight, 0, GOTO
@@ -420,6 +444,11 @@ s_watch:    db CALL_
             dw ctl_watch
             db f_ready, 0, GOTO
             dw s_watch
+; Стражник падает: кадров полёта у него нет.
+s_tumble:   db CALL_
+            dw fall
+            db f_hurt, 0, GOTO
+            dw s_tumble
 s_fallen:   db f_die1, 0, f_die2, 0, CALL_
             dw snd_land
 s_corpse:   db f_die3, 0, GOTO
@@ -484,6 +513,9 @@ ctl_stand:
             lxi h, s_idle
             jmp go
 @up:
+            lda guard_next          ; за дверью ещё стражник: заперто
+            ora a
+            jnz @jump
             lxi h, door_level       ; у двери?
             lda level
             cmp m
@@ -618,7 +650,9 @@ step_guard:
             lda guard_x
             ora a
             rz
+            call reserve
             call swap
+            call support
             call step_hero
 swap:
             lxi h, actor
@@ -808,7 +842,18 @@ ctl_watch:
 
 ; Ход стражника, E - расстояние. D - случайное число.
 reach       equ 12                  ; выпад достаёт ближе этого
-guard_parry equ 70                  ; из 256, плюс настороженность
+
+; Повадки стражников, по 8 байт: жизни, сколько байтов замаха пропустить,
+; как часто бьёт, защищается (плюс настороженность), отвечает на промах,
+; подходит, обманывает - из 256.
+styles:
+            db 3, 6, 34, 70, 130, 150, 0, 0     ; 0 стражник
+            db 2, 0, 24, 25, 60, 110, 0, 0      ; 1 новобранец
+            db 3, 6, 30, 140, 190, 170, 0, 0    ; 2 дуэлянт
+            db 4, 6, 36, 110, 170, 170, 0, 0    ; 3 под маятником
+            db 3, 2, 40, 90, 130, 150, 140, 0   ; 4 хитрец
+            db 5, 2, 40, 90, 170, 160, 80, 0   ; 5 капитан
+style_len   equ 8
 think:
             call random
             mov d, a
@@ -832,9 +877,15 @@ think:
             cpi 60
             mov a, d
             jnc @wait
-            cpi 34                  ; в среднем раз в полсекунды
-            lxi h, s_slow
+            lxi h, style_attack     ; 34 - в среднем раз в полсекунды
+            cmp m
+            jnc @wait
+            call random
+            lxi h, style_feint
+            cmp m
+            lxi h, s_feint
             jc go
+            jmp wind_up
 @wait:
             cpi 60
             lxi h, s_advance
@@ -849,7 +900,8 @@ think:
             cpi reach
             jnc @closer
             mov a, d
-            cpi 130
+            lxi h, style_riposte
+            cmp m
             rnc
             lxi h, s_strike
             jmp go
@@ -861,15 +913,18 @@ think:
             jnc @most
             sta wary
 @most:
-            mov a, b
-            adi guard_parry
+            lda style_parry
+            add b
+            jc @parry
             cmp d
             rc
+@parry:
             lxi h, s_parry
             jmp go
 @closer:
             mov a, d
-            cpi 150
+            lxi h, style_closer
+            cmp m
             rnc
             lda dir
             ora a
@@ -882,6 +937,14 @@ think:
             pop h
             jnc go
             ret
+
+wind_up:
+            lda style_windup
+            mov e, a
+            mvi d, 0
+            lxi h, s_slow
+            dad d
+            jmp go
 
 ; Случайный байт. Нажатия героя подмешиваются в main_loop.
 random:
@@ -948,7 +1011,7 @@ show_lives:
             jnz @copy
             ret
 @marks:
-            mvi b, 3
+            mvi b, 5
 @mark:
             ora a
             mvi m, 0
@@ -1035,7 +1098,51 @@ drop_with:
             xra a
             sta fallen
             sta fall_index
+            lda look
+            ora a
             lxi h, s_fall
+            jz go
+            lxi h, s_tumble
+            jmp go
+
+; Под бойцом или телом мог обвалиться пол. Стражник падения не переживёт.
+support:
+            lda look
+            mov b, a
+            lda frame
+            sub b
+            cpi f_fight             ; остальные сценарии следят за полом сами
+            rc
+            lda fallen
+            ora a
+            rnz
+            lda level
+            cpi 2
+            jnz @check
+            lda dead                ; уже на шипах
+            ora a
+            rnz
+@check:
+            call floor_here
+            rnz
+            lda look
+            ora a
+            jz @falls
+            mvi a, 1
+            sta dead
+@falls:
+            xra a
+            jmp drop_with
+
+; Конец бойца: герой начнёт комнату заново, стражник останется лежать.
+die:
+            lxi h, s_die
+            lda look
+            ora a
+            jz go
+            xra a
+            sta lives
+            lxi h, s_fallen
             jmp go
 
 fall_table: db 1, 2, 4, 4, 5, 6     ; по 11 на ярус
@@ -1079,6 +1186,8 @@ fall:
             sub b
             adi storey
             sta hero_y
+            xra a                   ; больше не падает
+            sta fallen
             lxi h, level
             inr m
             lxi h, s_catch
@@ -1114,13 +1223,11 @@ spiked:
             sta dead
             mvi a, first_floor + storey * 2
             sta hero_y
-            lxi h, s_die
-            jmp go
+            jmp die
 fall_land:
             lda dead
             ora a
-            lxi h, s_die
-            jnz go
+            jnz die
             lda fall_index
             cpi 5
             lxi h, s_soft
@@ -1283,8 +1390,7 @@ check_blade:
             ora a
             rnz                     ; уже падает
             call floor_here
-            lxi h, s_die
-            jnz go
+            jnz die
             xra a
             jmp drop_with
 
@@ -2163,6 +2269,7 @@ place_actors:
             sta lives
             mvi a, 1
             sta foe_dead
+place_guard:
             lda guard_x
             ora a
             rz
@@ -2177,13 +2284,128 @@ place_actors:
             sta foe_frame
             mvi a, 0FFh
             sta foe_dir
-            mvi a, 3
-            sta foe_lives
             mvi a, guard_look
             sta foe_look
+            lda guard_style
+            add a
+            add a
+            add a
+            mov e, a
+            mvi d, 0
+            lxi h, styles
+            dad d
+            lxi d, style
+            mvi b, style_len
+@style:
+            mov a, m
+            stax d
+            inx h
+            inx d
+            dcr b
+            jnz @style
+            lda style
+            sta foe_lives
             xra a
             sta foe_dead
+            sta foe_fallen
+            sta foe_side_0
+            sta foe_side_1
+            sta wary
             ret
+
+; Стражник убит, а за дверью есть ещё один: тело остаётся на фоне, новый
+; выходит из двери.
+reserve_time equ 20
+reserve:
+            lda guard_next
+            ora a
+            rz
+            lda foe_dead
+            ora a
+            rz
+            lda foe_fallen
+            ora a
+            rnz
+            lxi h, reserve_wait
+            inr m
+            mov a, m
+            cpi reserve_time
+            rc
+            lhld back
+            push h
+            lxi h, backdrop
+            shld back
+            call draw_guard
+            pop h
+            shld back
+            lda door_x
+            adi 3
+            sta guard_x
+            lda door_level
+            sta guard_level
+            lda guard_next
+            dcr a
+            sta guard_style
+            xra a
+            sta guard_next
+            sta reserve_wait
+            mvi a, 200              ; скрип двери
+            mvi b, 6
+            call tone
+            jmp place_guard
+
+; Фляга возвращает одну жизнь. Полному сил она ни к чему: стоит и ждёт.
+drink:
+            lda flask_x
+            ora a
+            rz
+            mov b, a
+            lxi h, flask_level
+            lda level
+            cmp m
+            rnz
+            lda hero_x
+            sub b
+            inr a
+            cpi 4
+            rnc
+            lda dead
+            lxi h, fallen
+            ora m
+            rnz
+            lxi h, lives
+            mov a, m
+            cpi 3
+            rnc
+            inr m
+            mov c, b
+            xra a
+            sta flask_x
+            lda level
+            call floor_row
+            dcr a
+            dcr a
+            lxi d, 0
+            call cell_addr
+            shld flask_rect         ; стереть в обоих буферах
+            shld flask_rect + 4
+            xchg
+            lxi h, 202h
+            shld flask_rect + 2
+            shld flask_rect + 6
+            lxi h, backdrop
+            dad d
+            mvi a, f_no_flask
+            call draw_opaque
+            mvi a, 70
+            mvi b, 8
+            call tone
+            mvi a, 52
+            mvi b, 10
+            call tone
+            mvi a, 40
+            mvi b, 12
+            jmp tone
 
 ; A = строка пола яруса A.
 floor_row:
@@ -2204,12 +2426,27 @@ crumbs_max  equ 5
 ; Доска под ногами трескается, через полсекунды падает. crumbs: адрес плитки,
 ; смещение на экране, срок.
 crumble:
+            call touch
+            lda guard_x
+            ora a
+            jz old_crumbs
+            call swap
+            call touch
+            call swap
+            jmp old_crumbs
+touch:
+            lda look
+            mov b, a
             lda frame               ; в прыжке и на карнизе досок не касаются
+            sub b
             cpi f_reach1
             jc @grounded
             cpi f_down
-            jc @old
+            rc
 @grounded:
+            lda fallen
+            ora a
+            rnz
             lda level
             mov c, a
             add a
@@ -2233,7 +2470,7 @@ crumble:
             dad d
             mov a, m
             cpi 3
-            jnz @old
+            rnz
             xchg                    ; DE = плитка
             lxi h, crumbs
             mvi b, crumbs_max
@@ -2253,7 +2490,7 @@ crumble:
             pop d
             dcr b
             jnz @free
-            jmp @old
+            ret
 @new:
             mvi a, 4                ; трещит, но ещё держит
             stax d
@@ -2287,8 +2524,8 @@ crumble:
             call draw_opaque
             mvi a, 25
             mvi b, 3
-            call tone
-@old:
+            jmp tone
+old_crumbs:
             lxi h, crumbs
             mvi b, crumbs_max
 @each:
@@ -2656,7 +2893,9 @@ drift:      ds 1
 fallen:     ds 1
 fall_index: ds 1
 dead:       ds 1
-actor_len   equ 13
+side_0:     ds 1                    ; с какой стороны лезвия был
+side_1:     ds 1
+actor_len   equ 15
 ; Его противник, те же поля.
 foe:
 foe_script: ds 2
@@ -2667,8 +2906,23 @@ foe_level:  ds 1
 foe_dir:    ds 1
 foe_lives:  ds 1
 foe_look:   ds 1
-            ds 3
+            ds 1
+foe_fallen: ds 1
+            ds 1
 foe_dead:   ds 1
+foe_side_0: ds 1
+foe_side_1: ds 1
+; Повадки нынешнего стражника, строка из styles.
+style:      ds 1
+style_windup: ds 1
+style_attack: ds 1
+style_parry: ds 1
+style_riposte: ds 1
+style_closer: ds 1
+style_feint: ds 1
+            ds 1
+reserve_wait: ds 1
+flask_rect: ds 8
 front:      ds 2
 back:       ds 2
 hero_rect:  ds 8                    ; где нарисовано: смещение, ширина, высота
@@ -2680,8 +2934,6 @@ pendulum_x: ds 1                    ; тот маятник, который сч
 pendulum_row: ds 1
 pendulum_rect: ds 2
 blade_phase: ds 1
-side_0:     ds 1
-side_1:     ds 1
 probe:      ds 1
 target_rides: ds 1
 carriage_dir: ds 1
@@ -2725,6 +2977,10 @@ door_level: ds 1
 guard_x:    ds 1                    ; 0 - стражника нет
 guard_level: ds 1
 guard_min:  ds 1                    ; левее не заходит
+guard_style: ds 1
+guard_next: ds 1                    ; за дверью ещё один: повадки + 1
+flask_x:    ds 1                    ; 0 - фляги нет
+flask_level: ds 1
 blade_0:    ds 2                    ; столбец и строка подвеса, 0 - нет
 blade_1:    ds 2
 carriage_x: ds 1                    ; 0 - каретки нет
@@ -2734,7 +2990,7 @@ carriage_max: ds 1
 gear0_at:   ds 2                    ; 0 - шестерён нет
 gear1_at:   ds 2
 room_name:  ds 2
-room_vars_len equ 22
+room_vars_len equ 26
 vars_end:
 room:       db 0                    ; не сбрасывается с новой попыткой
 seed:       dw 5A31h                ; не сбрасывается с новой попыткой

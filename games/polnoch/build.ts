@@ -1,7 +1,7 @@
 // bun games/polnoch/build.ts: polnoch.asm + generated data -> polnoch.rk
 import { asm_to_rk } from "../../src/lib/terminal/asm_rk.ts";
 import { frames, GUARD_LOOK, type Frame } from "./frames.ts";
-import { bladeAt, CHARS, COLUMNS, gearFrames, GEARS, pendulumFrames, PHASES, rooms, STOREY, stamps, TILE, TOP } from "./room.ts";
+import { bladeAt, CHARS, COLUMNS, gearFrames, GEARS, pendulumFrames, PHASES, rooms, STOREY, STYLES, stamps, TILE, TOP } from "./room.ts";
 
 const dir = import.meta.dir;
 const hex = (n: number) => `0${(n & 255).toString(16).toUpperCase().padStart(2, "0")}h`;
@@ -43,11 +43,11 @@ const roomSource = rooms.flatMap((room, n) => {
         return [0, 4, 8, 12].map((i) => [0, 1, 2, 3].reduce((byte, k) => (byte << 2) | (codes[i + k] ?? 0), 0));
     });
     const [tile, level, facing] = room.start, [doorTile, doorLevel] = room.door;
-    const things: [string, number, number][] = [["door", doorTile * TILE, floor(doorLevel) - 9], ...(room.things ?? [])];
+    const things: [string, number, number][] = [["door", doorTile * TILE, floor(doorLevel) - 9], ...(room.flask ? [["flask", room.flask[0] * TILE + 2, floor(room.flask[1]) - 2] as [string, number, number]] : []), ...(room.things ?? [])];
     const [g0, g1] = room.gears ?? [[0, 0], [0, 0]];
     return [
         `room_${n}:`, db(tiles),
-        db([tile * TILE + (facing > 0 ? 3 : 4), level, facing, doorTile * TILE, doorLevel, ...(room.guard ?? [0, 0, 0]), ...(room.blades?.[0] ?? [0, 0]), ...(room.blades?.[1] ?? [0, 0]), ...(room.carriage ?? [0, 0, 0, 0])]),
+        db([tile * TILE + (facing > 0 ? 3 : 4), level, facing, doorTile * TILE, doorLevel, ...(room.guard ?? [0, 0, 0]), STYLES.indexOf(room.style ?? "guard"), room.next ? STYLES.indexOf(room.next) + 1 : 0, ...(room.flask ? [room.flask[0] * TILE + 2, room.flask[1]] : [0, 0]), ...(room.blades?.[0] ?? [0, 0]), ...(room.blades?.[1] ?? [0, 0]), ...(room.carriage ?? [0, 0, 0, 0])]),
         `            dw ${at(...g0)}, ${at(...g1)}, name_${n}`,
         ...things.map(([name, x, y]) => `            db f_${name}\n            dw backdrop + ${at(x, y)}`),
         "            db 0FFh",

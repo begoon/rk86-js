@@ -5,6 +5,10 @@ import type { Frame } from "./frames.ts";
 export const COLUMNS = 78, TILE = 6, STOREY = 11, TOP = 2;
 export const PHASES = 4;
 
+// The rows of `styles` in polnoch.asm.
+export const STYLES = ["guard", "recruit", "duellist", "blade", "trickster", "captain"] as const;
+export type Style = (typeof STYLES)[number];
+
 export interface Room {
     name: string;
     // . empty (spikes on the lowest floor)  = floor  ~ crumbling floor  # wall
@@ -13,6 +17,11 @@ export interface Room {
     door: [tile: number, level: number];
     // x, level, the leftmost x he goes to
     guard?: [x: number, level: number, min: number];
+    style?: Style;
+    // comes through the door when the first guard is dead
+    next?: Style;
+    // gives back a life
+    flask?: [tile: number, level: number];
     // the second one swings against the first
     blades?: [x: number, row: number][];
     // a carriage 6 cells wide on a floor line, from min to max
@@ -98,6 +107,49 @@ export const rooms: Room[] = [
         start: [1, 1, 1], door: [11, 1], blades: [[33, 11]], carriage: [18, 1, 18, 42], guard: [60, 1, 50],
         things: [["window", 10, 3], ["pivot", 32, 13], ["chain", 62, 0], ["chain", 62, 6]],
     },
+    {
+        name: "13. КАРАУЛ.  НОВОБРАНЕЦ МАШЕТ МЕДЛЕННО",
+        map: ["#...........#", "#.....======#", "#=====......#"],
+        start: [1, 2, 1], door: [11, 1], guard: [60, 1, 44], style: "recruit",
+        things: [["window", 12, 4], ["chain", 44, 0], ["chain", 44, 6], ["barrel", 48, 19], ["window", 52, 4]],
+    },
+    {
+        name: "14. МОСТ.  ДУЭЛЯНТ ЛОВИТ НА ОТВЕТЕ - ПУСТЬ БЬЕТ ПЕРВЫМ",
+        map: ["#...........#", "#=..=====..=#", "#...........#"],
+        start: [1, 1, 1], door: [11, 1], guard: [48, 1, 32], style: "duellist",
+        things: [["window", 34, 3], ["chain", 26, 0], ["chain", 50, 0], ["chain", 26, 25], ["chain", 50, 25]],
+    },
+    {
+        name: "15. КАЗАРМА.  ИХ ДВОЕ.  ФЛЯГА ВЕРНЕТ ЖИЗНЬ",
+        map: ["#...........#", "#==.........#", "#===========#"],
+        start: [4, 2, 1], door: [11, 2], guard: [54, 2, 30], style: "recruit", next: "guard", flask: [1, 1],
+        things: [["window", 26, 14], ["window", 46, 14], ["barrel", 6, 30], ["chain", 40, 0], ["chain", 40, 6]],
+    },
+    {
+        name: "16. ПОД МАЯТНИКОМ.  ТЕСНИ ЕГО К ЛЕЗВИЮ",
+        map: ["#......===..#", "#===========#", "#===========#"],
+        start: [1, 1, 1], door: [11, 1], guard: [42, 1, 16], style: "blade", blades: [[52, 11]],
+        gears: [[30, 25], [42, 27]],
+        things: [["window", 10, 3], ["pivot", 51, 13], ["chain", 34, 0], ["barrel", 12, 30]],
+    },
+    {
+        name: "17. ГНИЛОЙ НАСТИЛ.  НЕ СТОЙ НА МЕСТЕ",
+        map: ["#...........#", "#===~=~~=~==#", "#===========#"],
+        start: [1, 1, 1], door: [11, 1], guard: [62, 1, 14], style: "guard",
+        things: [["window", 34, 3], ["chain", 16, 0], ["chain", 58, 0], ["barrel", 6, 30], ["barrel", 64, 30]],
+    },
+    {
+        name: "18. ХИТРЕЦ.  ПЕРВЫЙ ЗАМАХ - ОБМАН, НЕ СПЕШИ",
+        map: ["#.....======#", "#...==......#", "#=====......#"],
+        start: [1, 2, 1], door: [11, 0], guard: [58, 0, 44], style: "trickster",
+        things: [["window", 10, 3], ["chain", 44, 13], ["chain", 62, 13], ["chain", 62, 19]],
+    },
+    {
+        name: "19. КАПИТАН.  БЕРЕГИ ФЛЯГУ",
+        map: ["#==.......==#", "#.==.....==.#", "#===========#"],
+        start: [1, 2, 1], door: [11, 2], guard: [56, 2, 30], style: "captain", flask: [1, 0],
+        things: [["window", 33, 3], ["chain", 24, 0], ["chain", 52, 0], ["window", 33, 14]],
+    },
 ];
 for (const { name, map } of rooms) for (const line of map) {
     if (!/^#[.=~#]{11}#$/.test(line)) throw new Error(`${name}: ${line}`);
@@ -137,6 +189,8 @@ export const stamps: Frame[] = [
         if (Math.abs(x) > arch - 1.2 || y === 12) return true;
         return Math.hypot((x - 1) * 0.75, y - 6) < 3 && Math.hypot((x - 3) * 0.75, y - 5) > 2.6;
     }),
+    stamp("flask", 2, 2, (x, y) => (y === 0 ? x === 1 || x === 2 : y === 1 ? x === 1 : y === 2 ? x === 0 || x === 3 : true)),
+    stamp("no_flask", 2, 2, () => 0),
     stamp("chain", 2, 6, (x, y) => x === ((y >> 1) & 1)),
     stamp("barrel", 6, 4, (x, y) => {
         const side = y < 2 || y > 5 ? 1 : 0;
