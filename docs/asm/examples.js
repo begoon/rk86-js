@@ -12,6 +12,7 @@ window.asm8Examples = [
     { name: "current address $", filename: "addr.asm" },
     { name: "local labels @ and .", filename: "locals.asm" },
     { name: "if / else", filename: "ifelse.asm" },
+    { name: "macros: #define / #ifdef", filename: "macros.asm" },
     { name: "proc: .return -> RET (no saves)", filename: "proc-ret.asm" },
     { name: "proc: .return -> JMP exit (with saves)", filename: "proc-jmp.asm" },
     { name: "dump editor", filename: "dumped.asm" },
