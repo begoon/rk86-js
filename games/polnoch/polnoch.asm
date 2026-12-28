@@ -1,0 +1,1229 @@
+; ПОЛНОЧЬ: пробная комната. Радио-86РК, 32 Кб.
+; Данные (кадры, шестерни, комната) добавляет build.ts.
+
+vg75_data   equ 0C000h
+vg75_cmd    equ 0C001h
+dma_addr    equ 0E004h
+dma_count   equ 0E005h
+dma_mode    equ 0E008h
+kbd_cols    equ 8000h
+kbd_rows    equ 8001h
+putc        equ 0F809h
+init_video  equ 0F82Dh
+prompt      equ 0F86Ch
+
+row_len     equ 78
+screen_rows equ 36
+screen_len  equ screen_rows * row_len
+storey      equ 11
+first_floor equ 12              ; строка пола верхнего яруса
+pace        equ 3               ; кадров ВГ75 на шаг игры
+
+buf_b       equ 6B00h
+buf_a       equ 6000h
+stack       equ 6000h
+backdrop    equ 5400h           ; комната без героя
+chars       equ 5300h           ; 16 символов, затем 16 зеркальных
+
+K_ACT       equ 01h
+K_LEFT      equ 10h
+K_UP        equ 20h
+K_RIGHT     equ 40h
+K_DOWN      equ 80h
+
+; Команды сценариев движения; остальное - пары "кадр, сдвиг вперёд".
+GOTO        equ 80h
+CALL_       equ 81h
+CAREFUL     equ 80h             ; в сдвиге: не сходить с края
+
+            org 0
+start:
+            lxi sp, stack
+            call release_key
+            lxi h, cell_chars
+            lxi d, chars
+            mvi b, 32
+@copy:
+            mov a, m
+            stax d
+            inx h
+            inx d
+            dcr b
+            jnz @copy
+restart:
+            lxi sp, stack
+            call unpack_room
+            lxi h, text_help
+            call put_text
+            lxi h, vars
+            lxi d, vars_init
+            mvi b, vars_len
+@init:
+            ldax d
+            mov m, a
+            inx h
+            inx d
+            dcr b
+            jnz @init
+            call copy_all
+            call setup_video
+
+main_loop:
+            call read_keys
+            call step_hero
+            call poll
+            call turn_gears
+            call poll
+            call restore
+            call copy_gears
+            call poll
+            call draw_hero
+            call clock
+            call present
+            jmp main_loop
+
+; --------------------------------------------------------- клавиши ---
+
+; raw - что нажато, keys - без уже отработанных нажатий.
+read_keys:
+            mvi a, 0FEh
+            sta kbd_cols
+            lda kbd_rows
+            ani 4                   ; АР2
+            jz exit
+            mvi a, 7Fh
+            sta kbd_cols
+            lda kbd_rows
+            ral
+            cmc
+            mvi a, 0
+            ral
+            mov b, a
+            mvi a, 0FDh
+            sta kbd_cols
+            lda kbd_rows
+            cma
+            ani 0F0h
+            ora b
+            sta raw
+            mov b, a
+            lda used
+            ana b
+            sta used
+            cma
+            ana b
+            sta keys
+            ret
+
+; Клавиши из A не действуют, пока их не отпустят.
+consume:
+            mov b, a
+            lda used
+            ora b
+            sta used
+            ret
+
+; B = клавиша "вперёд", C = "назад", A = keys.
+directions:
+            lxi b, (K_RIGHT << 8) | K_LEFT
+            lda dir
+            ora a
+            jp @right
+            lxi b, (K_LEFT << 8) | K_RIGHT
+@right:
+            lda keys
+            ret
+
+; ------------------------------------------------------- сценарии ---
+
+step_hero:
+            lhld script
+            mov a, m
+            cpi GOTO
+            jc @frame
+            inx h
+            mov e, m
+            inx h
+            mov d, m
+            inx h
+            jz @goto
+            shld script
+            lxi h, step_hero
+            push h
+            xchg
+            pchl
+@goto:
+            xchg
+            shld script
+            jmp step_hero
+@frame:
+            sta frame
+            inx h
+            mov a, m
+            inx h
+            shld script
+; Сдвигает героя вперёд на A клеток (бит 7: не сходить с края).
+move:
+            mov c, a
+            ani 7Fh
+            rz
+            mov b, a
+@cell:
+            lda level
+            mov d, a
+            lda dir
+            mov e, a
+            lda hero_x
+            add e
+            mov l, a                ; новое место
+            add e
+            add e
+            add e
+            call tile_at
+            cpi 2
+            rz                      ; стена
+            mov a, c
+            ora a
+            jp @go
+            mov a, l
+            call tile_at
+            rz                      ; край
+@go:
+            mov a, l
+            sta hero_x
+            dcr b
+            jnz @cell
+            ret
+
+go:
+            shld script
+            ret
+
+s_stand:    db CALL_
+            dw ctl_stand
+s_idle:     db f_stand1, 0, GOTO
+            dw s_stand
+s_breath:   db f_stand2, 0, GOTO
+            dw s_stand
+
+s_turn:     db f_turn1, 0, CALL_
+            dw flip
+            db f_turn2, 0, GOTO
+            dw s_stand
+
+s_start:    db f_start1, 1 | CAREFUL, f_start2, 1 | CAREFUL
+s_run:      db CALL_
+            dw ctl_run
+            db f_run1, 2, CALL_
+            dw ctl_run
+            db f_run2, 2, CALL_
+            dw snd_step
+            db CALL_
+            dw ctl_run
+            db f_run3, 1, CALL_
+            dw ctl_run
+            db f_run4, 2, CALL_
+            dw ctl_run
+            db f_run5, 2, CALL_
+            dw ctl_run
+            db f_run6, 2, CALL_
+            dw snd_step
+            db CALL_
+            dw ctl_run
+            db f_run7, 1, CALL_
+            dw ctl_run
+            db f_run8, 2, GOTO
+            dw s_run
+
+s_stop:     db f_stop1, 2 | CAREFUL, f_stop2, 1 | CAREFUL, f_stop3, 1 | CAREFUL, GOTO
+            dw s_stand
+s_back:     db f_stop1, 2 | CAREFUL, f_stop2, 1 | CAREFUL, GOTO
+            dw s_turn
+s_slide:    db f_crouch2, 2 | CAREFUL, f_crouch3, 2 | CAREFUL, f_crouch3, 1 | CAREFUL, GOTO
+            dw s_low
+s_wall:     db f_stop3, 0, GOTO
+            dw s_stand
+
+s_step:     db f_step1, 1 | CAREFUL, f_step2, 1 | CAREFUL, f_step3, 1 | CAREFUL, f_step4, 1 | CAREFUL
+            db GOTO
+            dw s_stand
+
+s_crouch:   db f_crouch1, 0, f_crouch2, 0
+s_low:      db CALL_
+            dw ctl_low
+            db f_crouch3, 0, GOTO
+            dw s_low
+s_rise:     db f_crouch2, 0, f_crouch1, 0, GOTO
+            dw s_stand
+
+; Прыжок с места: сначала к самому краю, если он близко.
+s_leap:     db f_crouch1, 2 | CAREFUL, f_leap1, 2 | CAREFUL, CALL_
+            dw snd_step
+            db f_leap2, 2, f_leap3, 3, f_leap3, 3, f_leap4, 3, f_leap5, 2, f_leap6, 2
+            db CALL_
+            dw landing
+            db f_crouch1, 0, GOTO
+            dw s_stand
+s_long:     db CALL_
+            dw snd_step
+            db f_leap2, 3, f_leap3, 3, f_leap3, 3, f_leap4, 3, f_leap4, 3, f_leap5, 3, f_leap6, 3
+            db CALL_
+            dw landing
+            db GOTO
+            dw s_run
+
+; Прыжок вверх: без карниза и с карнизом в target.
+s_hop:      db f_crouch1, 0, f_reach1, 0, f_reach2, 0, f_reach3, 0, f_reach3, 0, f_reach2, 0, CALL_
+            dw snd_step
+            db f_crouch1, 0, GOTO
+            dw s_stand
+s_grab:     db CALL_
+            dw slide
+            db f_crouch1, 0, CALL_
+            dw slide
+            db f_reach1, 0, CALL_
+            dw slide
+            db f_reach2, 0, CALL_
+            dw slide
+            db f_reach3, 0
+s_catch:    db CALL_
+            dw caught
+            db f_hang2, 0, f_hang2, 0
+s_hang:     db CALL_
+            dw ctl_hang
+            db f_hang1, 0, GOTO
+            dw s_hang
+s_climb:    db f_climb1, 0, f_climb2, 0, f_climb3, 0, f_climb3, 0, f_climb4, 0
+            db f_climb5, 0, f_climb6, 0, f_climb7, 0, CALL_
+            dw climbed
+            db f_crouch1, 0, GOTO
+            dw s_stand
+s_lower:    db f_climb7, 0, f_climb6, 0, f_climb5, 0, f_climb4, 0, f_climb3, 0
+            db f_climb2, 0, f_climb1, 0, GOTO
+            dw s_catch
+
+s_fall:     db CALL_
+            dw fall
+            db f_fall1, 0, CALL_
+            dw fall
+            db f_fall2, 0, GOTO
+            dw s_fall
+s_soft:     db CALL_
+            dw snd_land
+            db f_crouch2, 0, f_crouch3, 0, GOTO
+            dw s_rise
+s_heavy:    db CALL_
+            dw snd_land
+            db f_crouch3, 0
+            db f_down, 0, f_down, 0, f_down, 0, f_down, 0, f_down, 0, f_down, 0
+            db f_down, 0, f_down, 0, f_down, 0, f_down, 0, f_crouch3, 0, f_crouch3, 0, GOTO
+            dw s_rise
+
+; ------------------------------------------------------ управление ---
+
+ctl_stand:
+            call directions
+            mov d, a
+            ani K_DOWN
+            jnz lower
+            mov a, d
+            ana c
+            lxi h, s_turn
+            jnz go
+            mov a, d
+            ani K_UP
+            jnz @up
+            mov a, d
+            ana b
+            jz @idle
+            mov e, d
+            push d
+            call at_wall
+            pop d
+            jz @idle
+            mov a, e
+            ani K_ACT
+            lxi h, s_step
+            jnz go
+            lxi h, s_start
+            jmp go
+@idle:
+            lda ticks
+            ani 18h
+            lxi h, s_breath
+            jz go
+            lxi h, s_idle
+            jmp go
+@up:
+            lda level               ; у двери?
+            ora a
+            jnz @jump
+            lda hero_x
+            cpi 66
+            jnc win
+@jump:
+            mov a, d
+            ana b
+            lxi h, s_leap
+            jnz go
+            mvi a, K_UP
+            call consume
+            lda level
+            dcr a
+            mov d, a
+            lxi b, 0FB0Ah           ; от -5, 10 мест
+            call ledge
+            lxi h, s_hop
+            jnz go
+            lxi h, s_grab
+            jmp go
+
+ctl_low:
+            lda raw
+            ani K_DOWN
+            rnz
+            lxi h, s_rise
+            jmp go
+
+ctl_run:
+            call floor_here
+            jz drop
+            call at_wall
+            lxi h, s_wall
+            jz go
+            call directions
+            mov d, a
+            ana c
+            lxi h, s_back
+            jnz go
+            mov a, d
+            ana b
+            lxi h, s_stop
+            jz go
+            mov a, d
+            ani K_DOWN
+            lxi h, s_slide
+            jnz go
+            mov a, d
+            ani K_UP
+            rz
+; Прыжок с разбега. Перед близким краем герой сам добегает до него.
+            call edge_distance
+            cpi 9
+            jz @now
+            cpi 3
+            rnc
+@now:
+            lxi h, s_long
+            jmp go
+
+ctl_hang:
+            lda raw
+            ani K_UP
+            lxi h, s_climb
+            jnz go
+            lda keys
+            ani K_DOWN
+            rz
+            mvi a, K_DOWN
+            call consume
+            call floor_here
+            lxi h, s_soft
+            jnz go
+            xra a
+            jmp drop_with
+
+; Вниз: повиснуть на близком крае, иначе присесть.
+lower:
+            call @try
+            jz @found
+            call flip
+            call @try
+            jz @found
+            call flip
+            lxi h, s_crouch
+            jmp go
+@found:
+            lda target
+            sta hero_x
+            lxi h, level
+            inr m
+            lda hero_y
+            adi storey
+            sta hero_y
+            mvi a, K_DOWN
+            call consume
+            lxi h, s_lower
+            jmp go
+@try:
+            lda level
+            mov d, a
+            lxi b, 0FB04h           ; от -5, 4 места
+            jmp ledge
+
+; ------------------------------------------------------- движение ---
+
+flip:
+            lda dir
+            cma
+            inr a
+            sta dir
+            ret
+
+caught:
+            lda target
+            sta hero_x
+            jmp snd_step
+
+climbed:
+            lda dir
+            mov b, a
+            lda hero_x
+            add b
+            add b
+            add b
+            sta hero_x
+            lxi h, level
+            dcr m
+            lda hero_y
+            sui storey
+            sta hero_y
+            mvi a, K_UP
+            jmp consume
+
+; К target, не больше двух клеток за шаг.
+slide:
+            call @one
+@one:
+            lxi h, hero_x
+            lda target
+            cmp m
+            rz
+            jc @less
+            inr m
+            ret
+@less:
+            dcr m
+            ret
+
+; Конец прыжка: пол может начаться на две клетки дальше.
+landing:
+            mvi b, 3
+@look:
+            push b
+            call floor_here
+            pop b
+            jnz snd_land
+            dcr b
+            jz drop
+            push b
+            mvi a, 1
+            call move
+            pop b
+            jmp @look
+
+; Падение с ходу и отвесное.
+drop:
+            mvi a, 1
+drop_with:
+            sta drift
+            xra a
+            sta fallen
+            sta fall_index
+            lxi h, s_fall
+            jmp go
+
+fall_table: db 1, 2, 4, 4, 5, 6     ; по 11 на ярус
+
+fall:
+            lxi h, fall_index
+            mov e, m
+            inr m
+            mvi d, 0
+            lxi h, fall_table
+            dad d
+            mov b, m
+            lda hero_y
+            add b
+            sta hero_y
+            lda fallen
+            add b
+            sta fallen
+            cpi storey
+            jz @floor
+            cpi 5
+            jc @drift
+            lda raw                 ; хвататься?
+            mov e, a
+            call directions
+            mov a, b
+            ori K_UP | K_ACT
+            ana e
+            jz @drift
+            lda level
+            mov d, a
+            lxi b, 0FE05h           ; от -2, 5 мест
+            call ledge
+            jnz @drift
+            lda fallen              ; повис: место героя - ярусом ниже края
+            mov b, a
+            lda hero_y
+            sub b
+            adi storey
+            sta hero_y
+            lxi h, level
+            inr m
+            lxi h, s_catch
+            jmp go
+@drift:
+            lda drift
+            ora a
+            rz
+            lda level               ; не влетать в торец пола
+            mov d, a
+            lda dir
+            mov e, a
+            lda hero_x
+            add e
+            add e
+            call tile_at
+            rnz
+            mvi a, 1
+            jmp move
+@floor:
+            xra a
+            sta fallen
+            lxi h, level
+            inr m
+            call floor_here
+            jnz @land
+            lda fall_index          ; ниже второго яруса падать некуда
+            cpi 6
+            rc
+            mvi a, 4
+            sta fall_index
+            ret
+@land:
+            lda fall_index
+            cpi 5
+            lxi h, s_soft
+            jc go
+            lxi h, s_heavy
+            jmp go
+
+; ---------------------------------------------------------- карта ---
+
+; A = плитка в столбце A яруса D: 0 пусто, 1 пол, 2 стена. Z, если пусто.
+tile_at:
+            push h
+            push b
+            mov b, a
+            mov a, d
+            cpi 3
+            jnc @none
+            mov c, a
+            add a
+            add c
+            add a
+            add a
+            add c
+            mov c, a
+            mov a, b
+@column:
+            sui 6
+            jc @found
+            inr c
+            jmp @column
+@found:
+            mvi b, 0
+            lxi h, room_map
+            dad b
+            mov a, m
+            ora a
+            pop b
+            pop h
+            ret
+@none:
+            xra a
+            pop b
+            pop h
+            ret
+
+floor_here:
+            lda level
+            mov d, a
+            lda hero_x
+            jmp tile_at
+
+; Z, если перед героем стена.
+at_wall:
+            push b
+            lda level
+            mov d, a
+            lda dir
+            mov b, a
+            lda hero_x
+            add b
+            add b
+            add b
+            add b
+            pop b
+            call tile_at
+            cpi 2
+            ret
+
+; A = сколько клеток пола впереди, не больше 9.
+edge_distance:
+            lda level
+            mov d, a
+            lda dir
+            mov e, a
+            lda hero_x
+            mov l, a
+            mvi b, 0
+@next:
+            mov a, l
+            add e
+            mov l, a
+            call tile_at
+            mov a, b
+            rz
+            inr b
+            mov a, b
+            cpi 9
+            jnz @next
+            ret
+
+; Ищет место, где герой может висеть лицом к краю пола яруса D: от B клеток
+; вперёд, C мест подряд. Z и target, если нашлось.
+ledge:
+            lda dir
+            mov e, a
+            ora a
+            mov a, b
+            jp @ahead
+            cma
+            inr a
+@ahead:
+            mov b, a
+            lda hero_x
+            add b
+            mov l, a
+@place:
+            mov a, l
+            call tile_at
+            jnz @next
+            mov a, l
+            add e
+            call tile_at
+            jnz @next
+            mov a, l
+            add e
+            add e
+            call tile_at
+            jnz @found
+@next:
+            mov a, l
+            add e
+            mov l, a
+            dcr c
+            jnz @place
+            inr c                   ; NZ
+            ret
+@found:
+            mov a, l
+            sta target
+            xra a
+            ret
+
+; ------------------------------------------------------- картинка ---
+
+; HL = адрес клетки: строка A, столбец C, в буфере DE.
+cell_addr:
+            mov l, a
+            mvi h, 0
+            dad h
+            push d
+            lxi d, row_table
+            dad d
+            mov a, m
+            inx h
+            mov h, m
+            mov l, a
+            mvi b, 0
+            dad b
+            pop d
+            dad d
+            ret
+
+draw_hero:
+            lda frame
+            call frame_addr
+            mov b, m                ; x
+            inx h
+            lda hero_y
+            add m
+            sta @row + 1
+            inx h
+            mov a, m                ; ширина до чётной
+            inr a
+            ani 0FEh
+            sta rect_w
+            rrc
+            sta draw_bytes + 1
+            inx h
+            mov a, m
+            sta rect_h
+            sta draw_rows
+            inx h
+            push h
+            lda dir
+            ora a
+            jm @left
+            lda hero_x
+            add b
+            mov c, a                ; левый столбец
+            sta @column + 1
+            mvi a, LOW(chars)
+            mvi b, 23h              ; inx h
+            jmp @set
+@left:
+            lda hero_x
+            sub b
+            sta @column + 1
+            mov c, a
+            lda rect_w
+            mov b, a
+            mov a, c
+            sub b
+            inr a
+            mov c, a
+            mvi a, LOW(chars) + 16
+            mvi b, 2Bh              ; dcx h
+@set:
+            sta draw_table_1 + 1
+            sta draw_table_2 + 1
+            mov a, b
+            sta draw_step_1
+            sta draw_step_2
+            mvi a, 0B6h             ; ora m
+            sta draw_mix_1
+            sta draw_mix_2
+@row:       mvi a, 0
+            push psw
+            lxi d, 0
+            call cell_addr
+            shld rect_at
+            pop psw
+@column:    mvi c, 0
+            lhld back
+            xchg
+            call cell_addr
+            pop d
+; Рисует draw_rows строк кадра DE с адреса HL.
+draw_cells:
+draw_row:
+            push h
+draw_bytes: mvi a, 0
+            add e
+            sta draw_end + 1
+            mvi b, HIGH(chars)
+draw_byte:
+            ldax d
+            rrc
+            rrc
+            rrc
+            rrc
+            ani 0Fh
+draw_table_1: ori 0
+            mov c, a
+            ldax b
+draw_mix_1: ora m
+            mov m, a
+draw_step_1: inx h
+            ldax d
+            inx d
+            ani 0Fh
+draw_table_2: ori 0
+            mov c, a
+            ldax b
+draw_mix_2: ora m
+            mov m, a
+draw_step_2: inx h
+            mov a, e
+draw_end:   cpi 0
+            jnz draw_byte
+            pop h
+            lxi b, row_len
+            dad b
+            lda draw_rows
+            dcr a
+            sta draw_rows
+            jnz draw_row
+            ret
+
+; HL = кадр A.
+frame_addr:
+            mov l, a
+            mvi h, 0
+            dad h
+            lxi d, frame_table
+            dad d
+            mov e, m
+            inx h
+            mov d, m
+            xchg
+            ret
+
+; На каждом шаге поворачивается одна из шестерён, на фоне.
+turn_gears:
+            lda ticks
+            mov b, a
+            rrc
+            ani gear_phases - 1
+            mov c, a
+            mov a, b
+            rrc
+            lxi h, backdrop + gear0_at
+            mvi a, f_gear0_0
+            jnc @draw
+            lxi h, backdrop + gear1_at
+            mvi a, f_gear1_0
+@draw:
+            add c
+            push h
+            call frame_addr
+            inx h
+            inx h
+            mov a, m
+            rrc
+            sta draw_bytes + 1
+            inx h
+            mov a, m
+            sta draw_rows
+            inx h
+            mvi a, LOW(chars)
+            sta draw_table_1 + 1
+            sta draw_table_2 + 1
+            mvi a, 23h
+            sta draw_step_1
+            sta draw_step_2
+            xra a                   ; nop: поверх старого
+            sta draw_mix_1
+            sta draw_mix_2
+            xchg
+            pop h
+            jmp draw_cells
+
+copy_gears:
+            lxi h, gear0_at
+            lxi b, gear0_size
+            call copy_rect
+            lxi h, gear1_at
+            lxi b, gear1_size
+            jmp copy_rect
+
+; Стирает героя, нарисованного в этом буфере два шага назад.
+restore:
+            lhld old_at
+            xchg
+            lhld rect_at
+            shld old_at
+            xchg
+            push h
+            lhld old_size
+            xchg
+            lhld rect_size
+            shld old_size
+            mov b, d
+            mov c, e
+            pop h
+; Копирует B строк по C клеток с фона на экран, HL - смещение.
+copy_rect:
+            mov a, c
+            ora a
+            rz
+            push h
+            lxi d, backdrop
+            dad d
+            xchg
+            pop h
+            push d
+            xchg
+            lhld back
+            dad d
+            pop d                   ; DE - фон, HL - экран
+@row:
+            push b
+@cell:
+            ldax d
+            mov m, a
+            inx d
+            inx h
+            dcr c
+            jnz @cell
+            pop b
+            push b
+            mvi a, row_len
+            sub c
+            mov c, a
+            mvi b, 0
+            dad b
+            xchg
+            dad b
+            xchg
+            pop b
+            dcr b
+            jnz @row
+            ret
+
+unpack_room:
+            lxi h, picture
+            lxi d, backdrop
+@next:
+            mov a, m
+            inx h
+            ora a
+            rz
+            jm @run
+            mov b, a
+@plain:
+            mov a, m
+            stax d
+            inx h
+            inx d
+            dcr b
+            jnz @plain
+            jmp @next
+@run:
+            ani 7Fh
+            mov b, a
+            mov a, m
+            inx h
+@same:
+            stax d
+            inx d
+            dcr b
+            jnz @same
+            jmp @next
+
+; Строка подсказки HL (до нуля) в фон.
+put_text:
+            lxi d, backdrop + 35 * row_len + 6
+@loop:
+            mov a, m
+            stax d
+            ora a
+            rz
+            inx h
+            inx d
+            jmp @loop
+
+copy_all:
+            lxi h, buf_a
+            call @copy
+            lxi h, buf_b
+@copy:
+            lxi d, backdrop
+            lxi b, screen_len
+@byte:
+            ldax d
+            mov m, a
+            inx d
+            inx h
+            dcx b
+            mov a, b
+            ora c
+            jnz @byte
+            ret
+
+; ---------------------------------------------------------- экран ---
+
+; Считает кадры ВГ75: рисование может занять больше одного.
+poll:
+            lda vg75_cmd
+            ani 20h
+            rz
+            lxi h, frames
+            inr m
+            ret
+
+present:
+            lda frames
+            cpi pace
+            jc @wait
+            mvi a, pace - 1         ; опоздали: ждать ближайшего кадра
+            sta frames
+@wait:
+            call poll
+            jz @wait
+            lda frames
+            cpi pace
+            jc @wait
+            xra a
+            sta frames
+            lhld back
+            call set_base
+            lhld front
+            xchg
+            lhld back
+            shld front
+            xchg
+            shld back
+            lxi h, ticks
+            inr m
+            ret
+
+setup_video:
+            lxi h, vg75_cmd
+            mvi m, 0
+            dcx h
+            mvi m, row_len - 1
+            mvi m, (2 << 6) | (screen_rows - 1)
+            mvi m, 77h
+            mvi m, 13h
+            inx h
+            mvi m, 27h
+            mvi m, 80h              ; курсор за пределы экрана
+            dcx h
+            mvi m, 0FFh
+            mvi m, 0FFh
+            inx h
+            mvi m, 0A0h
+            lhld front
+            mvi a, 80h
+            call set_dma
+            mvi a, 0A4h
+            sta dma_mode
+            ret
+
+set_base:
+            mvi a, 0A4h
+set_dma:
+            sta dma_mode
+            mov a, l
+            sta dma_addr
+            mov a, h
+            sta dma_addr
+            mvi a, LOW(screen_len - 1)
+            sta dma_count
+            mvi a, HIGH(4000h | (screen_len - 1))
+            sta dma_count
+            ret
+
+exit:
+            di
+            lxi sp, stack
+            call release_key
+            call init_video
+            mvi c, 1Fh
+            call putc
+            jmp prompt
+
+release_key:
+            xra a
+            sta kbd_cols
+            lda kbd_rows
+            cpi 0FFh
+            jnz release_key
+            ret
+
+; ----------------------------------------------------------- звук ---
+
+; B полупериодов тона, чем больше A, тем ниже.
+tone:
+            mov c, a
+@loop:
+            ei
+            mov a, c
+@high:
+            dcr a
+            jnz @high
+            di
+            mov a, c
+@low:
+            dcr a
+            jnz @low
+            dcr b
+            jnz @loop
+            ret
+
+snd_step:
+            mvi b, 2
+            mvi a, 45
+            jmp tone
+snd_land:
+            mvi b, 4
+            mvi a, 110
+            jmp tone
+
+; Часы: тик-так раз в 16 шагов.
+clock:
+            lda ticks
+            ani 0Fh
+            rnz
+            lda ticks
+            ani 10h
+            rrc
+            adi 6
+            mvi b, 2
+            jmp tone
+
+win:
+            lxi h, text_win
+            call put_text
+            call copy_all
+            mvi d, 4
+@strike:
+            mvi e, 3
+@ring:
+            mvi b, 200
+            mvi a, 60
+            call tone
+            dcr e
+            jnz @ring
+            lxi b, 30000
+@pause:
+            dcx b
+            mov a, b
+            ora c
+            jnz @pause
+            dcr d
+            jnz @strike
+            jmp restart
+
+; ----------------------------------------------------- переменные ---
+
+vars_init:
+            dw s_stand
+            db f_stand1, 28, first_floor + storey * 2, 2, 0FFh
+            dw buf_a, buf_b
+            dw 0, 0, 0, 0
+            db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+vars_len    equ 29
+vars:
+script:     ds 2
+frame:      ds 1
+hero_x:     ds 1
+hero_y:     ds 1                    ; строка пола под ногами
+level:      ds 1
+dir:        ds 1                    ; 1 вправо, -1 влево
+front:      ds 2
+back:       ds 2
+rect_at:    ds 2                    ; где герой нарисован сейчас
+rect_size:
+rect_w:     ds 1
+rect_h:     ds 1
+old_at:     ds 2                    ; и шагом раньше
+old_size:   ds 2
+raw:        ds 1
+keys:       ds 1
+used:       ds 1
+frames:     ds 1
+ticks:      ds 1
+target:     ds 1
+drift:      ds 1
+fallen:     ds 1
+fall_index: ds 1
+draw_rows:  ds 1
+
