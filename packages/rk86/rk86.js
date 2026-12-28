@@ -1398,6 +1398,116 @@ function symbolTable(source, opts) {
   return out.join(`
 `);
 }
+function lineInfo(source, opts) {
+  let pp = preprocess(source, opts);
+  let symbols = collectSymbols(pp);
+  let out = [];
+  let pc = 0;
+  let lastLabel = "";
+  let done = false;
+  for (let idx = 0;idx < pp.length; idx++) {
+    let { text: line, orig, file, src = line } = pp[idx];
+    if (done) {
+      out.push({ orig, file, prefix: "", display: src, bytes: [] });
+      continue;
+    }
+    try {
+      const statements = splitStatements(line, src === line ? undefined : Infinity);
+      for (let si = 0;si < statements.length; si++) {
+        const stmt = statements[si];
+        const display = si === 0 ? src : "";
+        let parts = parseLine(stmt);
+        if (parts.label && !parts.label.startsWith("@") && !parts.label.startsWith(".") && !parts.isEqu) {
+          lastLabel = parts.label;
+        }
+        if (parts.isEqu) {
+          let val = evalExpr(parts.operands[0], symbols, pc, lastLabel);
+          out.push({ orig, file, prefix: "=" + hex4(val), display, bytes: [] });
+          continue;
+        }
+        if (!parts.mnemonic) {
+          if (parts.label) {
+            out.push({
+              orig,
+              file,
+              prefix: hex4(pc) + ":",
+              display,
+              addr: pc,
+              bytes: []
+            });
+          } else if (si === 0) {
+            out.push({ orig, file, prefix: "", display, bytes: [] });
+          }
+          continue;
+        }
+        let m = parts.mnemonic.toUpperCase();
+        if (m === "ORG") {
+          pc = evalExpr(parts.operands[0], symbols, pc, lastLabel);
+          out.push({
+            orig,
+            file,
+            prefix: hex4(pc) + ":",
+            display,
+            addr: pc,
+            bytes: []
+          });
+          continue;
+        }
+        if (m === "SECTION") {
+          out.push({ orig, file, prefix: "", display, bytes: [] });
+          continue;
+        }
+        if (m === "END") {
+          out.push({ orig, file, prefix: "", display, bytes: [] });
+          done = true;
+          break;
+        }
+        if (m === "DS" || m === "ALIGN") {
+          const n = countDs(m, parts.operands, symbols, pc, lastLabel);
+          out.push({
+            orig,
+            file,
+            prefix: hex4(pc) + ":",
+            display,
+            addr: pc,
+            bytes: []
+          });
+          pc += n;
+          continue;
+        }
+        let bytes = m === "DB" ? dbBytes(parts.operands, symbols, pc, lastLabel) : m === "DW" ? dwBytes(parts.operands, symbols, pc, lastLabel) : encode(m, parts.operands, symbols, pc, lastLabel);
+        for (let i = 0;i < bytes.length; i += 4) {
+          let chunk = bytes.slice(i, i + 4);
+          let prefix = hex4(pc + i) + ": " + chunk.map(hex2).join(" ");
+          out.push({
+            orig,
+            file,
+            prefix,
+            display: i === 0 ? display : "",
+            addr: pc + i,
+            bytes: chunk
+          });
+        }
+        if (bytes.length === 0) {
+          out.push({
+            orig,
+            file,
+            prefix: hex4(pc) + ":",
+            display,
+            addr: pc,
+            bytes: []
+          });
+        }
+        pc += bytes.length;
+      }
+    } catch (e) {
+      if (e instanceof AsmError)
+        throw e;
+      throw new AsmError(e.message, orig, src, firstNonSpaceCol(src), file);
+    }
+  }
+  return out;
+}
 function charOf(b) {
   return b >= 32 && b < 127 ? String.fromCharCode(b) : ".";
 }
@@ -1672,7 +1782,7 @@ import { basename } from "path";
 // packages/rk86/package.json
 var package_default = {
   name: "rk86",
-  version: "2.0.38",
+  version: "2.0.39",
   description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
@@ -4256,9 +4366,28 @@ class Tape {
   }
 }
 
+// src/lib/terminal/asm_files.ts
+import { readFileSync } from "fs";
+import { dirname, relative, resolve } from "path";
+function asm_file_options(file) {
+  return {
+    file: resolve(file),
+    readInclude(path, fromFile) {
+      const resolvedFile = resolve(dirname(fromFile ?? file), path);
+      return { source: readFileSync(resolvedFile, "utf-8"), resolvedFile };
+    }
+  };
+}
+function asm_error_text(file, e) {
+  if (!(e instanceof AsmError))
+    return `${file}: ${e.message}`;
+  const where = e.file && e.file !== resolve(file) ? relative(process.cwd(), e.file) : file;
+  return `${where}:${e.line}: ${e.message}`;
+}
+
 // src/lib/terminal/asm_rk.ts
-function asm_to_rk(source) {
-  const sections = asm(source).filter((s) => s.data.length > 0);
+function asm_to_rk(source, options) {
+  const sections = asm(source, options).filter((s) => s.data.length > 0);
   if (sections.length === 0)
     throw new Error("\u0430\u0441\u0441\u0435\u043C\u0431\u043B\u0435\u0440 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u043D\u0438 \u043E\u0434\u043D\u043E\u0433\u043E \u0431\u0430\u0439\u0442\u0430");
   const sorted = [...sections].sort((a, b) => a.start - b.start);
@@ -5503,17 +5632,31 @@ function parseSymbolList(text) {
   }
   return out;
 }
-function parseAsmSource(source) {
-  const symbols = parseSymbolList(symbolTable(source));
-  const text = source.split(/\r?\n/);
+function parseAsmSource(source, options = {}) {
+  const files = new Map([[options.file, source.split(/\r?\n/)]]);
+  const { readInclude } = options;
+  const recording = {
+    ...options,
+    readInclude: readInclude && ((path, fromFile) => {
+      const included = readInclude(path, fromFile);
+      files.set(included.resolvedFile, included.source.split(/\r?\n/));
+      return included;
+    })
+  };
+  const symbols = parseSymbolList(symbolTable(source, recording));
+  const text = new Map;
+  for (const row of lineInfo(source, recording)) {
+    if (row.addr !== undefined)
+      text.set(row.addr, files.get(row.file)?.[row.orig - 1] ?? "");
+  }
   const lines = new Map;
   const comments = new Map;
-  for (const l of lineJson(source)) {
+  for (const l of lineJson(source, recording)) {
     if (l.addr === undefined || !l.length)
       continue;
     const address = parseInt(l.addr, 16);
     if (!lines.has(address))
-      lines.set(address, (text[l.line - 1] ?? "").trim());
+      lines.set(address, (text.get(address) ?? "").trim());
     if (l.label && l.comment)
       comments.set(address, l.comment.replace(/^;\s*/, ""));
   }
@@ -5541,9 +5684,9 @@ class Symbols {
     this.builtin = [...hardwareSymbols(profile), ...monitorSymbols()];
     this.rebuild();
   }
-  load(fileName, text) {
+  load(fileName, text, options) {
     if (/\.(asm|a80|s)$/i.test(fileName)) {
-      const info = parseAsmSource(text);
+      const info = parseAsmSource(text, options);
       this.user = info.symbols;
       this.lines = info.lines;
     } else {
@@ -5640,7 +5783,7 @@ function setupTerminalDebug(machine, o, onStop) {
   };
   const symbols = new Symbols(RK86_CLASSIC);
   if (o.asmSource)
-    symbols.load(o.asmSource.name, o.asmSource.text);
+    symbols.load(o.asmSource.name, o.asmSource.text, o.asmSource.options);
   const dbg = new Debugger(machine);
   dbg.symbolLookup = (n) => symbols.lookup(n);
   const ctx = () => machineContext(machine.cpu, (a) => machine.memory.read_raw(a), (n) => symbols.lookup(n));
@@ -6044,10 +6187,9 @@ async function runOnline(file) {
   if (file_ext(name).toLowerCase() === "asm") {
     let assembled;
     try {
-      assembled = asm_to_rk(new TextDecoder().decode(data));
+      assembled = asm_to_rk(new TextDecoder().decode(data), asm_file_options(file));
     } catch (e) {
-      const where = e instanceof AsmError ? `${file}:${e.line}: ` : `${file}: `;
-      console.error(`\u043E\u0448\u0438\u0431\u043A\u0430: ${where}${e.message}`);
+      console.error(`\u043E\u0448\u0438\u0431\u043A\u0430: ${asm_error_text(file, e)}`);
       process.exit(1);
     }
     data = assembled.rk;
@@ -6183,8 +6325,15 @@ async function main() {
     const ext = file_ext(programFile).toLowerCase();
     if (ext === "asm") {
       const source = await readFile(programFile, "utf-8");
-      debugOptions.asmSource = { name: programFile, text: source };
-      const sections = asm(source);
+      const asmOptions = asm_file_options(programFile);
+      debugOptions.asmSource = { name: programFile, text: source, options: asmOptions };
+      let sections;
+      try {
+        sections = asm(source, asmOptions);
+      } catch (e) {
+        console.error(`\u043E\u0448\u0438\u0431\u043A\u0430: ${asm_error_text(programFile, e)}`);
+        process.exit(1);
+      }
       if (sections.length === 0) {
         console.error("\u043E\u0448\u0438\u0431\u043A\u0430: \u0430\u0441\u0441\u0435\u043C\u0431\u043B\u0435\u0440 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B \u0441\u0435\u043A\u0446\u0438\u0439");
         process.exit(1);
