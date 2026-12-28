@@ -221,9 +221,20 @@ setup_video:
             mvi m, 0FFh
             inx h
             mvi m, 0A0h             ; разрешить бит IR
-            mvi a, 80h
-            sta dma_mode
             lhld front
+            mvi a, 80h
+            call set_dma
+            mvi a, 0A4h
+            sta dma_mode
+            ret
+
+; Начальный адрес ПДП := HL. Запись режима сбрасывает триггер байтов ВТ57.
+; Счётчик тоже пишется каждый раз: после включения посреди кадра он не
+; совпадает с кадром, и картинка съезжает по кругу.
+set_base:
+            mvi a, 0A4h
+set_dma:
+            sta dma_mode
             mov a, l
             sta dma_addr
             mov a, h
@@ -232,18 +243,6 @@ setup_video:
             sta dma_count
             mvi a, HIGH(4000h | (screen_len - 1))
             sta dma_count
-            mvi a, 0A4h
-            sta dma_mode
-            ret
-
-; Начальный адрес ПДП := HL. Запись режима сбрасывает триггер байтов ВТ57.
-set_base:
-            mvi a, 0A4h
-            sta dma_mode
-            mov a, l
-            sta dma_addr
-            mov a, h
-            sta dma_addr
             ret
 
 ; Ждёт обратного хода через два кадра после предыдущего (или следующего,
