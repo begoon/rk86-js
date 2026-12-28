@@ -1,0 +1,2 @@
+# GitHub does not know PL/M; PL/I is close enough for syntax colours.
+*.plm linguist-language=PL/I
