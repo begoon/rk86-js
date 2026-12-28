@@ -152,6 +152,16 @@ function isWideType(t) {
 function isUnsignedType(t) {
   return t.kind === "base" ? UNSIGNED.has(t.base) : true;
 }
+var TEXT = { kind: "pointer", to: CHAR };
+var BUILTIN_FUNCTIONS = new Map([
+  ["putchar", { kind: "function", ret: INT, params: [INT] }],
+  ["puts", { kind: "function", ret: INT, params: [TEXT] }],
+  ["printf", { kind: "function", ret: INT, params: [TEXT] }],
+  ["sprintf", { kind: "function", ret: INT, params: [TEXT, TEXT] }]
+]);
+function builtinFunctionType(name) {
+  return BUILTIN_FUNCTIONS.get(name) ?? null;
+}
 function decay(t) {
   if (t.kind === "array")
     return { kind: "pointer", to: t.of };
@@ -469,6 +479,30 @@ function childNodes(n) {
       return [];
   }
 }
+function valueIsUnused(n, child, unused) {
+  switch (n.kind) {
+    case "block":
+      return true;
+    case "if":
+    case "while":
+    case "do":
+      return child !== n.cond;
+    case "for":
+      return child !== n.cond;
+    case "switch":
+      return child !== n.expr;
+    case "pushPop":
+      return child === n.body;
+    case "binary":
+      return n.op === "comma" && (child === n.lhs || unused);
+    case "ternary":
+      return child !== n.cond && unused;
+    case "cast":
+      return unused || n.type.kind === "base" && n.type.base === "void";
+    default:
+      return false;
+  }
+}
 function initializerExprs(init) {
   return init.kind === "expr" ? [init.expr] : init.items.flatMap(initializerExprs);
 }
@@ -499,6 +533,7 @@ function checkProgram(program) {
   const defined = program.functions.filter((f) => f.body !== null);
   for (const f of defined)
     checkStructParameters(f);
+  checkUndeclaredFunctions(program);
   checkRecursion(defined);
   return pointerRecursion(defined, addressTakenFunctions(program));
 }
@@ -513,6 +548,24 @@ function checkStructParameters(f) {
         fail(arg.pos, "struct argument by value is not supported, pass a pointer");
     }
   }
+}
+function checkUndeclaredFunctions(program) {
+  const names = new Set(program.functions.map(({ name }) => name));
+  const visit = (n) => {
+    if (n.kind === "var" && n.resolved === null && names.has(n.name)) {
+      fail(n.pos, `function '${n.name}' is used as a pointer before it is declared`);
+    }
+    if (n.kind === "call" && calledName(n) !== null)
+      n.args.forEach(visit);
+    else if (n.kind !== "unary" || n.op !== "addr" || n.arg.kind !== "var")
+      childNodes(n).forEach(visit);
+  };
+  for (const f of program.functions)
+    if (f.body)
+      visit(f.body);
+  for (const g of program.globals)
+    if (g.initializer)
+      initializerExprs(g.initializer).forEach(visit);
 }
 function checkRecursion(functions) {
   const calls = new Map(functions.map((f) => [f.name, directCalls(f)]));
@@ -2891,7 +2944,7 @@ class Parser {
     }
     if (this.isDeclStart())
       return this.parseLocalDecl();
-    const e = this.parseExpression();
+    const e = this.parseExpressionWithComma();
     this.lex.needText(";");
     return e;
   }
@@ -3008,7 +3061,7 @@ class Parser {
     const pos = this.pos();
     this.lex.advance();
     this.lex.needText("(");
-    const expr = this.parseExpression();
+    const expr = this.parseExpressionWithComma();
     this.lex.needText(")");
     const body = this.parseStatement();
     return { kind: "switch", pos, expr, body };
@@ -3066,7 +3119,7 @@ class Parser {
     this.lex.advance();
     let value = null;
     if (!this.lex.peekText(";"))
-      value = this.parseExpression();
+      value = this.parseExpressionWithComma();
     this.lex.needText(";");
     return { kind: "return", pos, value };
   }
@@ -3074,7 +3127,7 @@ class Parser {
     const pos = this.pos();
     this.lex.advance();
     this.lex.needText("(");
-    const cond = this.parseExpression();
+    const cond = this.parseExpressionWithComma();
     this.lex.needText(")");
     const then = this.parseStatement();
     let els = null;
@@ -3088,7 +3141,7 @@ class Parser {
     const pos = this.pos();
     this.lex.advance();
     this.lex.needText("(");
-    const cond = this.parseExpression();
+    const cond = this.parseExpressionWithComma();
     this.lex.needText(")");
     const body = this.parseStatement();
     return { kind: "while", pos, cond, body };
@@ -3101,7 +3154,7 @@ class Parser {
       this.lex.throwUnexpected("expected 'while'");
     this.lex.advance();
     this.lex.needText("(");
-    const cond = this.parseExpression();
+    const cond = this.parseExpressionWithComma();
     this.lex.needText(")");
     this.lex.needText(";");
     return { kind: "do", pos, body, cond };
@@ -3249,6 +3302,10 @@ class Parser {
   }
   parseUnary() {
     const pos = this.pos();
+    if (this.lex.ifText("+")) {
+      const arg = this.parseUnary();
+      return { kind: "cast", pos, type: promote(exprType(arg)), arg };
+    }
     for (const [tok, op] of UNARY_OPS) {
       if (this.lex.ifText(tok)) {
         const arg = this.parseUnary();
@@ -3296,7 +3353,7 @@ class Parser {
         continue;
       }
       if (this.lex.ifText("[")) {
-        const index = this.parseExpression();
+        const index = this.parseExpressionWithComma();
         this.lex.needText("]");
         const plus = { kind: "binary", pos, op: "add", lhs: node, rhs: index };
         node = { kind: "unary", pos, op: "deref", arg: plus };
@@ -3368,10 +3425,14 @@ class Parser {
       if (enumValue !== null) {
         return { kind: "const", pos, type: INT, value: enumValue };
       }
-      const resolved = this.symbols.lookupVariable(name);
+      const resolved = this.symbols.lookupVariable(name) ?? this.undeclaredBuiltin(name, pos);
       return { kind: "var", pos, name: resolved?.name ?? name, resolved };
     }
     this.lex.throwUnexpected("expected expression");
+  }
+  undeclaredBuiltin(name, pos) {
+    const type = this.lex.peekText("(") ? null : builtinFunctionType(name);
+    return type && { name, type, pos, storage: "extern", address: null, linkFile: null, initializer: null };
   }
   pos() {
     return { file: this.lex.fileName, line: this.lex.line, column: this.lex.column };
@@ -3424,7 +3485,7 @@ function decodeEscapes(text) {
 
 // src/runtime/printf.ts
 var VA_ARGS_WORDS = 16;
-var PRINTF_FEATURES = ["I", "UNSIGNED", "HEX", "LONG", "WIDTH"];
+var PRINTF_FEATURES = ["I", "UNSIGNED", "HEX", "LONG", "WIDTH", "RESULT"];
 function printfSource(features) {
   return [...features].map((f) => `#define __PRINTF_${f}
 `).join("") + PRINTF_SOURCE;
@@ -3433,8 +3494,14 @@ var PRINTF_SOURCE = `
 // Auto-generated by c8080-js: mini printf/sprintf runtime.
 int __va_args[${VA_ARGS_WORDS}];
 char *__printf_out_ptr;
+#ifdef __PRINTF_RESULT
+int __printf_count;
+#endif
 
 int __printf_putchar(int c) {
+#ifdef __PRINTF_RESULT
+    __printf_count = __printf_count + 1;
+#endif
     if (__printf_out_ptr == (char*)0) { putchar(c); return 0; }
     *__printf_out_ptr = c;
     __printf_out_ptr = __printf_out_ptr + 1;
@@ -3643,8 +3710,14 @@ int __printf_core(char *fmt) {
 
 int printf(char *fmt, ...) {
     __printf_out_ptr = (char*)0;
+#ifdef __PRINTF_RESULT
+    __printf_count = 0;
+    __printf_core(fmt);
+    return __printf_count;
+#else
     __printf_core(fmt);
     return 0;
+#endif
 }
 
 int sprintf(char *buf, char *fmt, ...) {
@@ -3667,7 +3740,7 @@ function printfUse(program, builtin) {
     const format = call.args[index];
     const texts = format ? literals(format) : null;
     if (texts === null) {
-      PRINTF_FEATURES.forEach((f) => features.add(f));
+      PRINTF_FEATURES.filter((f) => f !== "RESULT").forEach((f) => features.add(f));
       return;
     }
     for (const text of texts) {
@@ -3679,23 +3752,28 @@ function printfUse(program, builtin) {
         warnings.push(`${call.pos.file}:${call.pos.line}:${call.pos.column}: ${name}: ${problem}`);
     }
   };
-  const visit = (n) => {
+  const visit = (n, unused = false) => {
     if (n.kind === "var" && builtin.has(n.name) && n.name in FORMAT_INDEX)
       PRINTF_FEATURES.forEach((f) => features.add(f));
     const name = n.kind === "call" ? calledName(n) : null;
     if (n.kind !== "call" || name === null || !builtin.has(name) || !(name in FORMAT_INDEX)) {
-      childNodes(n).forEach(visit);
+      for (const child of childNodes(n))
+        visit(child, valueIsUnused(n, child, unused));
       return;
     }
+    if (name === "printf" && !unused)
+      features.add("RESULT");
     visitCall(name, n);
-    n.args.forEach(visit);
+    for (const arg of n.args)
+      visit(arg);
   };
   for (const f of program.functions)
     if (f.body)
-      visit(f.body);
+      visit(f.body, true);
   for (const g of program.globals)
     if (g.initializer)
-      initializerExprs(g.initializer).forEach(visit);
+      for (const e of initializerExprs(g.initializer))
+        visit(e);
   return { features, warnings };
 }
 function literals(n) {
