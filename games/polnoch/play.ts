@@ -8,10 +8,11 @@ import { encodePng } from "../../tools/screens/png.ts";
 import { CanvasRenderer } from "../../src/lib/web/renderer.ts";
 import { parse_rk86_binary } from "../../src/lib/core/rk86_file_parser.ts";
 
-await import("./build.ts");
+// The workers of solve.ts use what the main process has built.
+if (!process.env.NO_BUILD) await import("./build.ts");
 installCanvasShim();
 const dir = import.meta.dir;
-execSync(`${dir}/../../node_modules/.bin/asm8080 -l -o ${dir}/build ${dir}/build/polnoch.full.asm`, { stdio: ["ignore", "ignore", "inherit"] });
+if (!process.env.NO_BUILD) execSync(`${dir}/../../node_modules/.bin/asm8080 -l -o ${dir}/build ${dir}/build/polnoch.full.asm`, { stdio: ["ignore", "ignore", "inherit"] });
 export const symbols: Record<string, number> = {};
 for (const line of readFileSync(`${dir}/build/polnoch.full.sym`, "utf-8").split("\n")) {
     const m = line.match(/^(\S+)\s+([0-9A-F]{4})/);
@@ -29,13 +30,14 @@ export class Game {
     gaps: number[] = [];
     onstep = () => {};
     private t0: number;
-    constructor() {
+    constructor(room = 5) {
         const { machine } = this;
         machine.screen.color_mode = "mono";
         machine.memory.load_file(parse_rk86_binary("mon32.bin", [...readFileSync(`${FILES}/mon32.bin`)]));
         machine.runner.run_until(machine.runner.FREQ * 0.5);
         const file = parse_rk86_binary("polnoch.rk", [...readFileSync(`${dir}/polnoch.rk`)]);
         machine.memory.load_file(file);
+        machine.memory.write_raw(symbols.ROOM, room);
         machine.cpu.jump(0);
         this.t0 = machine.runner.total_ticks;
         this.renderer.connect(machine);
@@ -47,7 +49,7 @@ export class Game {
             if (cpu.pc === main) {
                 this.steps++;
                 for (const [address, value] of this.writes.splice(0)) memory.write_raw(address, value);
-                for (let i = 0; i < 96; i++) this.vars[i] = memory.read_raw(symbols.VARS + i);
+                for (let i = 0; i < 256; i++) this.vars[i] = memory.read_raw(symbols.VARS + i);
                 last = machine.runner.total_ticks;
                 this.onstep();
             } else if (cpu.pc === present) this.gaps.push(machine.runner.total_ticks - last);
@@ -64,11 +66,25 @@ export class Game {
     }
     // Variables as they were between two steps: within a step the guard borrows
     // the hero's place.
-    vars = new Uint8Array(96);
+    vars = new Uint8Array(256);
     private writes: [number, number][] = [];
     get(name: string) { return this.vars[symbols[name.toUpperCase()] - symbols.VARS]; }
     put(name: string, value: number, offset = 0) { this.writes.push([symbols[name.toUpperCase()] + offset, value]); }
     get time() { return (this.machine.runner.total_ticks - this.t0) / this.machine.runner.FREQ; }
+    // The whole memory and the processor, to try many moves from one place.
+    save() {
+        const { cpu, memory } = this.machine;
+        const registers = Object.entries(cpu).filter(([, v]) => typeof v === "number");
+        return { buf: memory.buf.slice(), registers, regs: cpu.regs.slice() };
+    }
+    load(state: ReturnType<Game["save"]>) {
+        const { cpu, memory } = this.machine;
+        this.keys("");
+        this.writes = [];
+        for (let i = 0; i < 0x8000; i++) memory.buf[i] = state.buf[i];
+        for (const [name, value] of state.registers) cpu[name] = value;
+        cpu.regs = state.regs.slice();
+    }
     keys(held: string) {
         for (const k of this.held) if (!held.includes(k)) this.machine.keyboard.onkeyup(CODES[k]);
         for (const k of held) if (!this.held.includes(k)) this.machine.keyboard.onkeydown(CODES[k]);
@@ -83,7 +99,7 @@ export class Game {
 
 if (import.meta.main) {
     const [, , out, story, times, columnsArg] = process.argv;
-    const game = new Game();
+    const game = new Game(+(process.env.ROOM ?? 6) - 1);
     const { frames } = await import("./frames.ts");
     if (process.env.LOG) game.onstep = () => console.log(game.time.toFixed(2), "x", game.get("hero_x"), "y", game.get("hero_y"), "level", game.get("level"), frames[game.get("frame")]?.name, game.held);
     const events: { t: number; f: () => void }[] = [];

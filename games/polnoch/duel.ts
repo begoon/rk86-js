@@ -1,12 +1,14 @@
 // Duels with simulated players: bun games/polnoch/duel.ts [games] [policy...]
 import { frames } from "./frames.ts";
 import { Game } from "./play.ts";
+import { rooms } from "./room.ts";
 
 const name = (g: Game, what: string) => frames[g.get(what)].name;
-export const setup = (seed: number) => {
-    const g = new Game();
+export const setup = (seed: number, room = 5) => {
+    const g = new Game(room);
     g.run(0.3);
-    g.put("hero_x", 38); g.put("level", 1); g.put("hero_y", 23); g.put("dir", 1);
+    const level = rooms[room].guard![1];
+    g.put("hero_x", 38); g.put("level", level); g.put("hero_y", 12 + 11 * level); g.put("dir", 1);
     g.put("seed", (seed * 37 + 1) & 255); g.put("seed", (seed * 101 + 7) & 255, 1);
     g.run(0.1);
     return g;
@@ -25,8 +27,8 @@ export const policies: Record<string, [number, Policy]> = {
         late.guard === "g_lunge1" && before.guard !== "g_lunge1" ? "U" : late.guard === "g_hurt" && now.distance <= 11 ? "A" : late.guard === "g_hurt" ? "R" : random() < 0.02 && now.distance <= 11 ? "A" : toward(now.distance)],
     slow: [6, (now, late, before, random) => policies.good[1](now, late, before, random)],
 };
-export function duel(policy: string, seed: number, limit = 60) {
-    const g = setup(seed), [reaction, play] = policies[policy];
+export function duel(policy: string, seed: number, limit = 60, room = 5) {
+    const g = setup(seed, room), [reaction, play] = policies[policy];
     let r = seed * 7919 + 13;
     const random = () => (r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     const history: Seen[] = [];
@@ -37,7 +39,7 @@ export function duel(policy: string, seed: number, limit = 60) {
         history.push(now);
         if (g.get("dead")) result = "lost";
         else if (g.get("foe_dead")) result = "won";
-        else if (g.get("level") !== 1) result = "fell";
+        else if (g.get("level") !== rooms[room].guard![1]) result = "fell";
         const at = (n: number) => history[Math.max(0, history.length - 1 - n)];
         g.keys(play(now, at(reaction), at(reaction + 1), random));
     };

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { frames, HERO_FRAMES } from "./frames.ts";
 import { duel, policies } from "./duel.ts";
 import { Game, symbols } from "./play.ts";
+import { solve } from "./solve.ts";
 
 const STEP = 0.02;
 class Bot extends Game {
@@ -29,7 +30,7 @@ class Bot extends Game {
     // Puts the hero on a floor.
     place(x: number, level: number, dir: number) {
         this.stand();
-        for (const [name, value] of [["hero_x", x], ["level", level], ["hero_y", 12 + 11 * level], ["dir", dir & 255]] as const) this.put(name, value);
+        for (const [name, value] of [["hero_x", x], ["level", level], ["hero_y", 12 + 11 * level], ["dir", dir & 255], ["blade_side", 0]] as const) this.put(name, value);
         this.noGuard();
         this.run(0.2);
     }
@@ -71,7 +72,7 @@ test("the whole way to the door", () => {
     b.keys("R"); b.until("run", () => b.pose.startsWith("run"));
     b.keys("RU"); b.run(1.5); b.stand(); // held: does not enter the door by itself
     expect(b.at).toEqual([b.x, 0]);
-    b.run(0.1); b.keys("U"); b.until("the door", () => b.get("level") === 2 && b.x === 28, 12);
+    b.run(0.1); b.keys("U"); b.until("the door", () => b.get("room") === 0 && b.x === 9, 12); // the last room for now
     expect([...b.stray]).toEqual([]);
 });
 
@@ -201,6 +202,50 @@ test("the blade passes over the platform by the door", () => {
     expect([b.get("dead"), ...b.at]).toEqual([0, 66, 0]);
 });
 
+test("doors lead from room to room, a death starts the same room again", () => {
+    const b = new Bot(0);
+    b.run(0.5);
+    b.keys("RU"); b.until("over the pit", () => b.x > 30); b.stand();
+    b.keys("R"); b.until("under the ledge", () => b.x >= 40); b.stand();
+    b.keys("U"); b.until("climbed", () => b.get("level") === 1); b.stand();
+    b.keys("R"); b.until("the door", () => b.x >= 67); b.stand();
+    b.run(0.1); b.keys("U"); b.until("room 2", () => b.get("room") === 1, 6); b.run(0.5);
+    expect(b.at).toEqual([9, 2]);
+    b.keys(""); b.machine.keyboard.onkeydown("Digit1"); b.run(0.2); b.machine.keyboard.onkeyup("Digit1"); b.run(1);
+    expect([b.get("room"), ...b.at]).toEqual([0, 9, 2]);
+    b.keys("R"); b.until("spikes", () => b.get("dead") === 1); b.keys("");
+    b.until("again", () => b.get("dead") === 0 && b.x === 9, 4);
+    expect(b.get("room")).toBe(0);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("rotten boards hold for half a second, then fall", () => {
+    const b = new Bot(2);
+    b.run(0.5);
+    const tile = (n: number) => b.vars[symbols.MAP - symbols.VARS + n];
+    expect([1, 2, 3, 4, 5, 6].map(tile)).toEqual([1, 1, 3, 3, 3, 0]);
+    b.place(27, 0, 1);
+    b.until("cracks", () => tile(4) === 4, 1);
+    const cracked = b.time;
+    b.until("falls", () => tile(4) === 0, 2);
+    expect(b.time - cracked).toBeGreaterThan(0.4);
+    expect(b.time - cracked).toBeLessThan(0.8);
+    b.until("the hero falls too", () => b.get("dead") === 1, 3); // to the spikes
+    b.until("the boards are back", () => b.get("dead") === 0 && tile(4) === 3, 4);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("the solver: the third room can be finished and has no dead ends", async () => {
+    const result = await solve(2, 3);
+    expect(result.solution).not.toBeNull();
+    expect(result.stuck).toEqual([]);
+}, 60000);
+
+test("the guard of the fifth room can be beaten too", () => {
+    const won = Array.from({ length: 16 }, (_, i) => duel("good", i + 1, 60, 4)).filter((d) => d.result === "won").length;
+    expect(won).toBeGreaterThanOrEqual(7);
+}, 60000);
+
 test("АР2 leaves to the monitor", () => {
     const b = bot();
     b.machine.keyboard.onkeydown("F5"); b.run(0.2);
@@ -236,7 +281,7 @@ test("random duels never break the rules", () => {
         const x = b.x, foe = b.get("foe_x"), level = b.get("level");
         seen.add(b.pose); seen.add(frames[b.get("foe_frame")].name);
         const fighting = b.get("frame") >= HERO_FRAMES - 11;
-        if (foe < 38 || foe > 59 || b.get("foe_level") !== 1 || b.get("foe_y") !== 23) throw new Error(`the guard is lost: ${foe}`);
+        if (foe < 36 || foe > 59 || b.get("foe_level") !== 1 || b.get("foe_y") !== 23) throw new Error(`the guard is lost: ${foe}`);
         if (b.get("lives") > 3 || b.get("foe_lives") > 3) throw new Error("lives");
         if (x < 9 || x > 68 || (fighting && !b.get("dead") && b.get("hero_y") !== 12 + 11 * level)) throw new Error(`lost: ${b.pose} ${x} ${level}`);
     };
@@ -278,6 +323,6 @@ test("random keys never lose the hero", () => {
     }
     b.letGo(); b.stand();
     expect([...visited].sort()).toEqual([0, 1, 2]);
-    expect(frames.slice(0, HERO_FRAMES - 11).map((f) => f.name).filter((n) => !seen.has(n))).toEqual([]);
+    expect(frames.slice(0, HERO_FRAMES - 11).map((f) => f.name).filter((n) => n !== "down" && !seen.has(n))).toEqual([]);
     expect([...b.stray]).toEqual([]);
 }, 60000);

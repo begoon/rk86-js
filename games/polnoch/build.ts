@@ -1,7 +1,7 @@
 // bun games/polnoch/build.ts: polnoch.asm + generated data -> polnoch.rk
 import { asm_to_rk } from "../../src/lib/terminal/asm_rk.ts";
 import { frames, GUARD_LOOK, type Frame } from "./frames.ts";
-import { CHARS, COLUMNS, gearFrames, GEARS, MAP, pack, PENDULUM, pendulumFrames, bladeAt, picture, PHASES } from "./room.ts";
+import { bladeAt, CHARS, COLUMNS, gearFrames, GEARS, pendulumFrames, PHASES, rooms, STOREY, stamps, TILE, TOP } from "./room.ts";
 
 const dir = import.meta.dir;
 const hex = (n: number) => `0${(n & 255).toString(16).toUpperCase().padStart(2, "0")}h`;
@@ -21,35 +21,55 @@ const frameBytes = (f: Frame) => {
 // KOI-7: Cyrillic capitals are at 60h-7Eh.
 const koi = (text: string) => [...text].map((c) => {
     const i = "ЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧ".indexOf(c);
+    if (i < 0 && c.charCodeAt(0) > 0x5f) throw new Error(`no such character: ${c}`);
     return i < 0 ? c.charCodeAt(0) : 0x60 + i;
 });
-for (const f of [...frames, ...gearFrames, ...pendulumFrames]) if (f.w > 16) throw new Error(`${f.name}: wider than copy_rect copies`);
 const line = (text: string) => {
     if (text.length > 66) throw new Error(`the line is too long: ${text}`);
-    return db([...koi(text.padEnd(66)), 0]);
+    return db([...koi(text), 0]);
 };
 for (const f of frames) {
     if (f.x < -9 || f.x + f.w > 10) throw new Error(`${f.name}: too wide, ${f.x}..${f.x + f.w - 1}`);
 }
-const all = [...frames, ...gearFrames, ...pendulumFrames];
+for (const f of [...frames, ...gearFrames, ...pendulumFrames]) if (f.w > 16) throw new Error(`${f.name}: wider than copy_rect copies`);
+const all = [...frames, ...gearFrames, ...pendulumFrames, ...stamps];
+if (all.length > 127) throw new Error("too many frames");
+
+const at = (x: number, y: number) => y * COLUMNS + x;
+const floor = (level: number) => TOP + STOREY * level + STOREY - 1;
+const roomSource = rooms.flatMap((room, n) => {
+    const tiles = room.map.flatMap((row) => {
+        const codes = [...row].map((c) => ".=#~".indexOf(c));
+        return [0, 4, 8, 12].map((i) => [0, 1, 2, 3].reduce((byte, k) => (byte << 2) | (codes[i + k] ?? 0), 0));
+    });
+    const [tile, level, facing] = room.start, [doorTile, doorLevel] = room.door;
+    const things: [string, number, number][] = [["door", doorTile * TILE, floor(doorLevel) - 9], ...(room.things ?? [])];
+    const [g0, g1] = room.gears ?? [[0, 0], [0, 0]];
+    return [
+        `room_${n}:`, db(tiles),
+        db([tile * TILE + (facing > 0 ? 3 : 4), level, facing, doorTile * TILE, doorLevel, ...(room.guard ?? [0, 0, 0]), ...(room.pendulum ?? [0, 0])]),
+        `            dw ${at(...g0)}, ${at(...g1)}, name_${n}`,
+        ...things.map(([name, x, y]) => `            db f_${name}\n            dw backdrop + ${at(x, y)}`),
+        "            db 0FFh",
+        `name_${n}:`, line(room.name),
+    ];
+});
 const mirror = (n: number) => ((n & 5) << 1) | ((n & 10) >> 1);
 const data = [
-    "; Построено build.ts: кадры героя, шестерни, комната.",
+    "; Построено build.ts: кадры, детали комнат, комнаты.",
     ...all.map((f, i) => `f_${f.name.padEnd(12)} equ ${i}`),
     `gear_phases  equ ${PHASES}`,
-    ...GEARS.map((g, i) => `gear${i}_at     equ ${g.y * COLUMNS + g.x}`),
     ...GEARS.map((g, i) => `gear${i}_size   equ ${g.h * 256 + g.w}`),
     `guard_look   equ ${GUARD_LOOK}`,
-    `pendulum_x   equ ${PENDULUM.x}`,
+    `room_count   equ ${rooms.length}`,
     "blade_table:", db(bladeAt.flat()),
-    "text_help:", line("ПОЛНОЧЬ   СТРЕЛКИ - БЕГ И ПРЫЖКИ   ПРОБЕЛ - ОСТОРОЖНО  АР2 - ВЫХОД"),
     "text_fight:", line("СТРЕЛКИ - ШАГИ   ПРОБЕЛ - УДАР   ВВЕРХ - ЗАЩИТА"),
-    "text_win:", line("ДВЕРЬ ОТКРЫТА. ДО ПОЛНОЧИ ЕЩЕ ДАЛЕКО..."),
+    "text_win:", line("ДВЕРЬ ОТКРЫТА. ВЫШЕ, К ЧАСАМ!"),
+    "text_end:", line("ПРОДОЛЖЕНИЕ СЛЕДУЕТ. ДО ПОЛНОЧИ ЕЩЕ ДАЛЕКО..."),
     "row_table:", ...Array.from({ length: 36 }, (_, i) => `            dw ${i * COLUMNS}`),
+    "room_table:", ...rooms.map((_, i) => `            dw room_${i}`), ...roomSource,
     "frame_table:", ...all.map((f) => `            dw p_${f.name}`),
     ...all.map((f) => `p_${f.name}:\n${db(frameBytes(f))}`),
-    "room_map:", ...MAP.map((line) => db([...line].map((c) => ".=#".indexOf(c)))),
-    "picture:", db(pack(picture)),
     // Characters by cell bits, then the same for a mirrored cell.
     "cell_chars:", db([...CHARS, ...CHARS.map((_, i) => CHARS[mirror(i)])]),
     "program_end:", "",

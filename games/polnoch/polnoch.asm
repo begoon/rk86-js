@@ -1,5 +1,5 @@
-; ПОЛНОЧЬ: пробная комната. Радио-86РК, 32 Кб.
-; Данные (кадры, шестерни, комната) добавляет build.ts.
+; ПОЛНОЧЬ. Радио-86РК, 32 Кб.
+; Данные (кадры, детали комнат, комнаты) добавляет build.ts.
 
 vg75_data   equ 0C000h
 vg75_cmd    equ 0C001h
@@ -52,25 +52,21 @@ start:
             jnz @copy
 restart:
             lxi sp, stack
-            call unpack_room
-            lxi h, text_help
-            call put_text
             lxi h, vars
-            lxi d, vars_init
-            mvi b, vars_zero - vars
-@init:
-            ldax d
-            mov m, a
-            inx h
-            inx d
-            dcr b
-            jnz @init
-            mvi b, vars_end - vars_zero
+            mvi b, vars_end - vars
 @zero:
             mvi m, 0
             inx h
             dcr b
             jnz @zero
+            mvi a, 0FFh             ; нажатое до сих пор не действует
+            sta used
+            call load_room
+            call place_actors
+            lxi h, buf_a
+            shld front
+            lxi h, buf_b
+            shld back
             call copy_all
             call setup_video
 
@@ -78,6 +74,7 @@ main_loop:
             call read_keys
             call step_hero
             call step_guard
+            call crumble
             call poll
             call turn_gears
             call poll
@@ -87,11 +84,15 @@ main_loop:
             call restore
             lxi h, hero_rect
             call restore
+            lxi h, debris_rect
+            call restore
             call copy_gears
+            call copy_crumbs
             call show_lives
             call poll
             call draw_pendulum
             call poll
+            call draw_debris
             call draw_guard
             call poll
             call draw_hero
@@ -109,6 +110,12 @@ read_keys:
             lda kbd_rows
             ani 4                   ; АР2
             jz exit
+            mvi a, 0FBh             ; 1-6: сразу в эту комнату (для проб)
+            sta kbd_cols
+            lda kbd_rows
+            cma
+            ani 7Eh
+            jnz select_room
             mvi a, 7Fh
             sta kbd_cols
             lda kbd_rows
@@ -136,6 +143,19 @@ read_keys:
             ana b
             sta keys
             ret
+
+select_room:
+            mvi b, 0FEh
+@bit:
+            inr b
+            rrc
+            jnc @bit
+            mov a, b
+            cpi room_count
+            rnc
+            sta room
+            call release_key
+            jmp restart
 
 ; Клавиши из A не действуют, пока их не отпустят.
 consume:
@@ -405,6 +425,8 @@ s_heavy:    db CALL_
 ; ------------------------------------------------------ управление ---
 
 ctl_stand:
+            call floor_here
+            jz drop
             call engage
             rc
             call directions
@@ -440,12 +462,15 @@ ctl_stand:
             lxi h, s_idle
             jmp go
 @up:
-            lda level               ; у двери?
-            ora a
+            lxi h, door_level       ; у двери?
+            lda level
+            cmp m
             jnz @jump
+            lxi h, door_x
             lda hero_x
-            cpi 66
-            jnc win
+            sub m
+            cpi 6
+            jc win
 @jump:
             mov a, d
             ana b
@@ -464,6 +489,8 @@ ctl_stand:
             jmp go
 
 ctl_low:
+            call floor_here
+            jz drop
             lda raw
             ani K_DOWN
             rnz
@@ -505,6 +532,16 @@ ctl_run:
             jmp go
 
 ctl_hang:
+            lda level               ; край ещё цел?
+            dcr a
+            mov d, a
+            lda dir
+            mov e, a
+            lda hero_x
+            add e
+            add e
+            call tile_at
+            jz drop_with
             lda raw
             ani K_UP
             lxi h, s_climb
@@ -522,6 +559,10 @@ ctl_hang:
 
 ; Вниз: повиснуть на близком крае, иначе присесть.
 lower:
+            lda level               ; под нижним ярусом только шипы
+            cpi 2
+            lxi h, s_crouch
+            jz go
             call @try
             jz @found
             call flip
@@ -552,6 +593,9 @@ lower:
 
 ; Стражник ходит теми же сценариями: на время шага он становится героем.
 step_guard:
+            lda guard_x
+            ora a
+            rz
             call swap
             call step_hero
 swap:
@@ -727,7 +771,7 @@ ctl_fight:
             ora a
             lxi h, s_watch
             jnz go
-            lxi h, text_help
+            lhld room_name
             call put_text
             lxi h, s_sheathe
             jmp go
@@ -743,7 +787,6 @@ ctl_watch:
 ; Ход стражника, E - расстояние. D - случайное число.
 reach       equ 12                  ; выпад достаёт ближе этого
 guard_parry equ 70                  ; из 256, плюс настороженность
-guard_min   equ 42                  ; левее не заходит
 think:
             call random
             mov d, a
@@ -810,8 +853,11 @@ think:
             ora a
             lxi h, s_advance
             jp go
+            push h
+            lxi h, guard_min
             lda hero_x
-            cpi guard_min
+            cmp m
+            pop h
             jnc go
             ret
 
@@ -961,6 +1007,9 @@ drop:
             mvi a, 1
 drop_with:
             sta drift
+            lda level
+            cpi 2
+            jz spiked
             xra a
             sta fallen
             sta fall_index
@@ -1033,14 +1082,19 @@ fall:
             lxi h, level
             inr m
             call floor_here
-            jnz @land
-            lda fall_index          ; ниже второго яруса падать некуда
-            cpi 6
-            rc
-            mvi a, 4
-            sta fall_index
-            ret
-@land:
+            jnz fall_land
+            lda level
+            cpi 2
+            rnz
+; Внизу вместо пола шипы.
+spiked:
+            mvi a, 1
+            sta dead
+            mvi a, first_floor + storey * 2
+            sta hero_y
+            lxi h, s_die
+            jmp go
+fall_land:
             lda dead
             ora a
             lxi h, s_die
@@ -1071,12 +1125,15 @@ pendulum:
             ret
 
 draw_pendulum:
+            lda pendulum_x
+            ora a
+            rz
             call pendulum
             adi f_pendulum0
             mov c, a
             mov a, b
             sta object_dir
-            lxi h, pendulum_x       ; строка 0
+            lhld pendulum_x         ; и pendulum_row
             shld object_x
             mov a, c
             lxi h, pendulum_rect
@@ -1084,6 +1141,9 @@ draw_pendulum:
 
 ; Попал ли маятник по только что нарисованному герою. Руки не в счёт.
 check_blade:
+            lda pendulum_x
+            ora a
+            rz
             lda dead
             ora a
             rnz
@@ -1095,6 +1155,7 @@ check_blade:
             mvi d, 0
             lxi h, blade_table
             dad d
+            shld blade_entry
             mov a, b
             ora a
             mov a, m
@@ -1102,7 +1163,8 @@ check_blade:
             cma
             inr a
 @right:
-            adi pendulum_x
+            lxi h, pendulum_x
+            add m
             mov c, a
             lda hero_x
             sub c
@@ -1121,10 +1183,15 @@ check_blade:
             xra b
             rp
 @near:
+            lhld blade_entry
+            lda pendulum_row
             inx h
-            mov b, m                ; строки лезвия B..C
+            add m
+            mov b, a                ; строки лезвия B..C
             inx h
-            mov c, m
+            lda pendulum_row
+            add m
+            mov c, a
             lda object_top
             mov d, a
             mov a, c
@@ -1196,7 +1263,7 @@ tile_at:
             jmp @column
 @found:
             mvi b, 0
-            lxi h, room_map
+            lxi h, map
             dad b
             mov a, m
             ora a
@@ -1281,6 +1348,8 @@ ledge:
             add e
             add e
             call tile_at
+            jz @next
+            cpi 2                   ; стена - не карниз
             jnz @found
 @next:
             mov a, l
@@ -1317,6 +1386,9 @@ cell_addr:
             ret
 
 draw_guard:
+            lda guard_x
+            ora a
+            rz
             lhld foe_x
             shld object_x
             lda foe_dir
@@ -1490,13 +1562,22 @@ turn_gears:
             mov c, a
             mov a, b
             rrc
-            lxi h, backdrop + gear0_at
+            lhld gear0_at
             mvi a, f_gear0_0
             jnc @draw
-            lxi h, backdrop + gear1_at
+            lhld gear1_at
             mvi a, f_gear1_0
 @draw:
             add c
+            mov b, a
+            mov a, h
+            ora l
+            rz
+            lxi d, backdrop
+            dad d
+            mov a, b
+; Рисует кадр A с адреса HL поверх того, что там есть.
+draw_opaque:
             push h
             call frame_addr
             inx h
@@ -1526,10 +1607,13 @@ turn_gears:
             jmp draw_cells
 
 copy_gears:
-            lxi h, gear0_at
+            lhld gear0_at
+            mov a, h
+            ora l
+            rz
             lxi b, gear0_size
             call copy_rect
-            lxi h, gear1_at
+            lhld gear1_at
             lxi b, gear1_size
             jmp copy_rect
 
@@ -1627,49 +1711,540 @@ copy_count: mvi a, 0
             jnz copy_row
             ret
 
-unpack_room:
-            lxi h, picture
-            lxi d, backdrop
-@next:
+; --------------------------------------------------------- комната ---
+
+; Читает описание комнаты room и рисует её на фоне.
+load_room:
+            lxi h, backdrop
+            lxi b, screen_len
+@clear:
+            mvi m, 0
+            inx h
+            dcx b
+            mov a, b
+            ora c
+            jnz @clear
+            lda room
+            add a
+            mov e, a
+            mvi d, 0
+            lxi h, room_table
+            dad d
+            mov e, m
+            inx h
+            mov d, m
+            lxi h, map
+            mvi a, 3                ; по 4 байта на ярус, по 2 бита на плитку
+@row:
+            sta tile_level
+            mvi b, 13
+@bits:
+            mov a, b
+            ani 3
+            cpi 1
+            jnz @same
+            ldax d
+            inx d
+            mov c, a
+@same:
+            mov a, c
+            rlc
+            rlc
+            mov c, a
+            ani 3
+            mov m, a
+            inx h
+            dcr b
+            jnz @bits
+            lda tile_level
+            dcr a
+            jnz @row
+            lxi h, room_vars
+            mvi b, room_vars_len
+@params:
+            ldax d
+            mov m, a
+            inx d
+            inx h
+            dcr b
+            jnz @params
+            push d
+            call draw_tiles
+            pop h
+@things:
             mov a, m
             inx h
+            cpi 0FFh
+            jz @name
+            mov e, m
+            inx h
+            mov d, m
+            inx h
+            push h
+            xchg
+            call draw_opaque
+            pop h
+            jmp @things
+@name:
+            lhld room_name
+            jmp put_text
+
+draw_tiles:
+            lxi h, map
+            shld map_at
+            lxi h, backdrop + 2 * row_len
+            shld cell_at
+            xra a
+            sta tile_level
+@level:
+            xra a
+            sta tile_column
+@tile:
+            call draw_tile
+            lhld map_at
+            inx h
+            shld map_at
+            lhld cell_at
+            lxi d, 6
+            dad d
+            shld cell_at
+            lxi h, tile_column
+            inr m
+            mov a, m
+            cpi 13
+            jnz @tile
+            lhld cell_at
+            lxi d, (storey - 1) * row_len
+            dad d
+            shld cell_at
+            lxi h, tile_level
+            inr m
+            mov a, m
+            cpi 3
+            jnz @level
+            ret
+
+; HL = место плитки + DE.
+at_cell:
+            lhld cell_at
+            dad d
+            ret
+
+draw_tile:
+            lhld map_at
+            mov a, m
+            cpi 2
+            jz draw_wall
+            lda tile_column         ; кое-где видны кирпичи
+            mov b, a
+            add a
+            add a
+            add b
+            mov b, a
+            lda tile_level
+            add b
+            add b
+            mov b, a
+            lda room
+            add b
+            ani 3
+            jz @floor
+            adi f_brick1 - 1
+            lxi d, 2 * row_len
+            push psw
+            call at_cell
+            pop psw
+            call draw_opaque
+@floor:
+            lhld map_at
+            mov a, m
+            mvi b, f_slab
+            cpi 1
+            jz @slab
+            mvi b, f_crumb1
+            cpi 3
+            jz @slab
+            lda tile_level
+            cpi 2
+            rnz
+            lxi d, (storey - 2) * row_len
+            call at_cell
+            mvi a, f_spikes
+            jmp draw_opaque
+@slab:
+            lda tile_level
+            cpi 2
+            jz @last
+            push b
+            lhld map_at             ; подпорки по краям
+            dcx h
+            mov a, m
+            ora a
+            lxi d, storey * row_len
+            mvi a, f_bracket_l
+            cz @bracket
+            lhld map_at
+            inx h
+            mov a, m
+            ora a
+            lxi d, storey * row_len + 4
+            mvi a, f_bracket_r
+            cz @bracket
+            pop b
+@last:
+            lxi d, (storey - 1) * row_len
+            call at_cell
+            mov a, b
+            jmp draw_opaque
+@bracket:
+            push psw
+            call at_cell
+            pop psw
+            jmp draw_opaque
+
+draw_wall:
+            lda tile_level
+            ora a
+            lxi d, (-2 * row_len) & 0FFFFh  ; над верхним ярусом ещё две строки
+            cz @stamp
+            lxi d, 0
+            call @stamp
+            lda tile_column         ; светлый край со стороны комнаты
+            cpi 12
+            jz @left
+            lhld map_at
+            inx h
+            mov a, m
+            cpi 2
+            lxi d, 5
+            mvi c, 6
+            cnz @edge
+@left:
+            lda tile_column
             ora a
             rz
-            jm @run
-            mov b, a
-@plain:
+            lhld map_at
+            dcx h
             mov a, m
-            stax d
-            inx h
-            inx d
-            dcr b
-            jnz @plain
-            jmp @next
-@run:
-            ani 7Fh
-            mov b, a
+            cpi 2
+            lxi d, 0
+            mvi c, 11h
+            cnz @edge
+            ret
+@stamp:
+            call at_cell
+            mvi a, f_wall
+            jmp draw_opaque
+@edge:
+            call at_cell
+            mvi b, storey
+            lda tile_level
+            ora a
+            jnz @dots
+            lxi d, (-2 * row_len) & 0FFFFh
+            dad d
+            mvi b, storey + 2
+@dots:
+            lxi d, row_len
+@dot:
             mov a, m
-            inx h
-@same:
-            stax d
-            inx d
+            ora c
+            mov m, a
+            dad d
             dcr b
-            jnz @same
-            jmp @next
+            jnz @dot
+            ret
+
+; Герой у входа, стражник, если он есть, на посту.
+place_actors:
+            lxi h, s_stand
+            shld script
+            mvi a, f_stand1
+            sta frame
+            lda start_x
+            sta hero_x
+            lda start_level
+            sta level
+            call floor_row
+            sta hero_y
+            lda start_dir
+            sta dir
+            mvi a, 3
+            sta lives
+            mvi a, 1
+            sta foe_dead
+            lda guard_x
+            ora a
+            rz
+            sta foe_x
+            lda guard_level
+            sta foe_level
+            call floor_row
+            sta foe_y
+            lxi h, s_watch
+            shld foe_script
+            mvi a, f_g_ready
+            sta foe_frame
+            mvi a, 0FFh
+            sta foe_dir
+            mvi a, 3
+            sta foe_lives
+            mvi a, guard_look
+            sta foe_look
+            xra a
+            sta foe_dead
+            ret
+
+; A = строка пола яруса A.
+floor_row:
+            mov b, a
+            add a
+            add a
+            add b
+            add a
+            add b                   ; * 11
+            adi first_floor
+            ret
+
+; ---------------------------------------------------- гнилые доски ---
+
+crumb_time  equ 12                  ; шагов от первого касания, 2 на перерисовку
+crumbs_max  equ 5
+
+; Доска под ногами трескается, через полсекунды падает. crumbs: адрес плитки,
+; смещение на экране, срок.
+crumble:
+            lda frame               ; в прыжке и на карнизе досок не касаются
+            cpi f_reach1
+            jc @grounded
+            cpi f_down
+            jc @old
+@grounded:
+            lda level
+            mov c, a
+            add a
+            add c
+            add a
+            add a
+            add c                   ; * 13
+            mov c, a
+            lda hero_x
+            mvi b, 0FFh
+@column:
+            inr b
+            sui 6
+            jnc @column
+            mov a, b
+            sta crumb_column
+            add c
+            mov e, a
+            mvi d, 0
+            lxi h, map
+            dad d
+            mov a, m
+            cpi 3
+            jnz @old
+            xchg                    ; DE = плитка
+            lxi h, crumbs
+            mvi b, crumbs_max
+@free:
+            push h
+            inx h
+            inx h
+            inx h
+            inx h
+            mov a, m
+            pop h
+            ora a
+            jz @new
+            push d
+            lxi d, 5
+            dad d
+            pop d
+            dcr b
+            jnz @free
+            jmp @old
+@new:
+            mvi a, 4                ; трещит, но ещё держит
+            stax d
+            mov m, e
+            inx h
+            mov m, d
+            inx h
+            push h
+            lda level
+            call floor_row
+            mov b, a
+            lda crumb_column
+            mov c, a
+            add a
+            add c
+            add a
+            mov c, a
+            mov a, b
+            lxi d, 0
+            call cell_addr
+            xchg
+            pop h
+            mov m, e
+            inx h
+            mov m, d
+            inx h
+            mvi m, crumb_time
+            lxi h, backdrop
+            dad d
+            mvi a, f_crumb2
+            call draw_opaque
+            mvi a, 25
+            mvi b, 3
+            call tone
+@old:
+            lxi h, crumbs
+            mvi b, crumbs_max
+@each:
+            push b
+            push h
+            inx h
+            inx h
+            inx h
+            inx h
+            mov a, m
+            ora a
+            jz @next
+            dcr m
+            mov a, m
+            cpi 2
+            cz @fall
+@next:
+            pop h
+            lxi d, 5
+            dad d
+            pop b
+            dcr b
+            jnz @each
+            ret
+; Доска, срок которой по адресу HL, обрывается.
+@fall:
+            dcx h
+            mov d, m
+            dcx h
+            mov e, m                ; смещение
+            dcx h
+            mov b, m
+            dcx h
+            mov c, m
+            xra a
+            stax b
+            push d
+            push b
+            lxi h, backdrop
+            dad d
+            mvi a, f_empty
+            call draw_opaque
+            pop b
+            pop d
+; Обломок летит до ближайшего пола. BC - плитка.
+            lxi h, (-map) & 0FFFFh
+            dad b
+            mov a, l
+            mvi b, 0FFh
+@level:
+            inr b
+            sui 13
+            jnc @level
+            adi 13
+            mov c, a                ; столбец
+            add a
+            add c
+            add a
+            sta debris_x
+            mov c, a
+            mov a, b
+            push b
+            call floor_row
+            pop b
+            sta debris_y
+            mov d, b
+@below:
+            inr d
+            mov a, d
+            cpi 2
+            jnc @bottom
+            mov a, c
+            call tile_at
+            jz @below
+@bottom:
+            mov a, d
+            call floor_row
+            sta debris_to
+            ret
+
+copy_crumbs:
+            lxi h, crumbs
+            mvi b, crumbs_max
+@each:
+            push b
+            push h
+            inx h
+            inx h
+            mov e, m
+            inx h
+            mov d, m
+            inx h
+            mov a, m
+            xchg
+            ora a
+            lxi b, 300h | 6
+            cnz copy_rect
+            pop h
+            lxi d, 5
+            dad d
+            pop b
+            dcr b
+            jnz @each
+            ret
+
+draw_debris:
+            lxi h, debris_y
+            mov a, m
+            ora a
+            rz
+            adi 3
+            mov m, a
+            lxi h, debris_to
+            cmp m
+            jc @flies
+            xra a
+            sta debris_y
+            mvi b, 3
+            mvi a, 70
+            jmp tone
+@flies:
+            lhld debris_x
+            shld object_x
+            mvi a, 1
+            sta object_dir
+            mvi a, f_crumb2
+            lxi h, debris_rect
+            jmp draw_object
 
 ; Строка подсказки HL (до нуля) в фон.
 put_text:
             mvi a, 2
             sta line_dirty
             lxi d, backdrop + 35 * row_len + 6
+            mvi b, 66
 @loop:
             mov a, m
             stax d
-            ora a
-            rz
-            inx h
             inx d
-            jmp @loop
+            ora a
+            jz @same
+            inx h
+@same:
+            dcr b
+            jnz @loop
+            ret
 
 copy_all:
             lxi h, buf_a
@@ -1822,7 +2397,16 @@ clock:
             jmp tone
 
 win:
+            lxi h, room
+            inr m
+            mov a, m
+            cpi room_count
             lxi h, text_win
+            jnz @text
+            xra a
+            sta room
+            lxi h, text_end
+@text:
             call put_text
             call copy_all
             mvi d, 118              ; ми, потом до: тихий перезвон
@@ -1867,12 +2451,6 @@ chime:
 
 ; ----------------------------------------------------- переменные ---
 
-vars_init:
-            dw s_stand
-            db f_stand1, 28, first_floor + storey * 2, 2, 0FFh, 3, 0, 0, 0, 0, 0
-            dw s_watch
-            db f_g_ready, 54, first_floor + storey, 1, 0FFh, 3, guard_look, 0, 0, 0, 0
-            dw buf_a, buf_b
 vars:
 ; Кто сейчас ходит: герой, а во время step_guard - стражник.
 actor:
@@ -1903,7 +2481,6 @@ foe_look:   ds 1
 foe_dead:   ds 1
 front:      ds 2
 back:       ds 2
-vars_zero:
 hero_rect:  ds 8                    ; где нарисовано: смещение, ширина, высота
 guard_rect: ds 8
 pendulum_rect: ds 8                 ; сейчас и то же шагом раньше
@@ -1924,6 +2501,35 @@ blade_side: ds 1
 wary:       ds 1                    ; растёт от ударов героя
 line_dirty: ds 1                    ; в скольких буферах обновить нижнюю строку
 line_shown: ds 1
+debris_rect: ds 8
+debris_x:   ds 1
+debris_y:   ds 1                    ; 0 - обломка нет
+debris_to:  ds 1
+crumbs:     ds crumbs_max * 5
+crumb_column: ds 1
+blade_entry: ds 2
+map:        ds 39                   ; 0 пусто, 1 пол, 2 стена, 3 гнилая доска, 4 трещит
+map_at:     ds 2
+cell_at:    ds 2
+tile_level: ds 1
+tile_column: ds 1
+; Описание комнаты, в том же порядке, что в build.ts.
+room_vars:
+start_x:    ds 1
+start_level: ds 1
+start_dir:  ds 1
+door_x:     ds 1
+door_level: ds 1
+guard_x:    ds 1                    ; 0 - стражника нет
+guard_level: ds 1
+guard_min:  ds 1                    ; левее не заходит
+pendulum_x: ds 1                    ; 0 - маятника нет
+pendulum_row: ds 1
+gear0_at:   ds 2                    ; 0 - шестерён нет
+gear1_at:   ds 2
+room_name:  ds 2
+room_vars_len equ 16
 vars_end:
+room:       db 0                    ; не сбрасывается с новой попыткой
 seed:       dw 5A31h                ; не сбрасывается с новой попыткой
 
