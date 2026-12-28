@@ -642,6 +642,9 @@ on every build/dev.
   `intro-akimenko.rk` and `intro-apogey.rk` are built from
   `static/asm/examples/intro-color.asm` by
   `bun tools/build_intro_color.ts`.
+- `donut.rk` is built from `static/asm/examples/donut.asm` by
+  `bun tools/build_donut.ts`, which also regenerates the tables between
+  the `donut-data` marks in the source; don't edit those by hand.
 - FA byte attributes are implemented as follows:
   - Colour (HGLT D0 + GPA0 D2 + GPA1 D3) via `attrToRgb`. One-cell offset
     in `mono`/`color1`/`color2` visible mode — cell N reads colour from
