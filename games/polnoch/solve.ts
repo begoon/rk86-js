@@ -12,11 +12,15 @@ export const moves: Record<string, string> = {
     tap: "0.08:F", walk: "0.35:F", run: "0.8:F", careful: "1.6:AF",
     leap: "0.3:FU", "leap and go": "0.9:FU;0.3:F", "run and leap": "0.3:F;0.9:FU", "long run and leap": "0.6:F;0.9:FU", "run all the way": "2.6:F",
     "run, leap, run": "0.35:F;1:FU;1.5:F",
+    stay: "2.4:",
+    duck: "1.2:D", "long duck": "2.6:D",
     up: "2.2:U", "up and away": "1.15:U;0.7:F", down: "1:D", "down and let go": "1:D;0.2:;0.3:D",
 };
 const FLOOR = (level: number) => TOP + STOREY * level + STOREY - 1;
-export interface State { x: number; level: number; map: string }
-const key = (s: State) => `${s.x},${s.level},${s.map}`;
+// On the carriage a place is counted from its edge: waiting brings the hero
+// to any point of the way. `ride` is where the carriage was: x, dir, wait.
+export interface State { x: number; level: number; map: string; ride?: [number, number, number] }
+const key = (s: State) => `${s.ride ? `carriage+${s.x - s.ride[0]}` : s.x},${s.level},${s.map}`;
 
 export function start(room: number): State {
     const [tile, level, dir] = rooms[room].start;
@@ -34,8 +38,9 @@ export function play(room: number, from: State, side: "L" | "R", move: string, w
     }
     const [g, begin] = ready[room];
     g.load(begin);
-    for (const [name, value] of [["hero_x", from.x], ["level", from.level], ["hero_y", FLOOR(from.level)], ["dir", side === "R" ? 1 : 255], ["foe_dead", 1], ["guard_x", 0], ["blade_side", 0]] as const) g.put(name, value);
+    for (const [name, value] of [["hero_x", from.x], ["level", from.level], ["hero_y", FLOOR(from.level)], ["dir", side === "R" ? 1 : 255], ["foe_dead", 1], ["guard_x", 0], ["side_0", 0], ["side_1", 0]] as const) g.put(name, value);
     [...from.map].forEach((c, i) => g.put("map", +c, i));
+    if (from.ride) ["carriage_x", "carriage_dir", "carriage_wait"].forEach((name, i) => g.put(name, from.ride![i]));
     let dead = false;
     g.onstep = () => { if (g.get("dead")) dead = true; };
     g.run(0.1 + wait);
@@ -59,7 +64,9 @@ export function play(room: number, from: State, side: "L" | "R", move: string, w
     }
     if (g.get("level") > 2) throw new Error(`lost: ${JSON.stringify(from)} ${side} ${move}, now ${g.get("hero_x")},${g.get("level")} ${frames[g.get("frame")]?.name}`);
     const map = Array.from({ length: 39 }, (_, i) => String(g.vars[symbols.MAP - symbols.VARS + i])).join("");
-    return { x: g.get("hero_x"), level: g.get("level"), map };
+    const x = g.get("hero_x"), level = g.get("level");
+    const riding = map[level * 13 + Math.floor(x / TILE)] === "0";
+    return { x, level, map, ...(riding ? { ride: [g.get("carriage_x"), g.get("carriage_dir"), g.get("carriage_wait")] as [number, number, number] } : {}) };
 }
 
 // A move that ends in the next room has gone through the door.
@@ -91,12 +98,15 @@ export async function solve(room: number, workers = 3) {
     };
     const first = start(room), states = new Map([[key(first), first]]), from = new Map<string, string[]>();
     const way = new Map<string, string[]>([[key(first), []]]);
+    const { blades, carriage } = rooms[room];
+    const waits = carriage ? [0, 0.7, 1.4, 2.1, 2.8, 3.5, 4.2, 4.9, 5.6] : blades ? [0, 0.35, 0.7, 1.05, 1.4, 1.75] : [0];
     let deaths = 0, layer = [first];
     while (layer.length) {
         const jobs: Job[] = [];
         for (const s of layer) for (const side of ["L", "R"] as const) for (const move of Object.keys(moves)) {
-            // under the blade: another moment may do
-            for (const wait of rooms[room].pendulum && s.level < 2 ? [0, 0.35, 0.7, 1.05, 1.4, 1.75] : [0]) jobs.push({ id: jobs.length, room, from: s, side, move, wait });
+            if (move === "stay") continue;
+            // another moment of the swing, or of the carriage's way, may do
+            for (const wait of waits) jobs.push({ id: jobs.length, room, from: s, side, move, wait });
         }
         layer = [];
         for (const { id, next } of await run(jobs)) {
@@ -110,10 +120,13 @@ export async function solve(room: number, workers = 3) {
         }
         if (states.size > 3000) throw new Error("too many places");
     }
-    for (const worker of pool) worker.terminate();
     const good = new Set([WON]), stack = [WON];
     while (stack.length) for (const p of from.get(stack.pop()!) ?? []) if (!good.has(p)) { good.add(p); stack.push(p); }
-    const stuck = [...states.keys()].filter((k) => !good.has(k));
+    // Where the blade kills whoever stays, nobody is stuck.
+    const doubtful = [...states.keys()].filter((k) => !good.has(k));
+    const stay = await run(doubtful.map((k, id) => ({ id, room, from: states.get(k)!, side: "R", move: "stay", wait: 0 })));
+    for (const worker of pool) worker.terminate();
+    const stuck = doubtful.filter((_, id) => stay[id].next !== null);
     return { room, places: states.size, deaths, solution: way.get(WON) ?? null, stuck: stuck.map((k) => ({ at: k, way: way.get(k)! })) };
 }
 if (isMainThread && import.meta.main) {

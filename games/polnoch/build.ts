@@ -47,7 +47,7 @@ const roomSource = rooms.flatMap((room, n) => {
     const [g0, g1] = room.gears ?? [[0, 0], [0, 0]];
     return [
         `room_${n}:`, db(tiles),
-        db([tile * TILE + (facing > 0 ? 3 : 4), level, facing, doorTile * TILE, doorLevel, ...(room.guard ?? [0, 0, 0]), ...(room.pendulum ?? [0, 0])]),
+        db([tile * TILE + (facing > 0 ? 3 : 4), level, facing, doorTile * TILE, doorLevel, ...(room.guard ?? [0, 0, 0]), ...(room.blades?.[0] ?? [0, 0]), ...(room.blades?.[1] ?? [0, 0]), ...(room.carriage ?? [0, 0, 0, 0])]),
         `            dw ${at(...g0)}, ${at(...g1)}, name_${n}`,
         ...things.map(([name, x, y]) => `            db f_${name}\n            dw backdrop + ${at(x, y)}`),
         "            db 0FFh",

@@ -8,7 +8,7 @@ export const setup = (seed: number, room = 5) => {
     const g = new Game(room);
     g.run(0.3);
     const level = rooms[room].guard![1];
-    g.put("hero_x", 38); g.put("level", level); g.put("hero_y", 12 + 11 * level); g.put("dir", 1);
+    g.put("hero_x", room === 11 ? 49 : 38); g.put("level", level); g.put("hero_y", 12 + 11 * level); g.put("dir", 1);
     g.put("seed", (seed * 37 + 1) & 255); g.put("seed", (seed * 101 + 7) & 255, 1);
     g.run(0.1);
     return g;
@@ -49,7 +49,7 @@ export function duel(policy: string, seed: number, limit = 60, room = 5) {
 if (import.meta.main) {
     const games = +(process.argv[2] ?? 30), names = process.argv.slice(3);
     for (const policy of names.length ? names : Object.keys(policies)) {
-        const all = Array.from({ length: games }, (_, i) => duel(policy, i + 1));
+        const all = Array.from({ length: games }, (_, i) => duel(policy, i + 1, 60, +(process.env.ROOM ?? 6) - 1));
         const count = (r: string) => all.filter((d) => d.result === r).length;
         const times = all.map((d) => d.time).sort((a, b) => a - b);
         console.log(policy.padEnd(8), `won ${count("won")} lost ${count("lost")} fell ${count("fell")} none ${count("none")}`, `median ${times[games >> 1].toFixed(0)} s`,

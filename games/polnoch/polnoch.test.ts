@@ -30,7 +30,7 @@ class Bot extends Game {
     // Puts the hero on a floor.
     place(x: number, level: number, dir: number) {
         this.stand();
-        for (const [name, value] of [["hero_x", x], ["level", level], ["hero_y", 12 + 11 * level], ["dir", dir & 255], ["blade_side", 0]] as const) this.put(name, value);
+        for (const [name, value] of [["hero_x", x], ["level", level], ["hero_y", 12 + 11 * level], ["dir", dir & 255], ["side_0", 0], ["side_1", 0]] as const) this.put(name, value);
         this.noGuard();
         this.run(0.2);
     }
@@ -72,7 +72,7 @@ test("the whole way to the door", () => {
     b.keys("R"); b.until("run", () => b.pose.startsWith("run"));
     b.keys("RU"); b.run(1.5); b.stand(); // held: does not enter the door by itself
     expect(b.at).toEqual([b.x, 0]);
-    b.run(0.1); b.keys("U"); b.until("the door", () => b.get("room") === 0 && b.x === 9, 12); // the last room for now
+    b.run(0.1); b.keys("U"); b.until("the door", () => b.get("room") === 6 && b.x === 9, 12);
     expect([...b.stray]).toEqual([]);
 });
 
@@ -233,6 +233,42 @@ test("rotten boards hold for half a second, then fall", () => {
     b.until("the hero falls too", () => b.get("dead") === 1, 3); // to the spikes
     b.until("the boards are back", () => b.get("dead") === 0 && tile(4) === 3, 4);
     expect([...b.stray]).toEqual([]);
+});
+
+test("the carriage carries the hero, standing or hanging", () => {
+    const b = new Bot(6);
+    b.run(0.5);
+    b.until("the carriage at the left", () => b.get("carriage_x") === 18 && b.get("carriage_wait") > 9, 8);
+    b.keys("R"); b.until("aboard", () => b.x >= 19); b.stand();
+    const place = b.x - b.get("carriage_x");
+    expect(place).toBeGreaterThanOrEqual(0);
+    expect(place).toBeLessThan(6);
+    b.until("the other side", () => b.get("carriage_x") === 54, 6);
+    expect([b.x - b.get("carriage_x"), b.get("level"), b.get("dead")]).toEqual([place, 1, 0]);
+    // over the free edge, hanging
+    b.put("hero_x", 55); b.run(0.1);
+    b.keys("D"); b.until("hang", () => b.pose === "hang1", 3); b.keys("");
+    const hanging = b.x - b.get("carriage_x");
+    b.until("half way", () => b.get("carriage_x") === 36, 8);
+    expect([b.pose, b.x - b.get("carriage_x")]).toEqual(["hang1", hanging]);
+    b.run(0.1); b.keys("U"); b.until("up again", () => b.get("level") === 1, 3); b.stand();
+    expect(b.get("dead")).toBe(0);
+    expect([...b.stray]).toEqual([]);
+});
+
+test("a duck lets the blade pass over, standing does not", () => {
+    for (const [keys, dead] of [["D", 0], ["", 1]] as const) {
+        const b = new Bot(7);
+        b.run(0.5); b.place(25, 1, 1);
+        b.until("the blade is away", () => (b.get("ticks") & 15) === 8);
+        b.put("hero_x", 25);
+        b.keys(keys);
+        let died = 0;
+        const watch = b.onstep;
+        b.onstep = () => { watch(); died ||= b.get("dead"); };
+        b.run(3);
+        expect([keys, died]).toEqual([keys, dead]);
+    }
 });
 
 test("the solver: the third room can be finished and has no dead ends", async () => {

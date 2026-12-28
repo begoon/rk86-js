@@ -13,7 +13,10 @@ export interface Room {
     door: [tile: number, level: number];
     // x, level, the leftmost x he goes to
     guard?: [x: number, level: number, min: number];
-    pendulum?: [x: number, row: number];
+    // the second one swings against the first
+    blades?: [x: number, row: number][];
+    // a carriage 6 cells wide on a floor line, from min to max
+    carriage?: [x: number, level: number, min: number, max: number];
     gears?: [[x: number, y: number], [x: number, y: number]];
     things?: [name: string, x: number, y: number][];
 }
@@ -51,9 +54,49 @@ export const rooms: Room[] = [
     {
         name: "6. ЗАЛ ШЕСТЕРЕН.  СЛУШАЙ ЧАСЫ",
         map: ["#==..====..=#", "#==...====.=#", "#===========#"],
-        start: [4, 2, -1], door: [11, 0], guard: [54, 1, 42], pendulum: [56, 0],
+        start: [4, 2, -1], door: [11, 0], guard: [54, 1, 42], blades: [[56, 0]],
         gears: [[51, 25], [63, 27]],
         things: [["window", 9, 4], ["chain", 24, 13], ["pivot", 55, 0]],
+    },
+    {
+        name: "7. КАРЕТКА.  ДОЖДИСЬ И ШАГАЙ",
+        map: ["#...........#", "#==.......==#", "#...........#"],
+        start: [1, 1, 1], door: [11, 1], carriage: [18, 1, 18, 54],
+        gears: [[27, 1], [39, 3]],
+        things: [["window", 10, 3], ["chain", 56, 0], ["chain", 64, 0]],
+    },
+    {
+        name: "8. ДВА ЛЕЗВИЯ.  МЕЖДУ НИМИ ЕСТЬ МЕСТО",
+        map: ["#===========#", "#===========#", "#===========#"],
+        start: [1, 1, 1], door: [11, 1], blades: [[25, 11], [47, 11]],
+        gears: [[32, 25], [44, 27]],
+        things: [["window", 34, 3], ["pivot", 24, 13], ["pivot", 46, 13], ["barrel", 14, 30], ["barrel", 58, 30]],
+    },
+    {
+        name: "9. ПРИГНИСЬ!  ВНИЗ - ЛЕЗВИЕ ПРОЙДЕТ НАД ГОЛОВОЙ",
+        map: ["#....===....#", "#==.......==#", "#...........#"],
+        start: [1, 1, 1], door: [11, 1], blades: [[38, 11]], carriage: [18, 1, 18, 54],
+        things: [["window", 10, 3], ["chain", 60, 0], ["pivot", 37, 13], ["chain", 22, 0]],
+    },
+    {
+        name: "10. ПЕРЕСАДКА.  С КАРЕТКИ - НА КАРНИЗ",
+        map: ["#........===#", "#===........#", "#...........#"],
+        start: [1, 1, 1], door: [11, 0], carriage: [24, 1, 24, 62],
+        gears: [[18, 1], [30, 3]],
+        things: [["window", 42, 3], ["chain", 10, 0]],
+    },
+    {
+        name: "11. ТРЕСК И ЗВОН",
+        map: ["#===~~~~====#", "#...........#", "#...........#"],
+        start: [1, 0, 1], door: [11, 0], blades: [[35, 0]],
+        gears: [[30, 15], [42, 17]],
+        things: [["pivot", 34, 0], ["chain", 12, 13], ["chain", 62, 13]],
+    },
+    {
+        name: "12. МАШИННЫЙ ЗАЛ",
+        map: ["#...=====...#", "#==.....====#", "#...........#"],
+        start: [1, 1, 1], door: [11, 1], blades: [[33, 11]], carriage: [18, 1, 18, 42], guard: [60, 1, 50],
+        things: [["window", 10, 3], ["pivot", 32, 13], ["chain", 62, 0], ["chain", 62, 6]],
     },
 ];
 for (const { name, map } of rooms) for (const line of map) {
@@ -99,6 +142,8 @@ export const stamps: Frame[] = [
         const side = y < 2 || y > 5 ? 1 : 0;
         return x >= side && x < 11 - side && (y === 0 || y === 7 || y === 2 || y === 5 || x === side || x === 10 - side || x === 5);
     }),
+    // the carriage: a plate with rivets on two rollers
+    stamp("carriage", 6, 2, (x, y) => (y === 0 ? true : y === 1 ? x % 3 !== 1 : y === 2 ? x === 2 || x === 3 || x === 8 || x === 9 : false)),
     stamp("pivot", 4, 1, (x, y) => Math.abs(x - 3) + y < 4),
 ];
 
@@ -120,7 +165,7 @@ export const gearFrames: Frame[] = GEARS.flatMap((gear, n) => Array.from({ lengt
 // The pendulum: a crescent blade on a rod. It swings PENDULUM.swing degrees
 // each way in 32 steps, and passes the bottom on every tick of the clock.
 // Frames 0-8 are a quarter of the swing.
-export const PENDULUM = { pivot: 4, length: 50, radius: 15, swing: 80 };
+export const PENDULUM = { pivot: 4, length: 46, radius: 15, swing: 80 };
 const angles = Array.from({ length: 9 }, (_, i) => (PENDULUM.swing * Math.sin((i * Math.PI) / 16) * Math.PI) / 180);
 export const pendulumFrames: Frame[] = angles.map((angle, n): Frame => {
     const { pivot, length, radius } = PENDULUM;

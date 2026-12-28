@@ -72,13 +72,18 @@ restart:
 
 main_loop:
             call read_keys
+            call move_carriage
             call step_hero
             call step_guard
             call crumble
             call poll
             call turn_gears
             call poll
-            lxi h, pendulum_rect
+            lxi h, blade_rect_0
+            call restore
+            lxi h, blade_rect_1
+            call restore
+            lxi h, carriage_rect
             call restore
             lxi h, guard_rect
             call restore
@@ -90,13 +95,14 @@ main_loop:
             call copy_crumbs
             call show_lives
             call poll
-            call draw_pendulum
+            call draw_carriage
+            call draw_blades
             call poll
             call draw_debris
             call draw_guard
             call poll
             call draw_hero
-            call check_blade
+            call check_blades
             call clock
             call present
             jmp main_loop
@@ -110,11 +116,19 @@ read_keys:
             lda kbd_rows
             ani 4                   ; АР2
             jz exit
-            mvi a, 0FBh             ; 1-6: сразу в эту комнату (для проб)
+            mvi a, 0FBh             ; 0-7: сразу в комнату (для проб), 0 - десятая
             sta kbd_cols
             lda kbd_rows
             cma
-            ani 7Eh
+            ora a
+            mvi b, 0FEh
+            jnz select_room
+            mvi a, 0F7h             ; 8, 9, затем *, ; - 11 и 12
+            sta kbd_cols
+            lda kbd_rows
+            cma
+            ani 0Fh
+            mvi b, 6
             jnz select_room
             mvi a, 7Fh
             sta kbd_cols
@@ -145,12 +159,20 @@ read_keys:
             ret
 
 select_room:
-            mvi b, 0FEh
 @bit:
             inr b
             rrc
             jnc @bit
             mov a, b
+            cpi 0FFh
+            jnz @digit
+            mvi a, 9
+            jmp @go
+@digit:
+            cpi 9
+            jc @go
+            inr a
+@go:
             cpi room_count
             rnc
             sta room
@@ -1111,7 +1133,10 @@ fall_land:
 ; A = кадр маятника 0-8, B = сторона (1 вправо, -1 влево).
 pendulum:
             mvi b, 1
+            lda blade_phase
+            mov c, a
             lda ticks
+            add c
             ani 10h
             jz @right
             mvi b, 0FFh
@@ -1124,6 +1149,21 @@ pendulum:
             adi 17
             ret
 
+; Второй маятник качается навстречу первому.
+draw_blades:
+            lhld blade_0
+            shld pendulum_x
+            xra a
+            sta blade_phase
+            lxi h, blade_rect_0
+            shld pendulum_rect
+            call draw_pendulum
+            lhld blade_1
+            shld pendulum_x
+            mvi a, 16
+            sta blade_phase
+            lxi h, blade_rect_1
+            shld pendulum_rect
 draw_pendulum:
             lda pendulum_x
             ora a
@@ -1136,10 +1176,30 @@ draw_pendulum:
             lhld pendulum_x         ; и pendulum_row
             shld object_x
             mov a, c
-            lxi h, pendulum_rect
+            lhld pendulum_rect
             jmp draw_object
 
 ; Попал ли маятник по только что нарисованному герою. Руки не в счёт.
+check_blades:
+            lhld blade_0
+            shld pendulum_x
+            xra a
+            sta blade_phase
+            lda side_0
+            sta blade_side
+            call check_blade
+            lda blade_side
+            sta side_0
+            lhld blade_1
+            shld pendulum_x
+            mvi a, 16
+            sta blade_phase
+            lda side_1
+            sta blade_side
+            call check_blade
+            lda blade_side
+            sta side_1
+            ret
 check_blade:
             lda pendulum_x
             ora a
@@ -1245,6 +1305,7 @@ tile_at:
             push h
             push b
             mov b, a
+            sta probe
             mov a, d
             cpi 3
             jnc @none
@@ -1267,6 +1328,9 @@ tile_at:
             dad b
             mov a, m
             ora a
+            jnz @got
+            call on_carriage
+@got:
             pop b
             pop h
             ret
@@ -1275,6 +1339,127 @@ tile_at:
             pop b
             pop h
             ret
+
+; A = 1 и NZ, если столбец probe яруса D стоит на каретке. Портит HL.
+on_carriage:
+            lxi h, carriage_x
+            mov a, m
+            ora a
+            rz
+            lda carriage_level
+            cmp d
+            jnz @no
+            lda probe
+            sub m
+            cpi 6
+            jnc @no
+            mvi a, 1
+            ora a
+            ret
+@no:
+            xra a
+            ret
+
+; Каретка ходит между двумя столбцами и везёт героя, который стоит на ней
+; или висит на её краю.
+carriage_stop equ 12
+move_carriage:
+            lda carriage_x
+            ora a
+            rz
+            lxi h, carriage_wait
+            mov a, m
+            ora a
+            jz @moves
+            dcr m
+            ret
+@moves:
+            lda carriage_dir
+            ora a
+            jnz @known
+            inr a
+            sta carriage_dir
+@known:
+            mov c, a
+            call rides
+            jz @alone
+            lda hero_x
+            add c
+            sta hero_x
+@alone:
+            lda target_rides
+            ora a
+            jz @fixed
+            lda target
+            add c
+            sta target
+@fixed:
+            lxi h, carriage_x
+            mov a, m
+            add c
+            mov m, a
+            mov b, a
+            lda carriage_min
+            cmp b
+            jz @turn
+            lda carriage_max
+            cmp b
+            rnz
+@turn:
+            mov a, c
+            cma
+            inr a
+            sta carriage_dir
+            mvi a, carriage_stop
+            sta carriage_wait
+            mvi b, 2
+            mvi a, 60
+            jmp tone
+
+; NZ, если героя везёт каретка. BC сохраняет.
+rides:
+            lda level
+            mov d, a
+            lda hero_x
+            mov e, a
+            lda frame
+            cpi f_hang1
+            jc @probe
+            cpi f_climb7 + 1
+            jc @hangs
+            cpi f_down              ; прыжок и падение
+            jnc @probe
+            xra a
+            ret
+@hangs:
+            dcr d
+            lda dir
+            add a
+            add e
+            mov e, a
+@probe:
+            mov a, e
+            call tile_at            ; заодно probe
+            mov a, e
+            sta probe
+            jmp on_carriage
+
+draw_carriage:
+            lhld carriage_x         ; и carriage_level
+            mov a, l
+            ora a
+            rz
+            sta object_x
+            mov a, h
+            push b
+            call floor_row
+            pop b
+            sta object_y
+            mvi a, 1
+            sta object_dir
+            mvi a, f_carriage
+            lxi h, carriage_rect
+            jmp draw_object
 
 floor_here:
             lda level
@@ -1362,6 +1547,11 @@ ledge:
 @found:
             mov a, l
             sta target
+            add e
+            add e
+            sta probe
+            call on_carriage
+            sta target_rides
             xra a
             ret
 
@@ -2483,7 +2673,19 @@ front:      ds 2
 back:       ds 2
 hero_rect:  ds 8                    ; где нарисовано: смещение, ширина, высота
 guard_rect: ds 8
-pendulum_rect: ds 8                 ; сейчас и то же шагом раньше
+blade_rect_0: ds 8                  ; сейчас и то же шагом раньше
+blade_rect_1: ds 8
+carriage_rect: ds 8
+pendulum_x: ds 1                    ; тот маятник, который считается; 0 - нет
+pendulum_row: ds 1
+pendulum_rect: ds 2
+blade_phase: ds 1
+side_0:     ds 1
+side_1:     ds 1
+probe:      ds 1
+target_rides: ds 1
+carriage_dir: ds 1
+carriage_wait: ds 1
 rect_w:     ds 1
 rect_h:     ds 1
 object_x:   ds 1
@@ -2523,12 +2725,16 @@ door_level: ds 1
 guard_x:    ds 1                    ; 0 - стражника нет
 guard_level: ds 1
 guard_min:  ds 1                    ; левее не заходит
-pendulum_x: ds 1                    ; 0 - маятника нет
-pendulum_row: ds 1
+blade_0:    ds 2                    ; столбец и строка подвеса, 0 - нет
+blade_1:    ds 2
+carriage_x: ds 1                    ; 0 - каретки нет
+carriage_level: ds 1
+carriage_min: ds 1
+carriage_max: ds 1
 gear0_at:   ds 2                    ; 0 - шестерён нет
 gear1_at:   ds 2
 room_name:  ds 2
-room_vars_len equ 16
+room_vars_len equ 22
 vars_end:
 room:       db 0                    ; не сбрасывается с новой попыткой
 seed:       dw 5A31h                ; не сбрасывается с новой попыткой

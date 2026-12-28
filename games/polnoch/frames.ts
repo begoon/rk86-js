@@ -186,7 +186,8 @@ put("turn",
     { lean: 0, near: [5, 14], far: [-3, 14], armNear: [2, 14], armFar: [4, 14], scarf: -14 },
     { lean: 4, near: [12, 22], far: [-10, 12], armNear: [-14, 26], armFar: [18, 24], scarf: 34 });
 
-const crouch: Pose = { lean: 30, near: [98, 142], far: [62, 130], armNear: [24, 40], armFar: [40, 40], scarf: 28, dx: -5 };
+// Low enough for the blade to pass over.
+const crouch: Pose = { lean: 66, near: [108, 146], far: [74, 138], armNear: [30, 30], armFar: [48, 30], scarf: 40, dx: -7 };
 put("crouch", mix(stand, crouch, 0.35), mix(stand, crouch, 0.72), crouch);
 
 // A careful step of one cell at a time ends where it began.
