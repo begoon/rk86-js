@@ -223,6 +223,9 @@ on every build/dev.
   repository, begoon/polnoch, checked out next to this one: copy the new
   `polnoch.rk` here and run `just screens-update polnoch.rk`. Its build and
   tests import `src/lib/` and `tools/screens/` from this checkout.
+- `static/files/bolo.rk` (the game «Bolo») is built the same way in
+  begoon/rk86-bolo: copy the new `bolo.rk`, update the version in
+  `static/catalog/bolo.rk/info.md` and run `just screens-update bolo.rk`.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.
