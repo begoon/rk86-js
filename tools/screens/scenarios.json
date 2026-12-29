@@ -70,6 +70,9 @@
         "bolo.rk": {
             "input": "*2000,!,ArrowRight,Space,*1000,!,*6000,!,ArrowUp,*600,!,Space,*150,!,Enter,ArrowRight,Digit2,*300,!"
         },
+        "wayinhell.rk": {
+            "input": "*2000,!,KeyG,KeyO,KeyD,*300,!,Space,*700,!,Space,*2000,!,ArrowDown,*200,ArrowDown,*200,ArrowRight,*900,!"
+        },
         "intro3d.rk": {
             "shots": [
                 3,
