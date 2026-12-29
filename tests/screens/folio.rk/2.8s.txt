@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,5 color color1 ready 1
+
+
+
+        UNTITLED         LINE 1/1  COLUMN 1  FREE 10000
+        F O L I O   A TEXT EDITOR. TAB, THEN E SHOWS AN EXAMPLE.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        TAB: MENU   CLEAR: DELETE   CONTROL + A E R C K T F B V U
+
+

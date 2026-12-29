@@ -1174,6 +1174,10 @@
                 100
             ]
         },
+        "folio.rk": {
+            "input": "*1500,!,Tab,*300,KeyE,*1000,ArrowDown,ArrowDown,*300,Tab,*300,KeyJ,*1500,!,Tab,*500,!,KeyR,*300,KeyW,KeyA,KeyS,Enter,*300,KeyI,KeyS,Enter,*2500,!,Tab,*300,KeyG,Digit9,Digit9,Enter,*500,Enter,KeyT,KeyH,KeyE,Space,KeyE,KeyN,KeyD,*300,Tab,*300,KeyW,*1500,!",
+            "shots": []
+        },
         "tally.rk": {
             "input": "*1500,!,Tab,*300,!,KeyX,*3000,!,Tab,*300,KeyG,KeyE,Digit7,Enter,*1500,!,Tab,*300,KeyG,KeyB,Digit4,Enter,*1500,Digit7,Enter,*2000,!",
             "shots": []

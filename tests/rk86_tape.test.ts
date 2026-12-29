@@ -134,3 +134,21 @@ test("Tally loads the sheet it saved", () => {
     expect(loaded.screen()).toContain("ICE CREAM");
     expect(loaded.screen()).toBe(saved.screen().replace("SAVED.", "LOADED."));
 });
+
+test("Folio loads the text it saved", () => {
+    const saved = new Rig("folio.rk");
+    // the example, and more of it, so that the file has several records
+    saved.keys("Tab,*300,KeyE,*1000,Tab,*300,KeyM,*300,Tab,*300,KeyG,Digit9,Digit9,Enter,*500,Tab,*300,KeyC,*500,Tab,*300,KeyP,*500,Tab,*300,KeyP,*500");
+    saved.keys("Tab,*300,KeyS,*300,F9,KeyB,KeyO,KeyO,KeyK,Enter,*300,Space");
+    saved.wait_for("SAVED.", 60);
+    const bytes = saved.tape.written_bytes;
+    const text = saved.screen().split("\n").slice(5, 27);
+    const loaded = new Rig("folio.rk");
+    loaded.keys("Tab,*300,KeyL,*500");
+    loaded.tape.play(bytes.slice(bytes.indexOf(0xe6)));
+    loaded.wait_for("LOADED.", 60);
+    loaded.wait(1);
+    loaded.keys("Tab,*300,KeyG,Digit9,Digit9,Enter,*500");
+    expect(loaded.screen()).toContain("BOOK");
+    expect(loaded.screen().split("\n").slice(5, 27)).toEqual(text);
+});

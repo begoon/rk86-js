@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 18,13 color color1 ready 1
+
+
+
+        UNTITLED        *LINE 9/14  COLUMN 11  FREE 9664
+        3 REPLACED.
+        THE LIGHTHOUSE
+
+        THE KEEPER WROTE ONE LINE IN THE BOOK EVERY NIGHT: THE WIND,
+        THE SHIPS, THE OIL THAT IS LEFT. IN FORTY YEARS HE HAD
+        MISSED TWO NIGHTS, AND HE REMEMBERED BOTH OF THEM BETTER
+        THAN ALL THE OTHERS.
+
+            ONE IS A WEDDING.
+            ONE IS A STORM.
+
+        NOBODY EVER ASKED TO READ THE BOOK.
+        NOBODY BUT THE SEA,
+        WHICH TOOK IT IN THE END.
+
+
+
+
+
+
+
+
+
+        TAB: MENU   CLEAR: DELETE   CONTROL + A E R C K T F B V U
+
+
