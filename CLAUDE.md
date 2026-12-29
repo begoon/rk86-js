@@ -226,6 +226,10 @@ on every build/dev.
 - `static/files/bolo.rk` (the game «Bolo») is built the same way in
   begoon/rk86-bolo: copy the new `bolo.rk`, update the version in
   `static/catalog/bolo.rk/info.md` and run `just screens-update bolo.rk`.
+- `static/files/wayinhell.rk` (the game «Way in Hell») is built the same way
+  in begoon/rk86-wayinhell: copy the new `wayinhell.rk`, update the version
+  in `static/catalog/wayinhell.rk/info.md` and run
+  `just screens-update wayinhell.rk`.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.
