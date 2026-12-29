@@ -34,8 +34,8 @@ screen 78x40 char_height 7 underline 6 transparent 1 base 5DE4 cursor 255,255 co
 
                       SPACE - START, PAUSE    AR2 - EXIT
 
-           PORTED TO RADIO-86RK BY ALEXANDER DEMIN, 0.2, 29.12.2026
+           PORTED TO RADIO-86RK BY ALEXANDER DEMIN, 0.3, 29.12.2026
 
-                                   GOD MODE
+
 
 
