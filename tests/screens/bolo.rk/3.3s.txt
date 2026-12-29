@@ -36,6 +36,6 @@ screen 78x40 char_height 7 underline 6 transparent 1 base 5DE4 cursor 255,255 co
 
                       ПО ИГРЕ SYNERGISTIC SOFTWARE, 1982
 
-       ПОРТ ДЛЯ РАДИО-86РК: АЛЕКСАНДР ДЕМИН   ВЕРСИЯ 1.3 ОТ 29.12.2026
+       ПОРТ ДЛЯ РАДИО-86РК: АЛЕКСАНДР ДЕМИН   ВЕРСИЯ 1.4 ОТ 29.12.2026
 
 
