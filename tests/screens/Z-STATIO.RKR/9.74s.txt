@@ -1,0 +1,35 @@
+screen 78x34 char_height 9 underline 6 transparent 1 base 2000 cursor 1,34 color color1 ready 1
+
+              ИГРОК 000                                 СТАНЦИЯ 000
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                    <▄█>
+
+                                                           ▼
+
+
+
+
+
+
+
+
+              ↑
+              │
+
+                  █
+                 ███
+

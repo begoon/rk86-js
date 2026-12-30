@@ -987,6 +987,9 @@
                 9
             ]
         },
+        "Z-STATIO.RKR": {
+            "input": "*2000,!,Digit3,*3000,!,ArrowRight,*300,ArrowUp,*300,ArrowUp,*300,ArrowLeft,*300,ArrowLeft,*300,Space,*300,!"
+        },
         "ZAGIB.GAM": {
             "input": "*2000,Digit5,*1500,F5",
             "shots": [
