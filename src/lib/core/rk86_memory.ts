@@ -305,6 +305,35 @@ export class Memory {
         this.buf[addr] = byte;
     }
 
+    // VG75 command register. The chip decodes only the three high bits. A new
+    // command drops the parameters still expected by the previous one.
+    private vg75_command(byte: number): void {
+        const { screen } = this.machine;
+        this.vg75_c001_00_cmd = 0;
+        this.vg75_c001_80_cmd = 0;
+        this.vg75_c001_60_cmd = 0;
+        switch (byte >> 5) {
+            case 0: // Reset: the picture is off, SCN1-SCN4 follow.
+                screen.display_off = true;
+                this.vg75_c001_00_cmd = 1;
+                break;
+            case 1: // Start display.
+                screen.display_off = false;
+                break;
+            case 2: // Stop display.
+                screen.display_off = true;
+                break;
+            case 3: // Read light pen: two reads of the parameter register.
+                if (screen.light_pen_active) this.vg75_c001_60_cmd = 1;
+                break;
+            case 4: // Load cursor: X and Y follow.
+                this.vg75_c001_80_cmd = 1;
+                break;
+            // 5, 6 — interrupt enable/disable, 7 — preset counters: no effect
+            // here.
+        }
+    }
+
     write = (address: number, value8: number) => {
         const addr = address & 0xffff;
         const byte = value8 & 0xff;
@@ -349,11 +378,8 @@ export class Memory {
             return;
         }
 
-        if (vg75_reg === this.crtc_command && byte === 0x27) return;
-        if (vg75_reg === this.crtc_command && byte === 0xe0) return;
-
-        if (vg75_reg === this.crtc_command && byte === 0x80) {
-            this.vg75_c001_80_cmd = 1;
+        if (vg75_reg === this.crtc_command) {
+            this.vg75_command(byte);
             return;
         }
 
@@ -369,16 +395,6 @@ export class Memory {
             this.video_screen_cursor_x = this.cursor_x_buf;
             this.video_screen_cursor_y = this.cursor_y_buf;
             this.vg75_c001_80_cmd = 0;
-            return;
-        }
-
-        if (vg75_reg === this.crtc_command && byte === 0x60) {
-            if (this.machine.screen.light_pen_active) this.vg75_c001_60_cmd = 1;
-            return;
-        }
-
-        if (vg75_reg === this.crtc_command && byte === 0x00) {
-            this.vg75_c001_00_cmd = 1;
             return;
         }
 

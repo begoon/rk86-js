@@ -130,7 +130,7 @@ class TerminalRenderer implements Renderer {
                     line += underline ? `\x1b[4m` : `\x1b[24m`;
                     prevUnderline = underline;
                 }
-                if (x === screen.cursor_x && y === screen.cursor_y) {
+                if (x === screen.cursor_x && y === screen.cursor_y && !screen.display_off) {
                     // Cursor overlays its own underline; restore the
                     // FA-driven underline state right after.
                     line += `\x1b[4m${glyph}\x1b[24m`;

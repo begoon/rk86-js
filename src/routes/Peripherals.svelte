@@ -38,6 +38,7 @@
                 cursorX: screen.cursor_x,
                 cursorY: screen.cursor_y,
                 transparent: screen.transparent_attr,
+                displayOff: screen.display_off,
             },
             dma: {
                 base: p.dma_base,
@@ -64,7 +65,8 @@
         </div>
         <div>
             курсор X={view.vg75.cursorX} Y={view.vg75.cursorY}, атрибуты
-            {view.vg75.transparent ? "прозрачные" : "видимые"}
+            {view.vg75.transparent ? "прозрачные" : "видимые"}, изображение
+            {view.vg75.displayOff ? "выключено" : "включено"}
         </div>
     </section>
     <section>

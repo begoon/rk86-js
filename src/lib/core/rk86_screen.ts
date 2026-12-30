@@ -19,6 +19,8 @@ export interface ScreenSnapshot {
     light_pen_active: number;
     // DMA offset of the frame on screen; absent in older snapshots.
     dma_offset?: number;
+    // 1 when the VG75 display is off; absent when it is on.
+    display_off?: number;
 }
 
 export type RenderMode = "vg75" | "monitor";
@@ -64,6 +66,12 @@ export class Screen {
     // of a row shows the last glyph line and the rest move down by one.
     // The standard monitor sets it (0x93).
     line_offset = true;
+    // The VG75 shows no picture: set by its "reset" (00-1F) and "stop
+    // display" (40-5F) commands until "start display" (20-3F). Programs for
+    // other machines hit them by writing to their own ports in C000-DFFF
+    // (D903 is the sound of the Партнёр and the VG75 command register here).
+    // Only the picture goes: the frame clock and the DMA keep running.
+    display_off = false;
     color_mode: ColorMode = DEFAULT_COLOR_MODE;
     // Show only the part of the frame an old TV shows (overscan crop,
     // see tvWindow in web/renderer.ts). A display option, not saved in
@@ -145,6 +153,7 @@ export class Screen {
             light_pen_y: this.light_pen_y,
             light_pen_active: this.light_pen_active,
             dma_offset: this.dma_offset,
+            ...(this.display_off ? { display_off: 1 } : {}),
         };
     }
 
@@ -163,6 +172,7 @@ export class Screen {
         this.light_pen_y = h(snapshot.light_pen_y);
         this.light_pen_active = h(snapshot.light_pen_active);
         this.imported_dma_offset = h(snapshot.dma_offset ?? 0);
+        this.display_off = snapshot.display_off === 1;
     }
 
     private imported_dma_offset = 0;

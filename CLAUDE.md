@@ -627,6 +627,13 @@ on every build/dev.
   persists across rows, resets only at frame start (VRTC). Color uses
   86rk's inverted palette — bit set DISABLES the wired colour; default
   attr (no bits) is white, all bits is black.
+- i8275 commands are decoded by their three high bits
+  (`Memory.vg75_command`): reset (00-1F) and stop display (40-5F) set
+  `screen.display_off`, start display (20-3F) clears it. While it is set
+  `decode_screen()` returns blank cells and the cursor isn't drawn; the
+  frame clock and the DMA keep running. In snapshots only when set. Ports of
+  the Партнёр in C000-DFFF (D903, DD03, DB05) are VG75 registers here, so
+  programs that write their sound there go dark (PATCHES.md).
 - TV crop (`screen.tv_crop`, the КАДР button, localStorage
   `rk86:tv-crop`, not in snapshots): the canvas shows only `tvWindow()`
   from `renderer.ts`, 68 columns × 27 rows of 10 lines (columns 6-73,

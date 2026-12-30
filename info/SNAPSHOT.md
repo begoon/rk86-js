@@ -149,6 +149,9 @@ Video display configuration and cursor state.
 работает непрерывно, и кадр начинается там, где остановился предыдущий.
 Поле необязательно: без него — 0.
 
+`display_off` — 1, если изображение ВГ75 выключено командой «сброс» или
+«стоп». Поле есть только в этом случае: без него изображение включено.
+
 ## Memory
 
 Video controller registers, peripheral state, and full 64KB RAM dump.

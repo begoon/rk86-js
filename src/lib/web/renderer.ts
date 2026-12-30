@@ -181,7 +181,8 @@ export class CanvasRenderer implements Renderer {
             this.segments = glyph_segments(screen.char_height, screen.underline_scanline, screen.line_offset);
         }
 
-        this.restoreCursorCell(screen.cursor_x, screen.cursor_y, screen.cursor_state);
+        const cursorVisible = screen.cursor_state && !screen.display_off;
+        this.restoreCursorCell(screen.cursor_x, screen.cursor_y, cursorVisible);
 
         const blinkOff = screen.blink_off;
         const offset = hasCellOffset(mode) && !screen.transparent_attr;
@@ -222,7 +223,7 @@ export class CanvasRenderer implements Renderer {
             }
         }
 
-        this.drawCursor(screen.cursor_x, screen.cursor_y, screen.cursor_state);
+        this.drawCursor(screen.cursor_x, screen.cursor_y, cursorVisible);
     }
 
     private resetCache(size: number): void {

@@ -166,7 +166,14 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
 // the next one, as on the hardware. Shared by the canvas renderer, the
 // terminal and the screenshot tests' text dumps, so all see the same
 // screen content. Colour offset, blink phase and reverse/underline
-// painting are the renderer's business.
+// painting are the renderer's business. All cells are blank while the
+// VG75 display is off.
 export function decode_screen(machine: Machine): ScreenCell[][] {
-    return decode_frame(machine, machine.screen.frame_dma).rows;
+    const { screen } = machine;
+    if (screen.display_off) {
+        return Array.from({ length: screen.height }, () =>
+            Array.from({ length: screen.width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false })),
+        );
+    }
+    return decode_frame(machine, screen.frame_dma).rows;
 }
