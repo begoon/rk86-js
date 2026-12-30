@@ -66,6 +66,12 @@
         "STRAT.RK": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,F10,KeyD,KeyA,Enter,*5000,!,Space,*4000,Shift+KeyX,Enter,*2000,KeyD,KeyA,Enter,*6000,!,Digit3,Comma,Shift+KeyB,Enter,*44000,!"
         },
+        "caves.rk": {
+            "input": "*1500,KeyN,*1000,KeyR,KeyU,KeyN,Enter,*12000,!,ArrowLeft,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowUp,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowUp,*700,ArrowUp,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowDown,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowUp,*700,ArrowLeft,*700,ArrowUp,*700,ArrowUp,*700,ArrowRight,*700,ArrowRight,*700,ArrowUp,*700,ArrowRight,*700,ArrowUp,*700,!,Digit1,Enter,*4000,!"
+        },
+        "keeper.rkr": {
+            "input": "*4000,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit3,*2000,Digit9,*3000,Digit2,*3000,Digit1,*3300,Digit1,*3300,!,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,!,Digit1,*3300,Digit1,*3300,Digit1,*3300,!"
+        },
         "hrkstgBeeper.rk": {
             "input": "*3000,!,Enter,*20000,Space,*3000,!,Space,*4000,!,ArrowRight,*500,ArrowRight,*500,ArrowRight,*1000,!"
         },
