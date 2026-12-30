@@ -6622,7 +6622,7 @@ text_boot:  db 1Fh, 0Dh, 0Ah, "poisk 3D-uskoritelq...", 0
 text_boot_2: db " ne najden.", 0Dh, 0Ah, 0Dh, 0Ah, "nu i ladno, pos~itaem sami.", 0
 text_logo:  db 16, "nastoq}ee 3D na processore bez umnoveniq", 0
 text_ico:   db 21, "ikosa|dr: 20 granej i odna lampa", 0
-text_ship:  db 26, "wsem pilotam |lity: privet", 0
+text_ship:  db 26, "wsem pilotam |lity: priwet", 0
 
 ; УРОВЕНЬ 1
 text_level: db 34, "urowenx 1", 0
