@@ -66,6 +66,9 @@
         "STRAT.RK": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,F10,KeyD,KeyA,Enter,*5000,!,Space,*4000,Shift+KeyX,Enter,*2000,KeyD,KeyA,Enter,*6000,!,Digit3,Comma,Shift+KeyB,Enter,*44000,!"
         },
+        "hrkstgBeeper.rk": {
+            "input": "*3000,!,Enter,*20000,Space,*3000,!,Space,*4000,!,ArrowRight,*500,ArrowRight,*500,ArrowRight,*1000,!"
+        },
         "intro.rk": {
             "shots": [
                 3,
