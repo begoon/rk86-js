@@ -1,0 +1,39 @@
+screen 78x38 char_height 8 underline 1 transparent 0 base 6B08 cursor 127,127 color color1 ready 1
+
+
+
+
+                         ▛▀▖     ▗  ▌     ▛▀▖      ▌
+                         ▙▄▘▞▚▐ ▌▐▗▀▌▞▚▗▀ ▌ ▌▝▀▌▟▀▘▛▚
+                         ▌ ▌▌▐▐ ▌▐▐ ▌▛▀▐  ▌ ▌▐▀▌▝▜▖▌▐
+                         ▀▀ ▝▘ ▀ ▝ ▀▘▝▀▝  ▀▀ ▝▀▘▀▀ ▘▝
+
+
+                                    SCORE
+
+                           HIGH 000000 LAST 000000
+
+
+
+                             ARROWS CAVE A
+
+                             SPACE FIRE
+
+                             AP2 SUICIDE  P PAUSE
+
+
+
+
+
+
+
+
+
+
+
+
+                     (C) 1984 PETER LIEPA & CHRIS GRAY
+
+                        PALMIRA ORIGINAL SOFTWARE 2026
+
+

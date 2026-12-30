@@ -1073,6 +1073,9 @@
                 12
             ]
         },
+        "BD_RK.RKR": {
+            "input": "*3000,!,Space,*4000,ArrowDown,*250,ArrowDown,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowUp,*250,ArrowUp,*250,*300,!,ArrowRight,*250,ArrowRight,*250,ArrowDown,*250,ArrowDown,*250,ArrowRight,*250,ArrowRight,*250,*500,!"
+        },
         "boulder.rkr": {
             "input": "*2000,!,*12000,!,ArrowRight,*3000,!"
         },
