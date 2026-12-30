@@ -33,5 +33,5 @@ screen 78x36 char_height 8 underline 7 transparent 1 base 6B00 cursor 255,255 co
                                   ▐▗▀
                                    ▘
 
-                          ВСЕМ ПИЛОТАМ ЭЛИТЫ: ПРИЖЕТ
+                          ВСЕМ ПИЛОТАМ ЭЛИТЫ: ПРИВЕТ
 
