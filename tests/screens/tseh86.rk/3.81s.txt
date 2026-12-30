@@ -33,5 +33,5 @@ screen 78x36 char_height 8 underline 7 transparent 1 base 6B00 cursor 255,255 co
 
 
 
-             (C) 2026 АЛЕКСАНДР ДЕМИН   ВЕРСИЯ 0.5 ОТ 30.12.2026
+             (C) 2026 АЛЕКСАНДР ДЕМИН   ВЕРСИЯ 0.6 ОТ 30.12.2026
 
