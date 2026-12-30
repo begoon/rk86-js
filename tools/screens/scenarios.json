@@ -73,6 +73,9 @@
         "wayinhell.rk": {
             "input": "*2000,!,KeyG,KeyO,KeyD,*300,!,Space,*700,!,Space,*2000,!,ArrowDown,*200,ArrowDown,*200,ArrowRight,*900,!"
         },
+        "tseh86.rk": {
+            "input": "*2500,!,Space,*2500,!,ArrowUp,*700,!,ArrowUp,*700,!,Space,*150,!,ArrowRight,*600,!"
+        },
         "intro3d.rk": {
             "shots": [
                 3,

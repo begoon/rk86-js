@@ -230,6 +230,9 @@ on every build/dev.
   in begoon/rk86-wayinhell: copy the new `wayinhell.rk`, update the version
   in `static/catalog/wayinhell.rk/info.md` and run
   `just screens-update wayinhell.rk`.
+- `static/files/tseh86.rk` (the game «ЦЕХ-86») is built the same way in
+  begoon/rk86-doom: copy the new `tseh86.rk`, update the version in
+  `static/catalog/tseh86.rk/info.md` and run `just screens-update tseh86.rk`.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.
