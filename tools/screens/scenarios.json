@@ -18,6 +18,15 @@
                 24
             ]
         },
+        "KEGELBAN.RK": {
+            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,!,Space,*6000,!,*1500,Space,*6000,!"
+        },
+        "OREGON.RK": {
+            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,F10,KeyD,Enter,*2000,!,KeyD,Enter,*6000,!,Space,*5000,Space,*5000,Digit3,Enter,*4000,Digit2,Digit0,Digit0,Enter,*2000,Digit1,Digit0,Digit0,Enter,*2000,!"
+        },
+        "OTELLO_B.RK": {
+            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,Digit1,Enter,*2000,!,KeyD,Enter,*12000,!,KeyB,Digit3,Enter,*39000,!"
+        },
         "SDEMISE.GAM": {
             "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
             "shots": [
@@ -35,6 +44,9 @@
                 6,
                 12
             ]
+        },
+        "STRAT.RK": {
+            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,F10,KeyD,KeyA,Enter,*5000,!,Space,*4000,Shift+KeyX,Enter,*2000,KeyD,KeyA,Enter,*6000,!,Digit3,Comma,Shift+KeyB,Enter,*44000,!"
         },
         "intro.rk": {
             "shots": [

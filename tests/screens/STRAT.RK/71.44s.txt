@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 52,18 color color1 ready 1
+
+
+
+
+
+
+
+                                 A B C D E F
+                               1 . . . . . .
+                               2 . . . . . .
+                               3 . X X X . .
+                               4 . O O O . .
+                               5 . . . . . .
+                               6 . . . . . .
+
+
+                   ВАШИ БАЛЛЫ  : 3          МОИ БАЛЛЫ  : 3
+
+                        ВАШ ХОД : СТРОКА, КОЛОНКА :?
+
+
+
+
+
+
+
+
+
+
+
