@@ -258,6 +258,11 @@ on every build/dev.
   `canRunLive()` leaves out monitor ROMs and font data. The component's
   `file` attribute starts programs with the monitor `G` command, like the
   emulator; a focused component lets Tab and Esc through to the page.
+- Welcome dialog (`src/routes/WelcomeDialog.svelte`): shown once, on the
+  first visit to `/` without any query parameters, after the emulator has
+  booted; localStorage `rk86:welcome` is set when it opens. «Приветствие»
+  in the «Справка» menu opens it again. Its four games and their
+  screenshots are listed in `GAMES` by catalog file name.
 - The classic assembler iframe (`static/i8080asm/`) is mounted on the
   first open of its dialog, not at page load.
 - `info/` is the documentation directory.

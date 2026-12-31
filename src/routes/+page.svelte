@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { untrack } from "svelte";
+    import { tick, untrack } from "svelte";
     import { type Machine } from "#lib/core/rk86_machine";
     import { Keyboard as RkKeyboard } from "#lib/core/rk86_keyboard";
 
@@ -44,6 +44,7 @@
     import ProfileEditor from "./ProfileEditor.svelte";
     import RkTextConverter from "./RkTextConverter.svelte";
     import DonateDialog from "./DonateDialog.svelte";
+    import WelcomeDialog, { markWelcomeSeen, shouldWelcome } from "./WelcomeDialog.svelte";
     import { debuggerState, ui } from "./state.svelte";
     import Visualizer from "./Visualizer.svelte";
 
@@ -223,6 +224,27 @@
         if (freezes.length === 0) freezeDialog?.close();
     }
 
+    // Содержимое монтируется при открытии, чтобы обычная загрузка страницы не
+    // тянула картинки приветствия.
+    let welcomeDialog = $state<HTMLDialogElement>();
+    let welcomeOpen = $state(false);
+
+    async function openWelcome() {
+        welcomeOpen = true;
+        await tick();
+        welcomeDialog?.showModal();
+        markWelcomeSeen();
+    }
+
+    async function runCatalogFile(name: string) {
+        await machine?.loadCatalogFile(name);
+        setTimeout(() => machine?.runLoadedFile(), 500);
+    }
+
+    function openHelp() {
+        openUrl("https://github.com/begoon/rk86-js/blob/master/info/HELP.md");
+    }
+
     function openCatalog() {
         catalogDialog?.showModal();
         setTimeout(() => catalogSelector?.focus(), 0);
@@ -331,6 +353,7 @@
             dbg.symbolLookup = (name) => symbolTable.lookup(name);
             restoreSymbols("");
             exposeDebugApi();
+            if (shouldWelcome()) void openWelcome();
         });
     });
 
@@ -477,12 +500,14 @@
             if (palette?.isOpen()) {
                 palette.close();
             } else {
+                welcomeDialog?.close();
                 openShortcuts();
             }
             return;
         }
         // The palette handles its own keys (search, arrows, letter shortcuts).
         if (palette?.isOpen()) return;
+        if (welcomeDialog?.open) return;
         if (catalogDialog?.open) return;
         if (freezeDialog?.open) return;
         if (profileDialog?.open) return;
@@ -1064,7 +1089,8 @@
         { id: "text-converter", group: "input", label: "Кириллица → РК…", icon: icons["koi7"], key: "n", keywords: "koi7 text converter", run: () => textConverterDialog?.showModal() },
         { id: "hwid", group: "input", label: "Аппаратный ID (STC×4)", icon: icons["hwid"], key: "i", chip: "HWID", active: hardwareIdMode, keywords: "hardware id stc", run: toggleHardwareId },
         // Справка
-        { id: "help", group: "help", label: "Руководство", icon: icons["help"], keywords: "help manual", run: () => openUrl("https://github.com/begoon/rk86-js/blob/master/info/HELP.md") },
+        { id: "help", group: "help", label: "Руководство", icon: icons["help"], keywords: "help manual", run: openHelp },
+        { id: "welcome", group: "help", label: "Приветствие", icon: icons["help"], keywords: "welcome start начало первый запуск", run: () => void openWelcome() },
         { id: "monitor", group: "help", label: "Листинг Монитора Радио-86РК", icon: icons["asm"], keywords: "monitor rom listing ПЗУ подпрограммы", run: () => openUrl("https://rk86.ru/monitor/") },
         { id: "web", group: "help", label: "Веб-компоненты", icon: icons["web"], keywords: "web component", run: () => openUrl(`${staticUrl("web/")}`) },
         { id: "articles", group: "help", label: "Статьи из журнала «Радио»", icon: icons["catalog"], keywords: "articles статьи журнал радио", run: () => openUrl("https://articles.rk86.ru/") },
@@ -1372,10 +1398,9 @@
 >
     <CatalogSelector
         bind:this={catalogSelector}
-        onrun={async (name) => {
+        onrun={(name) => {
             catalogDialog?.close();
-            await machine?.loadCatalogFile(name);
-            setTimeout(() => machine?.runLoadedFile(), 500);
+            void runCatalogFile(name);
         }}
         onload={(name) => {
             catalogDialog?.close();
@@ -1436,6 +1461,34 @@
             onchange={saveProfiles}
             onapply={applyProfile}
             onclose={() => profileDialog?.close()}
+        />
+    {/if}
+</dialog>
+
+<dialog
+    id="welcome-dialog"
+    bind:this={welcomeDialog}
+    onclick={(e) => {
+        if (e.target === e.currentTarget) welcomeDialog?.close();
+    }}
+    onclose={() => {
+        welcomeOpen = false;
+        // После ⌘K фокус уже в палитре команд, его не трогаем.
+        if (!palette?.isOpen()) (document.activeElement as HTMLElement)?.blur();
+    }}
+>
+    {#if welcomeOpen}
+        <WelcomeDialog
+            onrun={(name) => {
+                welcomeDialog?.close();
+                void runCatalogFile(name);
+            }}
+            onmenu={() => {
+                welcomeDialog?.close();
+                openShortcuts();
+            }}
+            onhelp={openHelp}
+            onclose={() => welcomeDialog?.close()}
         />
     {/if}
 </dialog>
@@ -1701,6 +1754,7 @@
     #profile-dialog::backdrop,
     #text-converter-dialog::backdrop,
     #donate-dialog::backdrop,
+    #welcome-dialog::backdrop,
     #memory-save-dialog::backdrop,
     #iasm-dialog::backdrop {
         background-color: rgba(0, 0, 0, 0.5);
@@ -1710,6 +1764,7 @@
     #profile-dialog,
     #text-converter-dialog,
     #donate-dialog,
+    #welcome-dialog,
     #memory-save-dialog,
     #iasm-dialog {
         position: fixed;
