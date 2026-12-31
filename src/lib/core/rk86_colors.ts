@@ -51,6 +51,8 @@ const PROGRAM_COLOR_MODES: Record<string, ColorMode> = {
     "intro-tolkalin.rk": "color1",
     "intro-akimenko.rk": "color2",
     "intro-apogey.rk": "color3",
+    // Starts in this one; its keys 1-3 change the mapping.
+    "matrix.rk": "color1",
 };
 
 export function programColorMode(name: string): ColorMode | undefined {
