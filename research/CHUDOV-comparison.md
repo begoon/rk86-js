@@ -77,9 +77,12 @@ attributes, and every frame starts at the start of the buffer.
 
 ## Other faults found while patching
 
-- **Invisible monster.** It is stored as `CF` (`MVI M,CF` at 11F2 and 131A,
-  `CPI CF` at 126B). The VG75 takes C0-EF as character attributes, and the
-  Radio-86RK has no glyphs for them.
+- **The monster is not a fault.** It is stored as `CF` (`MVI M,CF` at 11F2
+  and 131A, `CPI CF` at 126B), a VG75 character attribute: a blinking,
+  highlighted glyph 4F («О»). The first scan line of its row isn't blanked and
+  shows line 1 of the glyph, two dots above the letter, and the last one
+  shows line 0, a dash below it. Our emulator used to
+  draw C0-EF as blank cells, which made the monster invisible.
 - **The game waits for a key.** The routine at 137C calls F81B, then
   `ANI E0` / `JZ`. With no key F81B returns `FF`, so the routine goes on to
   F803, which blocks. The code around it expects a poll: 1252 (`XTHL`)
@@ -104,7 +107,7 @@ attributes, and every frame starts at the start of the buffer.
 - 5 added to the direct addresses at 1179, 1186, 119C, 11A7, 11DF, 11EF,
   1323, 132A and 1332. The `7E20` at 138E in the table above is title text
   (` ~`), not an address, and stays.
-- The monster is `76` («Ж»). What it looked like originally is unknown.
+- The monster stays `CF`. The first version of the patch had `76` («Ж»).
 - 137F is `RET`, so 137C returns the F81B code at once. Calling F812
   instead (137D: `1B` -> `12`) also works, but a held key then moves the
   hero only at the monitor's autorepeat rate.
