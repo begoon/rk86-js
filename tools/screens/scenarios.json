@@ -91,6 +91,9 @@
         "keeper.rkr": {
             "input": "*4000,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit3,*2000,Digit9,*3000,Digit2,*3000,Digit1,*3300,Digit1,*3300,!,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,!,Digit1,*3300,Digit1,*3300,Digit1,*3300,!"
         },
+        "HPLAY.RKR": {
+            "input": "*2500,!,Space,*250,!,ArrowRight,ArrowRight,ArrowRight,ArrowRight,!,*700,!,*600,!"
+        },
         "hrkstg.rk": {
             "input": "*3000,!,Enter,*20000,Space,*3000,!,Space,*4000,!,ArrowRight,*500,ArrowRight,*500,ArrowRight,*1000,!"
         },

@@ -1,0 +1,33 @@
+screen 73x32 char_height 8 underline 7 transparent 0 base 53B0 cursor 127,127 color color1 ready 1
+
+
+
+
+
+
+
+                  ▗▄▄▄▖
+                 ▟█████▙           H O L L O W
+                ▟█▘   ▝█▙
+               ▗█▙▄▄▄▄▄▟█▖█▌▝
+               ▝▀█▀▀▀▀▀█▛▘▀▘       S E E K E R
+                 █  █▌ ▐▌
+                 █   ▄ ▐▌
+                 ▐▙▄▄▄▄█           BEST 00000
+                  ▟███▙▖
+                 ▟▛ █▌▝█▖
+                ▐█  █▌ ▐█          SPACE / ENTER - START
+                █▌▐████ █▌
+                █▙▟█▄▟█▄█▌         Z - SOUND ON
+                ▀▀▀▀▀▀▀▀▀▘
+                                   ARROWS - MOVE
+
+
+
+
+
+
+
+
+
+
