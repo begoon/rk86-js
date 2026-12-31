@@ -4,8 +4,8 @@
 |-----------|-----------|--------------|
 | CHUDOV.RK | 1100–14C0 | «!**! ЧУДОВИЩЕ !**!», then СКОРОСТЬ (0..9), СИЛА (1..9, N), НАПРАВЛЕНИЯ (4,8) |
 
-Nothing is patched yet. This note records what the file does and what a
-fix would involve.
+Patched on 2026-12-31: see «CHUDOV.RK» in ../PATCHES.md for the changed
+bytes. This note describes the original file.
 
 ## Summary
 
@@ -75,15 +75,45 @@ direction 4:
 The VG75/DMA display handling: CHUDOV uses no F0–FF codes and no field
 attributes, and every frame starts at the start of the buffer.
 
-## Fix (not done)
+## Other faults found while patching
 
-Change `77BD` → `77C2` at 1179 (file offset 0x007E: `BD` → `C2`; the
-instruction `21 BD 77` starts at 0x007D) and add 5 to the other
-direct addresses above that are tied to the origin, so that the field
-moves under the monitor's coordinates. Each address needs checking,
-since some may be absolute positions that already match.
+- **Invisible monster.** It is stored as `CF` (`MVI M,CF` at 11F2 and 131A,
+  `CPI CF` at 126B). The VG75 takes C0-EF as character attributes, and the
+  Radio-86RK has no glyphs for them.
+- **The game waits for a key.** The routine at 137C calls F81B, then
+  `ANI E0` / `JZ`. With no key F81B returns `FF`, so the routine goes on to
+  F803, which blocks. The code around it expects a poll: 1252 (`XTHL`)
+  repeats the last direction when no known key came, 1428 holds a delay
+  computed from the speed, and the loop at 1169 stirs the random generator
+  until Enter. Blocking makes every one of these pointless, and the layout
+  is always the same.
+- **The hero jumps.** 11E7 loads the hero's cell from 142D before anything
+  has set it (7C72 in the file), while the first move starts from 7E8F.
+
+## Rules, from the code
+
+- The hero (`09`) pushes a row of blocks (`7F`) shorter than СИЛА + 1.
+- The monster moves at random in 4 or 8 directions. If none is free, the
+  player wins (1347). Touching it either way loses (1350).
+- At time 4000 the player loses with «упадок сил» (1431).
+- Enter starts a new game with the same settings, ПС (`0A`) goes back to
+  the settings, `S` stops the hero.
+
+## Fix (done)
+
+- 5 added to the direct addresses at 1179, 1186, 119C, 11A7, 11DF, 11EF,
+  1323, 132A and 1332. The `7E20` at 138E in the table above is title text
+  (` ~`), not an address, and stays.
+- The monster is `76` («Ж»). What it looked like originally is unknown.
+- 137F is `RET`, so 137C returns the F81B code at once. Calling F812
+  instead (137D: `1B` -> `12`) also works, but a held key then moves the
+  hero only at the monitor's autorepeat rate.
+- 11E7 is `NOP`s, so the hero is drawn at its starting cell.
 
 ## Verification
 
-Run in the emulator headless (title, the three prompts, the game screen),
-disassembly of the field drawing, target placement and random routines.
+Original: headless run (title, the three prompts, the game screen) and
+disassembly. Patched: automatic runs without keys, with a held key and with
+random keys at several speeds and in both direction modes; being caught,
+winning with blocks poked around the monster, Enter and ПС. Not tested on
+real hardware.
