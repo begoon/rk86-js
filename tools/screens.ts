@@ -24,7 +24,7 @@ import { DEFAULT_COLOR_MODE, isColorMode, programColorMode, type ColorMode } fro
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
 import { monitor_go_sequence } from "../src/lib/core/rk86_keyboard_injector.js";
 import type { Machine } from "../src/lib/core/rk86_machine.js";
-import { decode_screen } from "../src/lib/core/rk86_screen_cells.js";
+import { cell_glyph, decode_screen } from "../src/lib/core/rk86_screen_cells.js";
 import { CanvasRenderer } from "../src/lib/web/renderer.js";
 import { installCanvasShim, ShimCanvas } from "./screens/canvas_shim.js";
 import { InputDriver, SHOT_MARK, splitInput } from "./screens/input.js";
@@ -131,7 +131,7 @@ function screenText(machine: Machine, color: ColorMode): string {
         ` underline ${screen.underline_scanline} transparent ${screen.transparent_attr ? 1 : 0}` +
         ` base ${hex16(screen.video_memory_base)} cursor ${screen.cursor_x},${screen.cursor_y}` +
         ` color ${color} ready ${screen.ready ? 1 : 0}`;
-    const chars = rows.map((cells) => cells.map((cell) => rk86char(cell.ch)).join("").trimEnd());
+    const chars = rows.map((cells) => cells.map((cell) => rk86char(cell_glyph(cell))).join("").trimEnd());
     const lines = [header, ...chars];
     // Attribute layer, only when the frame has field attributes: one
     // character per cell, "." = no FA latched yet, "|" = the FA cell

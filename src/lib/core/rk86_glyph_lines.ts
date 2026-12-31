@@ -20,11 +20,58 @@ export interface GlyphSegment {
     count: number;
 }
 
-export function glyph_segments(char_height: number, underline: number, line_offset: boolean): GlyphSegment[] {
+// Character attribute codes C0-EF (11CCCCBH): the glyph of the code's low
+// seven bits goes to the charROM as usual, and CCCC decides where the chip
+// blanks it (VSP) and whether it draws the underline (LTEN). From the
+// datasheet's table, as in Emu80: blanked above the underline line, blanked
+// below it, underlined.
+const CHARACTER_ATTRIBUTES: readonly (readonly [boolean, boolean, boolean])[] = [
+    [true, false, false],
+    [true, false, false],
+    [false, true, false],
+    [false, true, false],
+    [true, false, true],
+    [false, false, false],
+    [false, false, false],
+    [false, true, true],
+    [true, true, true],
+    [false, false, false],
+    [false, false, true],
+    [false, false, false],
+];
+
+// CCCC of a character attribute code.
+export function character_attribute(code: number): number {
+    return (code >> 2) & 0x0f;
+}
+
+export function character_attribute_blanks_glyph(code: number): boolean {
+    return CHARACTER_ATTRIBUTES[character_attribute(code)][0];
+}
+
+export function character_attribute_underlined(code: number): boolean {
+    return CHARACTER_ATTRIBUTES[character_attribute(code)][2];
+}
+
+// `code` is the character attribute code of the cell, 0 for an ordinary
+// character. The blank first and last lines are for ordinary characters
+// only: a character attribute shows a piece of the glyph there, e.g. the
+// two dots above the «О» of code CF (the monster of CHUDOV.RK).
+export function glyph_segments(
+    char_height: number,
+    underline: number,
+    line_offset: boolean,
+    code = 0,
+): GlyphSegment[] {
+    const attribute = code ? CHARACTER_ATTRIBUTES[character_attribute(code)] : undefined;
     const segments: GlyphSegment[] = [];
     const last = char_height - 1;
     for (let line = 0; line < char_height; line++) {
-        if (underline > 7 && (line === 0 || line === last)) continue;
+        if (attribute) {
+            if ((line < underline && attribute[0]) || (line > underline && attribute[1])) continue;
+        } else if (underline > 7 && (line === 0 || line === last)) {
+            continue;
+        }
         const counter = line_offset ? (line === 0 ? last : line - 1) : line;
         const glyph = counter % GLYPH_LINES;
         const previous = segments.at(-1);

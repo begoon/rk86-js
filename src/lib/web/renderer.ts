@@ -1,8 +1,8 @@
 import { attrToRgb, hasCellOffset, rgbToCssHex, type ColorMode } from "../core/rk86_colors.js";
 import type { Machine } from "../core/rk86_machine.js";
 import type { Renderer } from "../core/rk86_renderer_interface.js";
-import { GLYPH_LINES as CHAR_HEIGHT, glyph_segments, type GlyphSegment } from "../core/rk86_glyph_lines.js";
-import { decode_screen } from "../core/rk86_screen_cells.js";
+import { GLYPH_LINES as CHAR_HEIGHT, character_attribute, glyph_segments, type GlyphSegment } from "../core/rk86_glyph_lines.js";
+import { cell_underlined, decode_screen } from "../core/rk86_screen_cells.js";
 
 export type { Renderer };
 
@@ -50,7 +50,8 @@ export function tvWindow(width: number, height: number, charHeight: number): TvW
 //   $00-$7F  normal char
 //   $80-$BF  field attribute (latches color/blink; FA cell blanked or
 //            replaced by FIFO byte depending on the chip's F-bit)
-//   $C0-$EF  character attribute (RK86 doesn't emit; rendered blank)
+//   $C0-$EF  character attribute: glyph of the low seven bits, partly
+//            blanked and underlined by the code
 //   $F0-$FF  special control — end of row (≥$F8 also ends frame DMA)
 //
 // Visible FA mode (transparent_attr = false): chip reads `width` source
@@ -78,6 +79,8 @@ export class CanvasRenderer implements Renderer {
     private cachedUnderlineScanline = -1;
     private cachedLineOffset = false;
     private segments: GlyphSegment[] = [];
+    // Segments of the character attribute codes, by CCCC.
+    private attributeSegments: GlyphSegment[][] = [];
     private cachedVideoBase = -1;
     private cachedColorMode: ColorMode | "" = "";
     private cachedTvCrop = false;
@@ -179,6 +182,12 @@ export class CanvasRenderer implements Renderer {
             this.cachedUnderlineScanline = screen.underline_scanline;
             this.cachedLineOffset = screen.line_offset;
             this.segments = glyph_segments(screen.char_height, screen.underline_scanline, screen.line_offset);
+            this.attributeSegments = [];
+            for (let code = 0xc0; code < 0xf0; code += 4) {
+                this.attributeSegments.push(
+                    glyph_segments(screen.char_height, screen.underline_scanline, screen.line_offset, code),
+                );
+            }
         }
 
         const cursorVisible = screen.cursor_state && !screen.display_off;
@@ -193,8 +202,8 @@ export class CanvasRenderer implements Renderer {
 
             // Render. For offset modes (mono/color1/color2 in visible
             // mode), cell N's display *colour* comes from cell N+1's
-            // attrs when N+1 is an FA cell (last cell of the row uses
-            // its own). The offset applies only to HGLT/GPA bits —
+            // attrs, which differ when N+1 is an FA or a character
+            // attribute cell (last cell of the row uses its own). The offset applies only to HGLT/GPA bits —
             // RVV and LTEN have no offset counterpart. R and U use
             // the cell's own latched attrs unconditionally. RVV is
             // suppressed on FA cells (chip's VSP signal blanks them).
@@ -202,22 +211,26 @@ export class CanvasRenderer implements Renderer {
                 const cell = cells[x];
                 const ch = cell.blink && blinkOff ? 0 : cell.ch;
                 let colorAttrs = cell.attrs;
-                if (offset && x + 1 < screen.width && cells[x + 1].isFA) {
+                if (offset && x + 1 < screen.width) {
                     colorAttrs = cells[x + 1].attrs;
                 }
                 const rgb = attrToRgb(mode, colorAttrs);
                 const reverse = !cell.isFA && (cell.attrs & 0x10) !== 0;
-                const underline = !cell.isFA && (cell.attrs & 0x20) !== 0;
-                // Cache key packs ch (7 bits, 0..127), rgb (24 bits) and
-                // two flag bits above the rgb range (bit 32 / bit 33).
+                const underline = cell_underlined(cell) && !(cell.code && cell.blink && blinkOff);
+                const attribute = cell.code ? character_attribute(cell.code) + 1 : 0;
+                // Cache key packs ch (7 bits, 0..127), rgb (24 bits), two
+                // flag bits above the rgb range (bit 32 / bit 33) and the
+                // character attribute (0 = none, bits 34-37).
                 // Plain * / + keeps JS in float-int land — safe up to 2^53.
                 const cacheKey =
                     ch +
                     rgb * 0x100 +
                     (reverse ? 0x100000000 : 0) +
-                    (underline ? 0x200000000 : 0);
+                    (underline ? 0x200000000 : 0) +
+                    attribute * 0x400000000;
                 if (this.cache[rowBase + x] !== cacheKey) {
-                    this.drawChar(x, y, ch, rgb, reverse, underline);
+                    const segments = attribute ? this.attributeSegments[attribute - 1] : this.segments;
+                    this.drawChar(x, y, ch, rgb, reverse, underline, segments);
                     this.cache[rowBase + x] = cacheKey;
                 }
             }
@@ -238,6 +251,7 @@ export class CanvasRenderer implements Renderer {
         rgb: number,
         reverse: boolean,
         underline: boolean,
+        segments: GlyphSegment[],
     ): void {
         const { scale_x, scale_y, char_height } = this.machine.screen;
         const dstX = x * CHAR_WIDTH * scale_x;
@@ -255,7 +269,7 @@ export class CanvasRenderer implements Renderer {
             // pixels are rgb on black bg. "difference" turns glyph→black
             // while leaving the cell bg (rgb − 0 = rgb) untouched.
             if (reverse) this.ctx.globalCompositeOperation = "difference";
-            for (const { line, glyph, count } of this.segments) {
+            for (const { line, glyph, count } of segments) {
                 this.ctx.drawImage(
                     fontSrc,
                     2, CHAR_HEIGHT * ch + glyph, CHAR_WIDTH, count,

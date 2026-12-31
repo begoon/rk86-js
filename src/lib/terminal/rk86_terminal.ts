@@ -27,7 +27,7 @@ import { Memory } from "../core/rk86_memory.js";
 import type { Renderer } from "../core/rk86_renderer_interface.js";
 import { Runner } from "../core/rk86_runner.js";
 import { Screen } from "../core/rk86_screen.js";
-import { decode_screen, vg75_ends_screen } from "../core/rk86_screen_cells.js";
+import { cell_glyph, cell_underlined, decode_screen, vg75_ends_screen } from "../core/rk86_screen_cells.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { tape_file_problem } from "../core/rk86_tape_player.js";
 import { Tape } from "../web/tape.js";
@@ -106,10 +106,10 @@ class TerminalRenderer implements Renderer {
             let prevUnderline = false;
             for (let x = 0; x < w; x++) {
                 const cell = cells[x];
-                const ch = cell.blink && blinkOff ? 0 : cell.ch;
+                const ch = cell.blink && blinkOff ? 0 : cell_glyph(cell);
                 const glyph = rk86char(ch);
                 let colorAttrs = cell.attrs;
-                if (offset && x + 1 < w && cells[x + 1].isFA) {
+                if (offset && x + 1 < w) {
                     colorAttrs = cells[x + 1].attrs;
                 }
                 const ansi = rgbToAnsiBaseFg(attrToRgb(mode, colorAttrs));
@@ -117,7 +117,7 @@ class TerminalRenderer implements Renderer {
                 // FA cells suppress both — VSP blanks the cell and the
                 // chip drops LTEN on it too.
                 const reverse = !cell.isFA && (cell.attrs & 0x10) !== 0;
-                const underline = !cell.isFA && (cell.attrs & 0x20) !== 0;
+                const underline = cell_underlined(cell);
                 if (ansi !== prevAnsi) {
                     line += `\x1b[${ansi}m`;
                     prevAnsi = ansi;

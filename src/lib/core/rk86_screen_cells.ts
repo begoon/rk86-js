@@ -1,3 +1,4 @@
+import { character_attribute_blanks_glyph, character_attribute_underlined } from "./rk86_glyph_lines.js";
 import type { Machine } from "./rk86_machine.js";
 
 // One character cell as the i8275 delivers it to the video logic.
@@ -6,11 +7,29 @@ import type { Machine } from "./rk86_machine.js";
 //            FA of the frame
 //   blink  — the latched FA has D1 (blink) set
 //   isFA   — the cell holds a field attribute byte itself
+//   code   — the character attribute code C0-EF the cell holds, else 0.
+//            `ch` is its glyph, `attrs` has its own H and B bits and
+//            the latched colour and reverse; glyph_segments() tells which
+//            lines of the glyph show
 export interface ScreenCell {
     ch: number;
     attrs: number;
     blink: boolean;
     isFA: boolean;
+    code: number;
+}
+
+// The glyph of a cell for text output, which can't show parts of a glyph:
+// a character attribute that blanks the glyph above the underline is blank.
+export function cell_glyph(cell: ScreenCell): number {
+    return cell.code && character_attribute_blanks_glyph(cell.code) ? 0 : cell.ch;
+}
+
+// The underline comes from the latched field attribute (not on the FA cell
+// itself) or from the character attribute code.
+export function cell_underlined(cell: ScreenCell): boolean {
+    if (cell.code) return character_attribute_underlined(cell.code);
+    return !cell.isFA && (cell.attrs & 0x20) !== 0;
 }
 
 // Special control codes F0-FF of the VG75 (i8275). The datasheet defines
@@ -79,7 +98,9 @@ export function live_dma(machine: Machine): DmaState {
 //            blanks the FA cell; transparent mode (F=0) gives the FA no
 //            cell, so its cell shows the next non-FA byte and a run of
 //            FAs takes one cell (ATTACK.RK's thirty 80h after its FF).
-//   $C0-$EF  character attribute (RK86 has no attribute ROM): blank cell
+//   $C0-$EF  character attribute: the glyph of the low seven bits, partly
+//            blanked and underlined by the code (glyph_segments), with
+//            the code's own blink and highlight. Latches nothing.
 //   $F0-$FF  special code: bit 1 blanks the rest of the screen, else the
 //            rest of the row. Without bit 0 the DMA keeps fetching (and
 //            discarding) bytes; with bit 0 it stops until the end of the
@@ -120,6 +141,7 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
         for (let x = 0; x < width; ++x) {
             let ch = 0;
             let isFA = false;
+            let code = 0;
             if (!stop) {
                 const raw = fetch();
                 if (raw >= 0xf0) {
@@ -129,7 +151,8 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
                     // row isn't stopped (Emu80).
                     if (x === width - 1) stop &= ~1;
                 } else if (raw >= 0xc0) {
-                    // Character attribute: no glyph.
+                    code = raw;
+                    ch = raw & 0x7f;
                 } else if (raw >= 0x80) {
                     latchedAttrs = raw;
                     blink = (raw & 0x02) !== 0;
@@ -152,8 +175,11 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
                     ch = raw;
                 }
             }
-            if (blanked) ch = 0;
-            if (build) cells[x] = { ch, attrs: latchedAttrs, blink, isFA };
+            if (blanked) ch = code = 0;
+            if (!build) continue;
+            cells[x] = code
+                ? { ch, attrs: (latchedAttrs & 0x9c) | (code & 0x03), blink: (code & 0x02) !== 0, isFA, code }
+                : { ch, attrs: latchedAttrs, blink, isFA, code };
         }
         if (build) rows.push(cells);
     }
@@ -172,7 +198,7 @@ export function decode_screen(machine: Machine): ScreenCell[][] {
     const { screen } = machine;
     if (screen.display_off) {
         return Array.from({ length: screen.height }, () =>
-            Array.from({ length: screen.width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false })),
+            Array.from({ length: screen.width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false, code: 0 })),
         );
     }
     return decode_frame(machine, screen.frame_dma).rows;

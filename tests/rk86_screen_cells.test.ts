@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 import type { Machine } from "../src/lib/core/rk86_machine.js";
 import { Screen } from "../src/lib/core/rk86_screen.js";
 import {
+    cell_glyph,
+    cell_underlined,
     decode_frame,
     decode_screen,
     live_dma,
@@ -141,7 +143,7 @@ test("a transparent field attribute takes no cell: its cell shows the next byte"
     // than the count, the first of the reloaded block.
     const frame = decodeAt(machineWith({ bytes: { 1: 0x84 }, transparent: true }), 0);
     expect(text(frame.rows)).toEqual(["ACDE", "FGHI", "JKLA"]);
-    expect(frame.rows[0][1]).toEqual({ ch: 0x43, attrs: 0x84, blink: false, isFA: true });
+    expect(frame.rows[0][1]).toEqual({ ch: 0x43, attrs: 0x84, blink: false, isFA: true, code: 0 });
     expect(frame.rows[0][2].attrs).toBe(0x84);
     expect(frame.end_offset).toBe(1);
 });
@@ -151,7 +153,7 @@ test("a run of transparent field attributes takes one cell", () => {
     const frame = decodeAt(machineWith({ bytes: { 1: 0x80, 2: 0x84, 3: 0x86 }, transparent: true }), 0);
     // The reloaded block brings the same run again in the last row.
     expect(text(frame.rows)).toEqual(["AEFG", "HIJK", "LAEF"]);
-    expect(frame.rows[0][1]).toEqual({ ch: 0x45, attrs: 0x86, blink: true, isFA: true });
+    expect(frame.rows[0][1]).toEqual({ ch: 0x45, attrs: 0x86, blink: true, isFA: true, code: 0 });
     expect(frame.end_offset).toBe(6);
 });
 
@@ -165,7 +167,7 @@ test("a run of transparent field attributes is cut at a row's worth of bytes", (
 test("a visible field attribute is a blank cell of one byte", () => {
     const frame = decodeAt(machineWith({ bytes: { 1: 0x86 } }), 0);
     expect(text(frame.rows)).toEqual(["A.CD", "EFGH", "IJKL"]);
-    expect(frame.rows[0][1]).toEqual({ ch: 0, attrs: 0x86, blink: true, isFA: true });
+    expect(frame.rows[0][1]).toEqual({ ch: 0, attrs: 0x86, blink: true, isFA: true, code: 0 });
     expect(frame.end_offset).toBe(12);
 });
 
@@ -309,4 +311,23 @@ test("DMA programmed during the display doesn't change the frame on screen", () 
     screen.tick_frame(Math.ceil(period), TICKS_PER_MS);
     expect(screen.dma_offset).toBe(0);
     expect(text(decode_screen(machine))).toEqual(["EFGH", "IJKL", "MNOP"]);
+});
+
+test("a character attribute has its own blink and highlight and latches nothing", () => {
+    const { rows } = decodeAt(machineWith({ bytes: { 0: 0xb4, 1: 0xcf, 2: 0x41 } }), 0);
+    expect(rows[0][1]).toEqual({ ch: 0x4f, attrs: 0x97, blink: true, isFA: false, code: 0xcf });
+    expect(rows[0][2]).toEqual({ ch: 0x41, attrs: 0xb4, blink: false, isFA: false, code: 0 });
+    // Only the code underlines its cell: the latched underline doesn't.
+    expect(cell_underlined(rows[0][1])).toBe(false);
+    expect(cell_underlined(rows[0][2])).toBe(true);
+});
+
+test("text output shows a character attribute's glyph unless it is blanked", () => {
+    const { rows } = decodeAt(machineWith({ bytes: { 0: 0xcf, 1: 0xc1, 2: 0xf1, 3: 0x41, 4: 0xcf } }), 0);
+    expect(rows[0].map(cell_glyph)).toEqual([0x4f, 0, 0, 0]);
+});
+
+test("a character attribute after an end code is blank", () => {
+    const { rows } = decodeAt(machineWith({ bytes: { 0: 0xf0, 1: 0xcf } }), 0);
+    expect(rows[0][1]).toEqual({ ch: 0, attrs: 0, blink: false, isFA: false, code: 0 });
 });

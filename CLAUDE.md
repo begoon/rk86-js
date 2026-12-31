@@ -667,6 +667,13 @@ on every build/dev.
 - `donut.rk` is built from `static/asm/examples/donut.asm` by
   `bun tools/build_donut.ts`, which also regenerates the tables between
   the `donut-data` marks in the source; don't edit those by hand.
+- i8275 character attributes C0-EF (`11CCCCBH`): the cell shows the glyph of
+  the low seven bits, partly blanked and underlined by CCCC
+  (`CHARACTER_ATTRIBUTES` in `rk86_glyph_lines.ts`, as in Emu80), with its
+  own blink and highlight and the latched colour and reverse; nothing is
+  latched (`ScreenCell.code`). The row's first line isn't blanked for them.
+  Text output (terminal, goldens) goes through `cell_glyph()`. SIRIUS,
+  ATTACK and CHUDOV (the monster, CF) use them.
 - FA byte attributes are implemented as follows:
   - Colour (HGLT D0 + GPA0 D2 + GPA1 D3) via `attrToRgb`. One-cell offset
     in `mono`/`color1`/`color2` visible mode — cell N reads colour from
