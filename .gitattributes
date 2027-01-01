@@ -1,2 +1,4 @@
 # GitHub does not know PL/M; PL/I is close enough for syntax colours.
 *.plm linguist-language=PL/I
+# Copied from 86rk.ru byte for byte.
+tools/86rk/vendor/*.js -text linguist-vendored

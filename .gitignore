@@ -18,4 +18,5 @@ packages/radio86-emulator/radio86-emulator.js
 .claude/settings.local.json
 tests/screens.out/
 tests/emu80.out/
+tests/86rk.out/
 tests/screens-check.json

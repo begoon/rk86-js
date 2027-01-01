@@ -48,6 +48,8 @@ for other platforms.
   [SCREENSHOT-TESTING.md](SCREENSHOT-TESTING.md)); also run by `bun test`
 - `just emu80-compare <file> [seconds…]` — run a program here and in
   Emu80, and compare the screens (see "Comparing with Emu80")
+- `just emu86rk-compare <file> [seconds…]` — the same with the emulator
+  of 86rk.ru, without a browser (see "Comparing with 86rk.ru")
 - `just record <story.json> <out.mp4>` — demo video of a program with
   sound and captions, played headless from a story file; the format is
   at the top of `tools/record.ts`, `tools/record/tally.json` is an
@@ -92,6 +94,18 @@ https://online.emu80.org/?platform=rk86&run=https://rk86.ru/files/hwscroll.rk
 
 Any file published under https://rk86.ru/files/ can be loaded the same
 way.
+
+### Comparing with 86rk.ru
+
+`just emu86rk-compare hwscroll.rk 3 6` (`tools/86rk_compare.ts`) does the
+same with the 86rk.ru emulator; results go to `tests/86rk.out/<name>/`
+(gitignored). `tools/86rk/machine.ts` runs the site's own scripts in a
+`node:vm` context on a virtual clock, so it is local and deterministic.
+The scripts are copied unmodified to `tools/86rk/vendor/` (MIT; version
+and origin in its README.md): don't edit them, adapt `machine.ts`.
+86rk.ru stops the CPU for the DMA (about a quarter of the time), this
+emulator doesn't: the screens are compared after the same time, then
+after the same CPU ticks.
 
 ## Structure
 

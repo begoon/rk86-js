@@ -34,6 +34,11 @@ screens-update *names='':
 emu80-compare file *seconds:
     bun tools/emu80_compare.ts {{ quote(file) }} {{ seconds }}
 
+# The same with the emulator of 86rk.ru, run here without a browser
+# (tools/86rk_compare.ts).
+emu86rk-compare file *seconds:
+    bun tools/86rk_compare.ts {{ quote(file) }} {{ seconds }}
+
 # Demo video of a program from a story file (tools/record.ts); needs ffmpeg and uv.
 record story out:
     bun tools/record.ts {{ story }} {{ out }}

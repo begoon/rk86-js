@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { createServer, type AddressInfo } from "node:net";
 import { basename, join } from "node:path";
 import { rk86char } from "../src/lib/core/rk86_charmap.js";
-import { DEFAULT_COLOR_MODE, programColorMode } from "../src/lib/core/rk86_colors.js";
+import { DEFAULT_COLOR_MODE, programColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
 import { emit_rk86_binary } from "../src/lib/core/rk86_file_emit.js";
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
 import { cell_glyph, decode_screen } from "../src/lib/core/rk86_screen_cells.js";
@@ -40,26 +40,29 @@ import { buildMachine, FILES } from "./screens/machine.js";
 import { decodePng, diffImage, encodePng, type RGBAImage } from "./screens/png.js";
 
 const HOST = process.env.EMU80_HOST ?? "hpz";
-const OUT = join(import.meta.dir, "../tests/emu80.out");
-const MONITOR = join(FILES, "mon32.bin");
+export const MONITOR = join(FILES, "mon32.bin");
 
 // The monitor waits at its prompt by then.
-const LAUNCH_AT_S = 1;
+export const LAUNCH_AT_S = 1;
 const START_TIMEOUT_MS = 20_000;
 // The longest single emu_run_for.
 const RUN_FOR_MAX_MS = 60_000;
 // Nominal frame rate, for the captures a frame apart.
 const FRAME_HZ = 50;
 
-interface Program {
+export interface Program {
     name: string;
     start: number;
     entry: number;
     image: number[];
 }
 
-interface Capture {
+export interface Capture {
+    // CPU clock ticks since the program's first instruction.
     ticks: number;
+    // The ticks the CPU ran for, where the emulator stops it during the DMA.
+    // Ours doesn't, so a program that only computes is further on here.
+    cpuTicks?: number;
     // Frames away from the requested time.
     frames: number;
     rows: string[];
@@ -85,6 +88,18 @@ function loadProgram(file: string): Program {
     if (FileParser.parse(content).ok) throw new Error(`${name}: snapshots can't be loaded into Emu80`);
     const parsed = FileParser.parse_rk86_binary(name, content);
     return { name, start: parsed.start, entry: parsed.entry, image: parsed.image };
+}
+
+// The emulator to compare with.
+export interface Reference {
+    name: string;
+    // The command, for the usage text.
+    command: string;
+    // Names its PNGs and tests/<id>.out/.
+    id: string;
+    run(program: Program, seconds: number[]): Promise<Capture[]>;
+    // The colour mapping it has; the program's own by default.
+    colorMode?: ColorMode;
 }
 
 // --- Text ---
@@ -116,11 +131,11 @@ export function emu80Rows(text: string): string[] {
 // Captures after each number of ticks since the program's first instruction,
 // and a frame before and after it: the two emulators are at different points
 // of a frame, so moving pictures can be a frame apart.
-function runHere(program: Program, ticks: number[]): Capture[][] {
+function runHere(program: Program, ticks: number[], colorMode?: ColorMode): Capture[][] {
     installCanvasShim();
     const canvas = new ShimCanvas(0, 0);
     const machine = buildMachine(canvas);
-    machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
+    machine.screen.color_mode = colorMode ?? programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
     const { runner, memory, cpu } = machine;
     memory.load_file(FileParser.parse_rk86_binary("mon32.bin", [...readFileSync(MONITOR)]));
     const renderer = new CanvasRenderer();
@@ -279,9 +294,9 @@ async function runInEmu80(program: Program, seconds: number[]): Promise<Capture[
 
 // --- Report ---
 
-function sideBySide(here: string[], there: string[]): string {
+function sideBySide(here: string[], there: string[], name: string): string {
     const width = Math.max(10, ...here.map((row) => row.length));
-    const lines = [`   ${"rk86-js".padEnd(width)} │ Emu80`];
+    const lines = [`   ${"rk86-js".padEnd(width)} │ ${name}`];
     for (let i = 0; i < Math.max(here.length, there.length); i++) {
         const [a, b] = [here[i] ?? "", there[i] ?? ""];
         lines.push(`${a === b ? " " : "≠"}  ${a.padEnd(width)} │ ${b}`);
@@ -300,18 +315,22 @@ function differentPixels(a: RGBAImage, b: RGBAImage): number | undefined {
 
 const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-async function main(): Promise<number> {
+async function main(reference: Reference): Promise<number> {
+    const { id } = reference;
     const [file, ...times] = process.argv.slice(2);
     const seconds = [...new Set(times.length > 0 ? times.map(Number) : [3])].sort((a, b) => a - b);
     if (!file || file.startsWith("-") || seconds.some((s) => !(s > 0 && s <= 600))) {
-        console.error("usage: bun tools/emu80_compare.ts FILE [SECONDS...]   (0 < SECONDS <= 600)");
+        console.error(`usage: bun ${reference.command} FILE [SECONDS...]   (0 < SECONDS <= 600)`);
         return 2;
     }
     const program = loadProgram(file);
-    const there = await runInEmu80(program, seconds);
-    const here = runHere(program, there.map((capture) => capture.ticks));
+    const there = await reference.run(program, seconds);
+    const here = runHere(program, there.map((capture) => capture.ticks), reference.colorMode);
+    const hereByCpu = there.every((capture) => capture.cpuTicks !== undefined)
+        ? runHere(program, there.map((capture) => capture.cpuTicks!), reference.colorMode)
+        : [];
 
-    const dir = join(OUT, program.name);
+    const dir = join(import.meta.dir, `../tests/${id}.out`, program.name);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const sections: string[] = [];
@@ -322,8 +341,10 @@ async function main(): Promise<number> {
         // The requested time, unless only a neighbouring frame has the text.
         const exact = here[i].find((capture) => capture.frames === 0)!;
         const matches = here[i].filter((capture) => capture.rows.join("\n") === text);
-        const a = matches.includes(exact) ? exact : (matches[0] ?? exact);
-        const sameText = matches.length > 0;
+        // Else the same work of the CPU instead of the same time.
+        const byCpu = matches.length > 0 ? undefined : hereByCpu[i]?.find((capture) => capture.rows.join("\n") === text);
+        const a = byCpu ?? (matches.includes(exact) ? exact : (matches[0] ?? exact));
+        const sameText = matches.length > 0 || byCpu !== undefined;
         if (!sameText) textDiffers = true;
         const pixels = differentPixels(a.image, b.image);
         const pixelText =
@@ -333,16 +354,17 @@ async function main(): Promise<number> {
                   ? "pixels same"
                   : `${pixels} pixels differ (${((100 * pixels) / (a.image.width * a.image.height)).toFixed(1)}%)`;
         const shift = a.frames === 0 ? "" : ` (rk86-js a frame ${a.frames < 0 ? "earlier" : "later"})`;
-        const summary = `${program.name} ${second}s: text ${sameText ? "same" : "differs"}${shift}, ${pixelText}`;
-        const columns = sideBySide(a.rows, b.rows);
+        const clock = byCpu ? " after the same CPU ticks" : "";
+        const summary = `${program.name} ${second}s: text ${sameText ? "same" : "differs"}${clock}${shift}, ${pixelText}`;
+        const columns = sideBySide(a.rows, b.rows, reference.name);
         console.log(`${summary}\n${columns}\n`);
 
         const base = `${second}s`;
         writeFileSync(join(dir, `${base}.rk86-js.png`), encodePng(a.image));
-        writeFileSync(join(dir, `${base}.emu80.png`), encodePng(b.image));
+        writeFileSync(join(dir, `${base}.${id}.png`), encodePng(b.image));
         const diff = diffImage(a.image, b.image);
         if (diff) writeFileSync(join(dir, `${base}.diff.png`), encodePng(diff));
-        const figures = ["rk86-js", "emu80", ...(diff ? ["diff"] : [])]
+        const figures = ["rk86-js", id, ...(diff ? ["diff"] : [])]
             .map((kind) => `<figure><img src="${base}.${kind}.png"><figcaption>${kind}</figcaption></figure>`)
             .join("\n");
         sections.push(`<h2>${escapeHtml(summary)}</h2>\n<div class="row">\n${figures}\n</div>\n<pre>${escapeHtml(columns)}</pre>`);
@@ -352,7 +374,7 @@ async function main(): Promise<number> {
         report,
         `<!doctype html>
 <meta charset="utf-8">
-<title>${escapeHtml(program.name)}: rk86-js and Emu80</title>
+<title>${escapeHtml(program.name)}: rk86-js and ${reference.name}</title>
 <style>
 body { background: #111; color: #ddd; font: 14px system-ui, sans-serif; margin: 16px; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -367,11 +389,16 @@ ${sections.join("\n")}
     return textDiffers ? 1 : 0;
 }
 
-if (import.meta.main) {
-    const code = await main().catch((error) => {
+// Runs the command line and exits.
+export async function compareWith(reference: Reference): Promise<never> {
+    const code = await main(reference).catch((error) => {
         console.error(error instanceof Error ? error.message : error);
         return 2;
     });
     // Nothing the emulator core may have scheduled is needed after this.
     process.exit(code);
+}
+
+if (import.meta.main) {
+    await compareWith({ name: "Emu80", command: "tools/emu80_compare.ts", id: "emu80", run: runInEmu80 });
 }
