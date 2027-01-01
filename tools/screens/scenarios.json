@@ -121,14 +121,13 @@
             ]
         },
         "polnoch.rk": {
-            "input": "*3500,Space,*3000,Digit6,*3000,Digit8,*3000,KeyL",
+            "input": "*3500,Space,*3000,ArrowRight,*1500,ArrowUp,*1500,ArrowRight",
             "shots": [
                 3,
                 4.5,
                 7,
-                10,
-                13,
-                16
+                8.5,
+                10
             ]
         },
         "bolo.rk": {
