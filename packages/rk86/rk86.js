@@ -1782,7 +1782,7 @@ import { basename } from "path";
 // packages/rk86/package.json
 var package_default = {
   name: "rk86",
-  version: "2.0.39",
+  version: "2.0.40",
   description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
@@ -2829,7 +2829,7 @@ var charMap = {
   11: "\u2191",
   12: " ",
   13: " ",
-  14: "\u25C0",
+  14: "\u25B6",
   15: "\u25BC",
   16: "\u2596",
   17: "\u258C",
@@ -2844,7 +2844,7 @@ var charMap = {
   26: " ",
   27: "\u2502",
   28: "\u2500",
-  29: "\u25B6",
+  29: "\u25C0",
   30: "\u2310",
   31: " ",
   32: " ",
@@ -3423,6 +3423,31 @@ class Memory {
     const byte = value8 & 255;
     this.buf[addr] = byte;
   }
+  vg75_command(byte) {
+    const { screen } = this.machine;
+    this.vg75_c001_00_cmd = 0;
+    this.vg75_c001_80_cmd = 0;
+    this.vg75_c001_60_cmd = 0;
+    switch (byte >> 5) {
+      case 0:
+        screen.display_off = true;
+        this.vg75_c001_00_cmd = 1;
+        break;
+      case 1:
+        screen.display_off = false;
+        break;
+      case 2:
+        screen.display_off = true;
+        break;
+      case 3:
+        if (screen.light_pen_active)
+          this.vg75_c001_60_cmd = 1;
+        break;
+      case 4:
+        this.vg75_c001_80_cmd = 1;
+        break;
+    }
+  }
   write = (address, value8) => {
     const addr = address & 65535;
     const byte = value8 & 255;
@@ -3443,12 +3468,8 @@ class Memory {
       }
       return;
     }
-    if (vg75_reg === this.crtc_command && byte === 39)
-      return;
-    if (vg75_reg === this.crtc_command && byte === 224)
-      return;
-    if (vg75_reg === this.crtc_command && byte === 128) {
-      this.vg75_c001_80_cmd = 1;
+    if (vg75_reg === this.crtc_command) {
+      this.vg75_command(byte);
       return;
     }
     if (vg75_reg === this.crtc_parameter && this.vg75_c001_80_cmd === 1) {
@@ -3462,15 +3483,6 @@ class Memory {
       this.video_screen_cursor_x = this.cursor_x_buf;
       this.video_screen_cursor_y = this.cursor_y_buf;
       this.vg75_c001_80_cmd = 0;
-      return;
-    }
-    if (vg75_reg === this.crtc_command && byte === 96) {
-      if (this.machine.screen.light_pen_active)
-        this.vg75_c001_60_cmd = 1;
-      return;
-    }
-    if (vg75_reg === this.crtc_command && byte === 0) {
-      this.vg75_c001_00_cmd = 1;
       return;
     }
     if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 1) {
@@ -3615,7 +3627,40 @@ class Memory {
   }
 }
 
+// src/lib/core/rk86_glyph_lines.ts
+var CHARACTER_ATTRIBUTES = [
+  [true, false, false],
+  [true, false, false],
+  [false, true, false],
+  [false, true, false],
+  [true, false, true],
+  [false, false, false],
+  [false, false, false],
+  [false, true, true],
+  [true, true, true],
+  [false, false, false],
+  [false, false, true],
+  [false, false, false]
+];
+function character_attribute(code) {
+  return code >> 2 & 15;
+}
+function character_attribute_blanks_glyph(code) {
+  return CHARACTER_ATTRIBUTES[character_attribute(code)][0];
+}
+function character_attribute_underlined(code) {
+  return CHARACTER_ATTRIBUTES[character_attribute(code)][2];
+}
+
 // src/lib/core/rk86_screen_cells.ts
+function cell_glyph(cell) {
+  return cell.code && character_attribute_blanks_glyph(cell.code) ? 0 : cell.ch;
+}
+function cell_underlined(cell) {
+  if (cell.code)
+    return character_attribute_underlined(cell.code);
+  return !cell.isFA && (cell.attrs & 32) !== 0;
+}
 function vg75_ends_screen(code) {
   return (code & 2) !== 0;
 }
@@ -3660,6 +3705,7 @@ function decode_frame(machine, dma, build = true) {
     for (let x = 0;x < width; ++x) {
       let ch = 0;
       let isFA = false;
+      let code = 0;
       if (!stop) {
         const raw = fetch2();
         if (raw >= 240) {
@@ -3667,7 +3713,10 @@ function decode_frame(machine, dma, build = true) {
           blanked = vg75_ends_screen(raw) ? 2 : 1;
           if (x === width - 1)
             stop &= ~1;
-        } else if (raw >= 192) {} else if (raw >= 128) {
+        } else if (raw >= 192) {
+          code = raw;
+          ch = raw & 127;
+        } else if (raw >= 128) {
           latchedAttrs = raw;
           blink = (raw & 2) !== 0;
           isFA = true;
@@ -3685,9 +3734,10 @@ function decode_frame(machine, dma, build = true) {
         }
       }
       if (blanked)
-        ch = 0;
-      if (build)
-        cells[x] = { ch, attrs: latchedAttrs, blink, isFA };
+        ch = code = 0;
+      if (!build)
+        continue;
+      cells[x] = code ? { ch, attrs: latchedAttrs & 156 | code & 3, blink: (code & 2) !== 0, isFA, code } : { ch, attrs: latchedAttrs, blink, isFA, code };
     }
     if (build)
       rows.push(cells);
@@ -3695,7 +3745,11 @@ function decode_frame(machine, dma, build = true) {
   return { rows, end_offset: offset, end_base: base, end_size: size };
 }
 function decode_screen(machine) {
-  return decode_frame(machine, machine.screen.frame_dma).rows;
+  const { screen } = machine;
+  if (screen.display_off) {
+    return Array.from({ length: screen.height }, () => Array.from({ length: screen.width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false, code: 0 })));
+  }
+  return decode_frame(machine, screen.frame_dma).rows;
 }
 
 // src/lib/core/rk86_screen.ts
@@ -3721,6 +3775,7 @@ class Screen {
   char_height = 10;
   underline_scanline = 9;
   line_offset = true;
+  display_off = false;
   color_mode = DEFAULT_COLOR_MODE;
   tv_crop = false;
   ready = false;
@@ -3762,7 +3817,8 @@ class Screen {
       light_pen_x: this.light_pen_x,
       light_pen_y: this.light_pen_y,
       light_pen_active: this.light_pen_active,
-      dma_offset: this.dma_offset
+      dma_offset: this.dma_offset,
+      ...this.display_off ? { display_off: 1 } : {}
     };
   }
   import(snapshot) {
@@ -3780,6 +3836,7 @@ class Screen {
     this.light_pen_y = h(snapshot.light_pen_y);
     this.light_pen_active = h(snapshot.light_pen_active);
     this.imported_dma_offset = h(snapshot.dma_offset ?? 0);
+    this.display_off = snapshot.display_off === 1;
   }
   imported_dma_offset = 0;
   apply_import() {
@@ -5918,15 +5975,15 @@ class TerminalRenderer {
       let prevUnderline = false;
       for (let x = 0;x < w; x++) {
         const cell = cells[x];
-        const ch = cell.blink && blinkOff ? 0 : cell.ch;
+        const ch = cell.blink && blinkOff ? 0 : cell_glyph(cell);
         const glyph = rk86char(ch);
         let colorAttrs = cell.attrs;
-        if (offset && x + 1 < w && cells[x + 1].isFA) {
+        if (offset && x + 1 < w) {
           colorAttrs = cells[x + 1].attrs;
         }
         const ansi = rgbToAnsiBaseFg(attrToRgb(mode, colorAttrs));
         const reverse = !cell.isFA && (cell.attrs & 16) !== 0;
-        const underline = !cell.isFA && (cell.attrs & 32) !== 0;
+        const underline = cell_underlined(cell);
         if (ansi !== prevAnsi) {
           line += `\x1B[${ansi}m`;
           prevAnsi = ansi;
@@ -5939,7 +5996,7 @@ class TerminalRenderer {
           line += underline ? `\x1B[4m` : `\x1B[24m`;
           prevUnderline = underline;
         }
-        if (x === screen.cursor_x && y === screen.cursor_y) {
+        if (x === screen.cursor_x && y === screen.cursor_y && !screen.display_off) {
           line += `\x1B[4m${glyph}\x1B[24m`;
           prevUnderline = false;
         } else {
