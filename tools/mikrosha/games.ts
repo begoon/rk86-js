@@ -18,6 +18,9 @@ export interface MikroshaGame {
     partner?: boolean;
     // The speaker is switched on and off to make the sound: leave the delays between as they are.
     gated?: boolean;
+    // CPU ticks left of 128 while the DMA fetches the game's screen (see TURNS in port.ts); 94 on
+    // the monitor's screen.
+    turn?: 94 | 91 | 84 | 79;
     // More i8080 code for this game only, assembled after shim.asm.
     extra?: string;
 }
@@ -66,6 +69,18 @@ const KARATE = `
 ; DE = period in ticks, BC = length in 16 ticks
 CYCLE   equ 131         ; ticks of a period outside its two loops
 note:   push h
+        mov h, d        ; the DMA leaves the program 0.738 of the timer's ticks:
+        mov l, e        ; DE -= DE / 4 + DE / 64 - DE / 256
+        mvi a, 2
+        call shift
+        call minus
+        mvi a, 4
+        call shift
+        call minus
+        mvi a, 2
+        call shift
+        dad d
+        xchg
         lxi h, -CYCLE
         dad d
         mov a, l        ; what is left of a turn of 32 ticks is added up
@@ -123,6 +138,14 @@ note3:  dcx h
         mov b, a
         jnc note1
         pop h
+        ret
+; DE -= HL
+minus:  mov a, e
+        sub l
+        mov e, a
+        mov a, d
+        sbb h
+        mov d, a
         ret
 ; HL >>= A
 shift:  push b
@@ -232,7 +255,7 @@ const RESTART = "стек сбрасывается при каждом запу�
 const BLIP = `
 ; period in A
 blipa:  sta period
-; period * 16 + 256 turns of 24 ticks: two or three waves
+; period * 16 + 256 turns of 24 ticks: two waves or more
 blip:   push h
         push d
         lda period
@@ -252,7 +275,8 @@ blip:   push h
 
 // The timer got a new period many times a second: the pitch slides up.
 const SWEEP = `
-; HL = period in ticks, below 3100h; was 1 tick less every 54 ticks, down to 0
+; HL = period in ticks, below 3100h; was 1 tick less every 54 ticks, down to 0.
+; On the screens of these games the DMA leaves the program 0.62 of the ticks.
 sweep:  push b
         mvi b, 0
 sweep1: mov a, b
@@ -262,10 +286,9 @@ sweep1: mov a, b
         ei
         jmp sweep3
 sweep2: di
-sweep3: mov a, h        ; half a wave is H * 5 + L / 64 turns of 25 ticks
+sweep3: mov a, h        ; half a wave is H * 4 + L / 64 turns of 20 ticks
         add a
         add a
-        add h
         mov c, a
         mov a, l
         rlc
@@ -277,19 +300,12 @@ sweep3: mov a, h        ; half a wave is H * 5 + L / 64 turns of 25 ticks
         jnc sweep5
 sweep4: mvi a, 1
 sweep5: mov c, c
-        mov c, c
         dcr a
         jnz sweep5
-        mov a, l        ; HL -= HL / 128 + HL / 1024 + 1
-        ral
-        mov a, h
-        ral
-        mov c, a
+        mov a, h        ; HL -= HL / 256 + HL / 512 + 1
         rrc
-        rrc
-        rrc
-        ani 1fh
-        add c
+        ani 7fh
+        add h
         inr a
         mov c, a
         mov a, l
@@ -323,6 +339,7 @@ const out = (on: number[], off: number[], timer: number[]): ManualPatch[] => [
 export const GAMES: MikroshaGame[] = [
     {
         name: "boks",
+        turn: 91,
         manual: [
             {
                 address: 0x04f3,
@@ -360,9 +377,10 @@ export const GAMES: MikroshaGame[] = [
     },
     { name: "iraq91" },
     { name: "kungfu" },
-    { name: "powerboat" },
+    { name: "powerboat", turn: 91 },
     {
         name: "ring",
+        turn: 84,
         manual: [
             {
                 address: 0x0580,
@@ -375,6 +393,7 @@ export const GAMES: MikroshaGame[] = [
     { name: "room" },
     {
         name: "runman",
+        turn: 84,
         manual: [
             {
                 address: 0x0ca2,
@@ -385,9 +404,10 @@ export const GAMES: MikroshaGame[] = [
         ],
     },
     { name: "samolet" },
-    { name: "speed" },
+    { name: "speed", turn: 84 },
     {
         name: "superalx",
+        turn: 84,
         manual: [
             {
                 address: 0x0614,
@@ -399,6 +419,7 @@ export const GAMES: MikroshaGame[] = [
     },
     {
         name: "blackwork",
+        turn: 84,
         manual: [
             {
                 address: 0x0fb6,
@@ -409,14 +430,16 @@ export const GAMES: MikroshaGame[] = [
         ],
     },
     { name: "gold" },
-    { name: "jump-fk" },
+    { name: "jump-fk", turn: 84 },
     { name: "peshera" },
     {
         name: "pit",
+        turn: 84,
         manual: [{ address: 0x0556, was: "CD D9 03", now: "CD tonebc", note: "задержка со звуком" }],
     },
     {
         name: "planeta",
+        turn: 84,
         // It scans the matrix through register pairs (STAX B, LDAX D), which
         // leaves no room for a call, so the arrow keys are read here.
         extra: `
@@ -724,6 +747,7 @@ unblast: pop psw
     },
     {
         name: "castle",
+        turn: 79,
         gated: true,
         extra: `${BLIP}
 pitch:  adi 1eh
@@ -759,9 +783,10 @@ boot:   lxi sp, 76cfh
     },
     {
         name: "wayhell",
+        turn: 79,
         gated: true,
         extra: `${BLIP}${SWEEP}
-; the period B000 -> 3000 in steps of 16, 72 ticks each: five waves, lower by 1/8
+; the period B000 -> 3000 in steps of 16, 72 ticks each: lower by 1/16
 rumble: push b
         push d
         lxi b, 0b000h
@@ -774,12 +799,12 @@ rumb1:  mov a, c
 rumb2:  di
 rumb3:  mov l, b
         mvi h, 0
-        mov d, h
-        mov e, l
         dad h
-        dad h
-        dad d
-rumb4:  dcx h
+rumb4:  dcx h           ; 40 ticks a turn
+        nop
+        nop
+        nop
+        nop
         mov a, h
         ora l
         jnz rumb4
@@ -787,7 +812,9 @@ rumb4:  dcx h
         rrc
         rrc
         rrc
-        ani 1fh
+        rrc
+        ani 0fh
+        inr a
         mov e, a
         mov a, b
         sub e
@@ -835,6 +862,7 @@ boot:   lxi sp, 76cfh
     },
     {
         name: "mirage91",
+        turn: 79,
         gated: true,
         extra: `${BLIP}${SWEEP}
 ; H is random: half a wave of H * 128 ticks, counted in calls 200 ticks apart
@@ -940,7 +968,7 @@ loop:   lxi sp, 76cfh
             },
         ],
     },
-    { name: "robo" },
+    { name: "robo", turn: 84 },
     {
         name: "rojer",
         extra: `
@@ -956,6 +984,7 @@ buzz:   lxi b, 1024
     },
     {
         name: "buble",
+        turn: 84,
         extra: `
 ; was CALL 02EF: 31 ticks a turn
 tone31: push h
@@ -981,6 +1010,7 @@ tone31: push h
     },
     {
         name: "looksharp",
+        turn: 84,
         extra: `${BLIP}
 ; was CALL 061B: 25245 ticks
 step:   push d
@@ -1002,6 +1032,7 @@ step:   push d
     },
     {
         name: "starrysky",
+        turn: 84,
         extra: BLIP,
         manual: [
             { address: 0x0ad1, was: "32 02 C0", now: "CD blip", note: SHORT },

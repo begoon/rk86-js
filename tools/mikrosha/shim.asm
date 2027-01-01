@@ -60,9 +60,13 @@ tonel:  push d
         pop d
         ret
 
-; was DCX D / MOV A, D / ORA E / JNZ: the same time, sounding at the period
+; was DCX D / MOV A, D / ORA E / JNZ: the same time, sounding at the period.
+; The DMA stops the CPU but never stopped the timer, so 128 ticks of the timer
+; are only 94 ticks of the program on the monitor's screen, and fewer on others:
+; port.ts puts the delay of the game's screen in place of TURN and STRETCH.
 tonede: push b
         push h
+        STRETCH
         lda period
         ora a
         jnz tone0
@@ -77,11 +81,12 @@ tone1:  mov a, l
         jmp tone2
 tone_lo: di
 tone2:  mov c, h
-tone3:  mvi b, 5
+        jmp tone6       ; the first turn is short: the speaker took its time
+tone3:  TURN
 tone4:  dcr b
         jnz tone4
-        mov a, e
-        sui 5
+tone6:  mov a, e
+        sui 4
         mov e, a
         jnc tone5
         mov a, d

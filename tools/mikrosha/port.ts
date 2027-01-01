@@ -43,8 +43,46 @@ const MVI_WINDOW = 64;
 
 const shim_source = readFileSync(join(import.meta.dir, "shim.asm"), "utf-8");
 
-function assemble_shim(origin: number, extra = ""): { code: number[]; labels: Record<string, number> } {
-    const source = `${shim_source}\n${extra}\n`;
+// What is left to the program of 128 ticks of the timer while the DMA fetches the screen: the
+// delay of a turn of tonede, which is 42 ticks without it, and the shift that lengthens the
+// count of turns (DE += DE >> stretch), as a turn is taken for 96 ticks.
+const TURNS = {
+    94: { delay: ["mvi b, 3"], stretch: 0 },
+    91: { delay: ["mvi b, 2", "mvi b, 2", "mov c, c"], stretch: 4 },
+    84: { delay: ["mvi b, 2", "mov c, c"], stretch: 3 },
+    79: { delay: ["mvi b, 2"], stretch: 2 },
+};
+
+const stretch_source = (shift: number): string => `
+        mov h, d
+        mov l, e
+        mvi b, ${shift}
+tone7:  mov a, h
+        ora a
+        rar
+        mov h, a
+        mov a, l
+        rar
+        mov l, a
+        dcr b
+        jnz tone7
+        dad d
+        jnc tone8
+        lxi h, 0ffffh
+tone8:  xchg`;
+
+function shim_for(turn: keyof typeof TURNS): string {
+    const { delay, stretch } = TURNS[turn];
+    return shim_source
+        .replace("        STRETCH\n", stretch ? `${stretch_source(stretch)}\n` : "")
+        .replace("tone3:  TURN", `tone3:  ${delay.join("\n        ")}`);
+}
+
+function assemble_shim(
+    origin: number,
+    { extra = "", turn = 94 }: MikroshaGame,
+): { code: number[]; labels: Record<string, number> } {
+    const source = `${shim_for(turn)}\n${extra}\n`;
     const names = [...source.matchAll(/^([a-z_0-9]+):/gm)].map((match) => match[1]);
     // The labels come back as a table of words at address 0.
     const table = names.map((label) => `        dw ${label}`).join("\n");
@@ -67,7 +105,7 @@ export function port(file: Uint8Array, game: MikroshaGame): Port {
     // Past the file's own end are the variables of the program, as zeros.
     const data = new Uint8Array(end - start + 1);
     data.set(file.subarray(4, 4 + Math.min(end, file_end) - start + 1));
-    const { code, labels } = assemble_shim(end + 1, game.extra);
+    const { code, labels } = assemble_shim(end + 1, game);
     const patches: Patch[] = [];
 
     const operand = (i: number): number => data[i] | (data[i + 1] << 8);
