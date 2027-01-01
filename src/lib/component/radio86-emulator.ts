@@ -7,8 +7,7 @@ import { DEFAULT_COLOR_MODE, programColorMode } from "../core/rk86_colors.js";
 import * as FileParser from "../core/rk86_file_parser.js";
 import { rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
-import type { SequenceAction } from "../core/rk86_keyboard_injector.js";
-import { convert_keyboard_sequence, monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
+import { KeyboardInjector, monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
 import type { Machine, MachineBuilder } from "../core/rk86_machine.js";
 import { Memory } from "../core/rk86_memory.js";
 import { Runner } from "../core/rk86_runner.js";
@@ -91,22 +90,21 @@ export class Radio86Emulator extends HTMLElement {
     private bootPromise?: Promise<Machine | undefined>;
     private programRequest = 0;
     private lastProgram?: FileParser.RK86File;
-    private pendingLaunch?: { run: () => void; delay: number };
-    private launchTimer?: ReturnType<typeof setTimeout>;
+    private injector?: KeyboardInjector;
     private _focusable = false;
     private releaseKeys = () => {
-        if (!this.pendingLaunch) this.machine?.keyboard.reset();
+        if (!this.injector?.pending) this.machine?.keyboard.reset();
         this.clearLightPenMarker();
     };
     // Tab moves focus on and Escape (not an RK key) reaches the page, e.g.
     // to close a dialog; every other key stays in a focused emulator.
     private static passThrough = (code: string) => code === "Tab" || code === "Escape";
     private keydown = (event: KeyboardEvent) => {
-        if (!this._focusable || !this.pendingLaunch) this.machine?.keyboard.onkeydown(event.code);
+        if (!this._focusable || !this.injector?.pending) this.machine?.keyboard.onkeydown(event.code);
         if (this._focusable && !Radio86Emulator.passThrough(event.code)) event.preventDefault();
     };
     private keyup = (event: KeyboardEvent) => {
-        if (!this._focusable || !this.pendingLaunch) this.machine?.keyboard.onkeyup(event.code);
+        if (!this._focusable || !this.injector?.pending) this.machine?.keyboard.onkeyup(event.code);
         if (this._focusable && !Radio86Emulator.passThrough(event.code)) event.preventDefault();
     };
 
@@ -182,7 +180,7 @@ export class Radio86Emulator extends HTMLElement {
 
     reset(): void {
         ++this.programRequest;
-        this.cancelLaunch();
+        this.injector?.cancel();
         this.machine?.reset();
         this.setPaused(false);
     }
@@ -202,7 +200,7 @@ export class Radio86Emulator extends HTMLElement {
     }
 
     private stopMachine(): void {
-        this.cancelLaunch();
+        this.injector?.cancel();
         this.clearLightPenMarker();
         this.machine?.screen.stop();
         clearTimeout(this.machine?.runner.execute_timer);
@@ -236,7 +234,7 @@ export class Radio86Emulator extends HTMLElement {
     };
 
     private placeProgram(machine: Machine, program: FileParser.RK86File, mode: Radio86Program["mode"]): void {
-        this.cancelLaunch();
+        this.injector?.cancel();
         machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
         machine.memory.load_file(program);
         // Return to the monitor so Load can safely replace a running program.
@@ -244,48 +242,11 @@ export class Radio86Emulator extends HTMLElement {
         machine.pause(false);
         if (mode === "run") {
             // Give the monitor time to reach its prompt before entering G.
-            this.injectCommands(machine.keyboard, [
+            this.injector?.inject([
                 { keys: [], duration: 500, action: "pause" },
                 ...monitor_go_sequence(program.entry),
             ]);
         }
-    }
-
-    private cancelLaunch(): void {
-        if (!this.pendingLaunch) return;
-        clearTimeout(this.launchTimer);
-        this.launchTimer = undefined;
-        this.pendingLaunch = undefined;
-        this.machine?.keyboard.reset();
-    }
-
-    private scheduleLaunch(run: () => void, delay: number): void {
-        this.pendingLaunch = { run, delay };
-        this.resumeLaunch();
-    }
-
-    private resumeLaunch(): void {
-        const launch = this.pendingLaunch;
-        if (!launch || this.paused || this.launchTimer !== undefined) return;
-        this.launchTimer = setTimeout(() => {
-            this.launchTimer = undefined;
-            this.pendingLaunch = undefined;
-            launch.run();
-        }, launch.delay);
-    }
-
-    private injectCommands(keyboard: Keyboard, commands: SequenceAction[]): void {
-        const queue = convert_keyboard_sequence(commands);
-        const advance = (index: number) => {
-            const step = queue[index];
-            if (!step) return;
-            if (step.action !== "pause" && Array.isArray(step.keys)) {
-                const send = step.action === "down" ? keyboard.onkeydown : keyboard.onkeyup;
-                step.keys.forEach((key) => send(String(key)));
-            }
-            if (index + 1 < queue.length) this.scheduleLaunch(() => advance(index + 1), +step.duration);
-        };
-        advance(0);
     }
 
     private async boot(canvas: HTMLCanvasElement, file?: string | null): Promise<Machine | undefined> {
@@ -313,6 +274,8 @@ export class Radio86Emulator extends HTMLElement {
         machine.screen = new Screen(machine);
         machine.tape = new Tape(machine);
         machine.runner = new Runner(machine);
+        const injector = new KeyboardInjector(keyboard, machine.runner);
+        this.injector = injector;
         machine.reset = () => {
             keyboard.reset();
             machine.cpu.jump(machine.memory.profile.boot_address);
@@ -323,13 +286,6 @@ export class Radio86Emulator extends HTMLElement {
         };
         machine.pause = (paused: boolean) => {
             machine.runner.paused = paused;
-            if (machine !== this.machine) return;
-            if (paused) {
-                clearTimeout(this.launchTimer);
-                this.launchTimer = undefined;
-            } else {
-                this.resumeLaunch();
-            }
         };
 
         machine.memory.update_ruslat = machine.ui.update_ruslat;
@@ -354,7 +310,7 @@ export class Radio86Emulator extends HTMLElement {
             if (content) {
                 const { ok, json } = FileParser.parse(content);
                 if (ok) {
-                    rk86_snapshot_restore(json, machine, (commands) => this.injectCommands(keyboard, commands));
+                    rk86_snapshot_restore(json, machine, (commands) => injector.inject(commands));
                 } else {
                     program = FileParser.parse_rk86_binary(file, content);
                     machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
@@ -365,13 +321,13 @@ export class Radio86Emulator extends HTMLElement {
         }
 
         machine.screen.start(new CanvasRenderer(this.showLightPenMarker));
-        machine.runner.execute();
+        machine.runner.execute({ on_batch_complete: () => injector.tick() });
 
         if (program) {
             // Start it as the emulator does, with the monitor's G command:
             // a direct jump leaves the monitor mid-prompt with inconsistent
             // keyboard state, which breaks programs like ALIAZ1.
-            this.injectCommands(keyboard, [
+            injector.inject([
                 { keys: [], duration: 500, action: "pause" },
                 ...monitor_go_sequence(program.entry),
             ]);

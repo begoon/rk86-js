@@ -7,7 +7,7 @@ import * as FileParser from "../core/rk86_file_parser.js";
 import { rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
 import type { SequenceAction } from "../core/rk86_keyboard_injector.js";
-import { convert_keyboard_sequence, monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
+import { KeyboardInjector, monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
 import type { Machine, MachineBuilder } from "../core/rk86_machine.js";
 import { Memory } from "../core/rk86_memory.js";
 import { Runner } from "../core/rk86_runner.js";
@@ -385,20 +385,6 @@ function parseAndPlaceFile(
     machine.ui.refreshDebugger?.();
 }
 
-function command_injector(keyboard: Keyboard, sequence: SequenceAction[], i: number): void {
-    if (i >= sequence.length) return;
-    const { keys, duration, action } = sequence[i];
-    const call = action === "down" ? keyboard.onkeydown : keyboard.onkeyup;
-    if (action !== "pause") {
-        if (Array.isArray(keys)) {
-            keys.forEach((key) => call(translate_key(key)));
-        } else {
-            call(translate_key(keys));
-        }
-    }
-    setTimeout(() => command_injector(keyboard, sequence, i + 1), +duration);
-}
-
 export interface HostCallbacks {
     canvas: HTMLCanvasElement;
     onkeydown: (handler: (code: string) => void) => void;
@@ -457,9 +443,10 @@ export async function main(host: HostCallbacks) {
 
     machine.memory.update_ruslat = machine.ui.update_ruslat;
 
+    const keyboard_injector = new KeyboardInjector(keyboard, machine.runner, translate_key);
+
     function simulate_keyboard(commands: SequenceAction[]): void {
-        const queue = convert_keyboard_sequence(commands);
-        command_injector(keyboard, queue, 0);
+        keyboard_injector.inject(commands);
     }
 
     async function loadAutoexecFile(name: string): Promise<void> {
@@ -556,6 +543,7 @@ export async function main(host: HostCallbacks) {
             machine.ui.openDebugger?.();
             return true;
         },
+        on_batch_complete: () => keyboard_injector.tick(),
     });
 
     if ((auto_run || handoff_url) && ui.selectedFile) {
@@ -563,10 +551,15 @@ export async function main(host: HostCallbacks) {
         // "Run" button) instead of cpu.jump, so the monitor is at a clean
         // prompt and keyboard state is consistent — otherwise programs like
         // ALIAZ1 inherit stale state and misbehave.
-        setTimeout(() => machine.runLoadedFile(), 500);
+        // The pause lets the monitor reach its prompt.
+        simulate_keyboard([
+            { keys: [], duration: 500, action: "pause" },
+            ...monitor_go_sequence(ui.selectedFile.entry),
+        ]);
     }
 
     function reset() {
+        keyboard_injector.cancel();
         machine.keyboard.reset();
         machine.cpu.jump(machine.memory.profile.boot_address);
     }

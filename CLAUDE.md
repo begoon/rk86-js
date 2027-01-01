@@ -491,6 +491,11 @@ on every build/dev.
   rather than `cpu.jump` — the direct jump leaves the monitor mid-
   prompt-loop with inconsistent keyboard state that broke programs
   like ALIAZ1.
+  The keys are typed by `KeyboardInjector` (`rk86_keyboard_injector.ts`,
+  shared with the web component) on CPU ticks, from `on_batch_complete`:
+  wall-clock timers lose keys in a background tab, where the CPU runs
+  much slower than real time. A new sequence replaces an unfinished one,
+  and a reset cancels it.
 - Deterministic execution: `runner.execute()` is a wall-clock-paced
   «fair»-scheduler — each `setTimeout(0)` quantum runs CPU for at
   most `dt_ms × (FREQ / 1000)` ticks (i.e. real-time pacing at
