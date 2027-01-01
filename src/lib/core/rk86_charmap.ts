@@ -20,7 +20,7 @@ const charMap: Record<number, string> = {
     0x0b /* ↑ arrow up  */: "↑",
     0x0c /* empty       */: " ",
     0x0d /* empty       */: " ",
-    0x0e /* ◀ arrow left*/: "◀",
+    0x0e /* ▶ arrow rght*/: "▶",
     0x0f /* ▼ arrow down*/: "▼",
     0x10 /* ▖ bot-left  */: "▖",
     0x11 /* ▌ left-half */: "▌",
@@ -35,7 +35,7 @@ const charMap: Record<number, string> = {
     0x1a /* empty       */: " ",
     0x1b /* │ vert line */: "│",
     0x1c /* ─ horiz line*/: "─",
-    0x1d /* ▶ arrow rght*/: "▶",
+    0x1d /* ◀ arrow left*/: "◀",
     0x1e /* ⌐ connector */: "⌐",
     0x1f /* empty       */: " ",
 

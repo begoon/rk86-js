@@ -4,8 +4,8 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color
 
 
           ↑ - ПОВОРОТ
-          ◀ - ВПРАВО     ▐                          ▌
-          ▶ - ВЛЕВО      ▐                          ▌
+          ▶ - ВПРАВО     ▐                          ▌
+          ◀ - ВЛЕВО      ▐                          ▌
           ПРОБЕЛ - ВНИЗ  ▐                          ▌
                          ▐                          ▌
                          ▐                          ▌

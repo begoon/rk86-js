@@ -26,6 +26,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 45,23 col
 
 
 
-        ◀-КУЧА      СКОЛЬКО БЕРЕТЕ ?      ВК-КОНЕЦ      ПС-СМЕНА ИГРЫ
+        ▶-КУЧА      СКОЛЬКО БЕРЕТЕ ?      ВК-КОНЕЦ      ПС-СМЕНА ИГРЫ
 
 

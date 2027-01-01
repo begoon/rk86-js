@@ -10,7 +10,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 colo
    XXXXX            X                         X                  X
    XXXXXXXXXXXXXXXXX                           XXXXXXXXXXXXXXXXXXX
    XXXXX                                                         X
-   XXXXX                  ▶             ◀                        X
+   XXXXX                  ◀             ▶                        X
    XXXXX                         █                               X
    XXXXXXXXX     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX       XXXXXXXXXX
    XXXXX                                                         X
@@ -18,11 +18,11 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 colo
    XXXXX                                                         X
    XXXXX                                                         X
    XXXXXXXXXXXХХХXXXXXXXXXXXXX        XXXXXXXXХХХXXXXXXXXXXXXXXXXX
-   X ▼▶-▶-▶-▶-▶           XXX         XXX                        X
+   X ▼◀-◀-◀-◀-◀           XXX         XXX                        X
    X ▼   ДЛЯ  ↑         XXX        XXX                           X
    X ▼        ↑      XXX        XXX   ⌐              ⌐           X
    X ▼ДУРАКОВ ↑   XXX        XXX          ⌐       ⌐        ⌐     X
-   X ▼◀-◀-◀-◀-◀XXX        XXX ⌐                                  X
+   X ▼▶-▶-▶-▶-▶XXX        XXX ⌐                                  X
    XXXXX    XXX        XXX                               ⌐       X
    XXXXX XXX        XXX                              ⌐           X
    XXXXXX        XXX   ⌐   ДЛЯ ПОЛН                  ⌐           X

@@ -25,7 +25,7 @@ screen 78x35 char_height 8 underline 7 transparent 0 base 6000 cursor 128,128 co
         ▚                                                              ▚
         ▚                                                              ▚
         ▚ ──────────────────────────────────────────────────────────── ▚
-        ▚ [↑▼]-SELECT ROOM [◀]-START [▶]-EXIT   ROOM:A  HI-SCORE:00000 ▚
+        ▚ [↑▼]-SELECT ROOM [▶]-START [◀]-EXIT   ROOM:A  HI-SCORE:00000 ▚
         ▚ ──────────────────────────────────────────────────────────── ▚
         ▚           CLEVER HANDS SOFTWARE (C) 1988,1989 V.2            ▚
         ▚ ──────────────────────────────────────────────────────────── ▚

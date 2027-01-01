@@ -5,7 +5,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 71,27 col
     ! ====================================================================!
     ! XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX!
     ! XXXXXXXXXXXXXXXXXXXXXOOOOOOXXXOOXXXOOXXXOOXXXXXXXXXXXXX             !
-    ! XXXXXXXXXXXXXXXXXXXXXOXXXXXXXOXXOXOXXOXOXXOXXXXXXXXXXX       ▶      !
+    ! XXXXXXXXXXXXXXXXXXXXXOXXXXXXXOXXOXOXXOXOXXOXXXXXXXXXXX       ◀      !
     ! ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄XXXXXOOOOOOXXOXXOXXXOXXOXXOXXXXXXXXXX               !
     !                 ▄XXXXOXXXXXOXOOOOXOXXOXOOOOXXXXXXXXX                !
     !                  ▄XXXOOOOOOXXOXXOXXOOXXOXXOXXXXXXX                  !
@@ -14,17 +14,17 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 71,27 col
     !                                                                     !
     !                                                                     !
     !                                                                     !
-    !                                                     ▶               !
+    !                                                     ◀               !
     !                                                                     !
     !                                                                     !
     !                                                                  @  !
     !                    ──────────────────────────────                @  !
     !                   ─XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX                @  !
-    !                  ─XXXXXX        XXX XXXXXXXXXXXXXXX    ▶        ▶   !
+    !                  ─XXXXXX        XXX XXXXXXXXXXXXXXX    ◀        ◀   !
     !                 ─XXXXXXX XXXXXXXXX  XXXXXXXXXXXXXXXX                !
-    ! ────────────────XXXXXXXX       XXXX XXXXXXXXXXXXXXXX         ▶      !
+    ! ────────────────XXXXXXXX       XXXX XXXXXXXXXXXXXXXX         ◀      !
     ! XXXXXXXXXXXXXXXXXXXXXXXX XXXXXXXXXX XXXXXXXXXXXXXXXXXX              !
-    ! XXXXXXXXXXXXXXXXXXXXXXXX        XXX XXXXXXXXXXXXXXXXXXX         ▶   !
+    ! XXXXXXXXXXXXXXXXXXXXXXXX        XXX XXXXXXXXXXXXXXXXXXX         ◀   !
     ! XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX!
     ! ====================================================================!
 

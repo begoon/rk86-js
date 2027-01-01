@@ -15,9 +15,9 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 25,26 col
                             █    █  █ █  █ █  █ █  █
                             █     ██  █  █ █  █ █  █
 
-                             УПРАВЛЕНИЕ: ◀ - ВПРАВО
+                             УПРАВЛЕНИЕ: ▶ - ВПРАВО
 
-                                         ▶ - ВЛЕВО
+                                         ◀ - ВЛЕВО
 
                                          ↑ - ГАЗ
 

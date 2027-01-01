@@ -27,7 +27,7 @@ screen 78x38 char_height 8 underline 7 transparent 1 base 76D0 cursor 44,23 colo
                   #   #  # # # # # # # # # # #  #   #
                   █   █  █ █ █ █ █ █ █ █ █ █ █  █   █
            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-              "▶─" OR "F3" - YOU LEFT        "─◀" OR "F5" - YOU RIGHT
+              "◀─" OR "F3" - YOU LEFT        "─▶" OR "F5" - YOU RIGHT
 
 
 
