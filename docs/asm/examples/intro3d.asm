@@ -5683,7 +5683,10 @@ draw_picture_part:
             jnz @row
             ret
 
-plan_column equ 69
+; Телевизор показывает не все 78 колонок, на одном видны только 8-73.
+; Панель и план стоят в 9-69, а стены могут уходить за край.
+plan_column equ 62
+face_column equ 36
 ; План и мигающая точка игрока на нём.
 draw_plan:
             lda player_y + 1        ; обновить только три строки вокруг точки
@@ -5782,20 +5785,20 @@ maze_panel:
             jmp maze_numbers
 @half:
             push h
-            mvi b, plan_column - 1
+            mvi b, row_len
 @line:
             mvi m, 03h
             inx h
             dcr b
             jnz @line
             pop h
-            lxi d, row_len + 30
+            lxi d, row_len + face_column
             dad d
             push h
             lxi d, face_art
             call draw_picture
             pop h
-            lxi d, plan_column - 30 - row_len
+            lxi d, plan_column - face_column - row_len
             dad d
             lxi d, d_mini - 2       ; план: 8 x 8 клеток
             mvi a, 8
@@ -5805,11 +5808,11 @@ maze_panel:
 maze_numbers:
             lda ammo
             lxi h, number_text
-            mvi m, 18
+            mvi m, 23
             call @number
             lda frags
             lxi h, number_text
-            mvi m, 50
+            mvi m, 52
 @number:
             inx h
             mvi b, '0' - 1
@@ -6629,14 +6632,14 @@ text_level: db 34, "urowenx 1", 0
 ; ТРАССИРОВКА ЛУЧЕЙ, ТЕКСТУРЫ, МОНСТРЫ
 text_level_2: db 21, "trassirowka lu~ej, tekstury, monstry", 0
 ; ЗДОРОВЬЕ
-text_health: db 3, "zdorowxe", 0
-text_hundred: db 5, "100%", 0
+text_health: db 9, "zdorowxe", 0
+text_hundred: db 11, "100%", 0
 ; ПАТРОНЫ
-text_ammo:  db 16, "patrony", 0
+text_ammo:  db 21, "patrony", 0
 ; ФРАГИ
-text_frags: db 48, "fragi", 0
+text_frags: db 50, "fragi", 0
 ; СТРЕЛКИ, ПРОБЕЛ: ИГРАЙ САМ
-text_keys:  db 3, "strelki, probel: igraj sam", 0
+text_keys:  db 9, "strelki, probel: igraj sam", 0
 number_text: db 0, 0, 0, 0
 
 ; МЯЧ: ПРИВЕТ АМИГЕ ИЗ 1984 ГОДА
