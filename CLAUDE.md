@@ -240,6 +240,12 @@ on every build/dev.
 - `static/files/fanat.rk` (the game «ФАНАТ») is built the same way in
   begoon/fanat: copy the new `fanat.rk`, update the version in
   `static/catalog/fanat.rk/info.md` and run `just screens-update fanat.rk`.
+- Games ported from the Mikrosha (`boks.rk`, `caches.rk`, … — the list is
+  `tools/mikrosha/games.ts`) are built from `tools/mikrosha/originals/*.rkm`
+  by `bun tools/build_mikrosha.ts`; `port.ts` moves the ports and monitor
+  calls, `shim.asm` is the appended keyboard, sound and random-number code.
+  Don't edit those `.rk` by hand; `--patches` prints the tables for
+  `PATCHES.md`.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.

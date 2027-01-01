@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base 76D0 cursor 68,24 color color1 ready 1
+
+
+
+        ────────────────────────────────────────────────────────────────
+        ▌OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOO                               ─     OOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOO   █   █  ██  █  █ █  █ ████ █   █   OOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOO    █ █  █  █ █ █  █ █  █    █  ██   OOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOO     █   █  █ ██   ██   ██   █ █ █   OOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOO    █ █  █  █ █ ██ █ ██ █    ██  █   OOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOO   █   █  ██  █  █ █  █ ████ █   █   OOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOO                                     OOOOOOOOOOOO▐
+        ▌OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO▐
+        ▌──────────────────────────────────────────────────────────────▐
+        ▌                                !                             ▐
+        ▌ УПРАВЛЕНИЕ:  ИГРОК 1  ИГРОК 2  !  *** МОСКВА 1988 (КZ) ***   ▐
+        ▌                                !                             ▐
+        ▌ ВВЕРХ  - - - -  "R" - - -  УК  !  ПЕРВОЕ ВБРАСЫВАНИЕ ПРО -   ▐
+        ▌ ВНИЗ - - - - -  " " - - -  УК  !  ИЗВОДИТ КОМАНДА N1,        ▐
+        ▌ ВПРАВО - - - -  "O" - - -  УК  !  ОСТАЛЬНЫЕ - КОМАНДА ПРО-   ▐
+        ▌ ВЛЕВО  - - - -  "P" - - -  УК  !  ПУСТИВШАЯ ШАЙБУ.           ▐
+        ▌ ПОВОРОТ  - - -  "Q" - - - "/"  !                             ▐
+        ▌ ВБРАСЫВАНИЕ  -  "F" - - - "."  !                             ▐
+        ▌                                !                             ▐
+        ▌ КЛАВИШИ УК - УПРАВЛ. КУРСОРОМ  !  **** НАЖМИТЕ - <ВК> ****   ▐
+        ▌                                !                             ▐
+        ────────────────────────────────────────────────────────────────
+
+
+
