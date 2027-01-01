@@ -172,4 +172,59 @@ keyup1: call 0f812h
         name: "tank",
         manual: [{ address: 0x0643, was: "CD 4B 06", now: "CD tonebc", note: "задержка со звуком" }],
     },
+    {
+        name: "richi",
+        extra: `
+; was CALL FD24: prints A
+putc:   mov c, a
+        jmp 0f809h
+prompt: db "->", 0
+; B0 stops the timer: the game without sound
+mode:   db 0b6h
+; a piece is taken: 255 turns of the loop at 11D6, 155 ticks each
+taken:  push d
+        lxi d, 1645
+        lda mode
+        cpi 0b0h
+        jz taken1
+        mvi a, 1
+        sta period
+        call tonede
+        pop d
+        ret
+taken1: dcx d
+        mov a, d
+        ora e
+        jnz taken1
+        pop d
+        ret
+; one bit of the recorded sound
+voice:  push psw
+        lda mode
+        cpi 0b0h
+        jz voice1
+        pop psw
+        jmp gate
+voice1: pop psw
+        ret`,
+        manual: [
+            { address: 0x005c, was: "32 08 76", now: "00 00 00", note: "ячейка МОНИТОРа Микроши" },
+            {
+                address: 0x0944,
+                was: "FE 25 CA 1B 11",
+                now: "FE 26 CC 1B 11",
+                note: "ошибка игры: «*» не съедала «&»",
+            },
+            { address: 0x11d3, was: "C5 06 FF", now: "C3 taken", note: "звук: фишка съедена" },
+            { address: 0x156d, was: "32 03 D8", now: "32 mode", note: "без звука" },
+            { address: 0x1575, was: "32 03 D8", now: "32 mode", note: "со звуком" },
+            { address: 0x1876, was: "21 1B FD", now: "21 prompt", note: "приглашение МОНИТОРа" },
+            ...[0x18ce, 0x18df].map((address) => ({
+                address,
+                was: "32 02 C0",
+                now: "CD voice",
+                note: "звук победы",
+            })),
+        ],
+    },
 ];

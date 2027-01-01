@@ -325,6 +325,9 @@
         "tank1313.rk": {
             "input": "*4000,!,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,!,KeyK,*800,!"
         },
+        "richi.rk": {
+            "input": "*3200,KeyL,*900,KeyL,*900,KeyL,*900,!,KeyY,*1800,!,KeyL,*900,KeyL,*1500,Space,*400,Shift+Digit3,*500,Space,*400,Shift+Digit4,*500,Space,*400,Shift+Semicolon,*500,Space,*400,Shift+Digit6,*700,!"
+        },
         "intro3d.rk": {
             "shots": [
                 3,

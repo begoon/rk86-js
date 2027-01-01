@@ -127,6 +127,8 @@ export function port(file: Uint8Array, game: MikroshaGame): Port {
             } else continue;
         } else if (BRANCHES.includes(opcode) && address === 0xfeea) {
             put(i, moved(uses_random ? labels.key : 0xf81b), "код клавиши");
+        } else if (BRANCHES.includes(opcode) && address === 0xfd24) {
+            put(i, moved(labels.putc), "вывод символа из A");
         } else if (BRANCHES.includes(opcode) && address === 0xf89d) {
             put(i, moved(0xf86c), "выход в МОНИТОР");
         } else continue;
