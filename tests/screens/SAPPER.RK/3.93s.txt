@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
 
 
 
@@ -18,7 +18,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 colo
         РОВАННЫЙ УЧАСТОК. ПРИ ЭТОМ  В  ОТКРЫТЫХ  КЛЕТКАХ
         УКАЗЫВАЕТСЯ КОЛИЧЕСТВО МИН В СОСЕДНИХ (1..8). ВЫ
         МОЖЕТЕ ДЛЯ СЕБЯ СТАВИТЬ МЕТКИ В МЕСТАХ ПРЕДПОЛА-
-        МОЖЕТЕ ДЛЯ СЕБЯ СТАВИТЬ МЕТКИ В МЕСТАХ ПРЕДПОЛА-
         ГАЕМОГО НАХОЖДЕНИЯ МИН И КОНТРОЛИРОВАТЬ ИХ КОЛИ-
         ЧЕСТВО. ИГРА ЗАКАНЧИВАЕТСЯ ПОБЕДОЙ, ЕСЛИ ВЫ  ОТ-
         КРОЕТЕ ВСЕ НЕЗАМИНИРОВАННЫЕ КЛЕТКИ, И  ПОРАЖЕНИ-
@@ -27,5 +26,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 colo
 
           (C) COPYRIGHT ПЫХОНИН В.А. С. Б.БОЛДИНО 1995
 
+                      26-27 ЯНВАРЯ 1995 Г.
 
 

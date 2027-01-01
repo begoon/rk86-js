@@ -922,12 +922,7 @@
             ]
         },
         "SAPPER.RK": {
-            "input": "*2000,Space,*1000,ArrowDown,ArrowDown,ArrowDown,ArrowDown,ArrowDown,ArrowRight,ArrowRight,ArrowRight,ArrowRight,Space,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,ArrowLeft,Space,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,Space",
-            "shots": [
-                3,
-                6,
-                9
-            ]
+            "input": "*2620,!,Space,*1200,Space,*500,!,F3,*200,ArrowUp,ArrowUp,ArrowUp,F3,*400,!"
         },
         "SHAHMATY.RK": {
             "input": "*1500,KeyN,*500,KeyR,KeyU,KeyN,Enter",
