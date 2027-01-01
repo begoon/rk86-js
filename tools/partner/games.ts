@@ -31,11 +31,16 @@ export interface PartnerGame {
     card?: {
         // Where the program keeps the card's font.
         font: number;
+        // Where the tables go, when the program needs the start of that place.
+        tables?: number;
         // Tiles that look better than their lit quarters.
         bank0?: Tiles;
         bank1?: Tiles;
         // MOV M, A and MVI M instructions that draw.
         draws?: number[];
+        // The game's variables lie where the picture is: LDA, STA, LHLD and SHLD in
+        // these runs of code that use addresses from..to get them moved by `by`.
+        cells?: { code: [number, number][]; from: number; to: number; by: number };
         // The game plays notes through the card's ROM.
         sound?: Sound;
         // i8080 code for this game only, assembled after shim.asm.
@@ -62,6 +67,192 @@ vectors: mvi a, 0c3h
         lxi h, puti
         shld 11h
         ret
+`;
+
+// What RST 1 calls in such games.
+const GUARD = `
+; The game puts some enemies off the screen, and on the RK the VG75 is there
+guard:  push psw
+        mov a, h
+        ora a
+        jm guard1
+        pop psw
+        jmp put
+guard1: pop psw
+        ret
+`;
+
+// Prints a string on the game's own screen, where the Partner's monitor would have
+// put it: its text starts 5 columns further left than on the RK, and a string may
+// have attributes in it.
+const PRINT = `
+HOME    equ 77bdh
+print:  mov a, m
+        inx h
+        ora a
+        rz
+        push b
+        push d
+        push h
+        lhld cursor
+        call print1
+        shld cursor
+        pop h
+        pop d
+        pop b
+        jmp print
+print1: cpi 1fh
+        jz cls
+        cpi 7
+        jz bell
+        cpi 1bh
+        jz print6
+        cpi 0dh
+        jz print4
+        cpi 0ah
+        jz print3
+        cpi 1ah
+        jz print3
+        cpi 19h
+        jz print7
+        cpi 0ch
+        jz print2
+        cpi 8
+        jz print8
+        cpi 18h
+        jz print9
+        cpi 20h         ; a space is stored as 0
+        jnz print12
+        xra a
+print12: mov m, a
+print9: inx h
+        ret
+bell:   mvi c, 7
+        jmp 0f809h
+print8: dcx h
+        ret
+print2: lxi h, HOME
+        ret
+print3: push b
+        lxi b, 78
+        dad b
+        pop b
+        ret
+print7: push b
+        lxi b, -78
+        dad b
+        pop b
+        ret
+; the start of the line: the last one that is not after the cursor
+print4: xchg
+        lxi h, HOME - 3
+        lxi b, 78
+print5: dad b
+        mov a, e
+        sub l
+        mov a, d
+        sbb h
+        jnc print5
+        lxi b, -75
+        dad b
+        ret
+; 1B 59, line + 20, column + 20; after 1B the monitor skips any other character
+print6: pop d           ; DE = the return address, the string is under it
+        xthl
+        mov a, m
+        inx h
+        cpi 59h
+        jz print13
+        xthl
+        push d
+        ret
+print13:
+        mov b, m
+        inx h
+        mov c, m
+        inx h
+        xthl
+        push d
+        push b
+        mov a, b
+        sui 20h
+        cpi 25          ; there are 25 lines
+        jc print14
+        mvi a, 24
+print14: lxi h, HOME
+        lxi d, 78
+        ora a
+        jz print11
+print10: dad d
+        dcr a
+        jnz print10
+print11: pop b
+        mov a, c
+        sui 20h
+        mov e, a
+        dad d
+        ret
+; clears all but the first cell, which has the attribute of the screen
+cls:    push b
+        lxi h, SHADOW + 1
+        lxi b, 78 * 30 - 1
+cls1:   mvi m, 0
+        inx h
+        dcx b
+        mov a, b
+        ora c
+        jnz cls1
+        pop b
+        lxi h, SHADOW
+        mov a, m
+        ora a
+        jnz cls2
+        mvi m, 8ch
+cls2:   lxi h, HOME
+        shld cursor
+        ret
+cursor: dw HOME
+`;
+
+// Was CALL F809: prints C there. A line has 64 columns.
+const PRINT_C = `
+printc: push h
+        push d
+        push b
+        push psw
+        lhld cursor
+        mov a, c
+        cpi 7
+        jz printc5
+        push h
+        call print1
+        pop d
+        inx d
+        mov a, l
+        cmp e
+        jnz printc4
+        lda column
+        inr a
+        cpi 64
+        jnz printc1
+        lxi d, 78 - 64
+        dad d
+        xra a
+printc1: sta column
+printc2: shld cursor
+printc3: pop psw
+        pop b
+        pop d
+        pop h
+        ret
+printc4: mov a, c
+        cpi 0ah
+        jz printc2
+        xra a
+        jmp printc1
+printc5: call 0f809h
+        jmp printc3
+column: db 0
 `;
 
 export const GAMES: PartnerGame[] = [
@@ -667,16 +858,7 @@ init:   lxi sp, 76cdh
         call 0f809h
         call start
         jmp 1160h
-; The game puts some enemies off the screen, and on the RK the VG75 is there
-guard:  push psw
-        mov a, h
-        ora a
-        jm guard1
-        pop psw
-        jmp put
-guard1: pop psw
-        ret
-title:  mvi a, BANK1
+${GUARD}title:  mvi a, BANK1
         call setbank
         mvi a, 90h
         sta SHADOW
@@ -830,6 +1012,1364 @@ status1: mov a, m
             { address: 0x27cc, was: "32 D2 7F", now: "CD reload", note: "запас пуль и ракет" },
             { address: 0x28e6, was: "32 B5 7F", now: "CD life", note: "число жизней" },
             { address: 0x2927, was: "32 D2 7F", now: "CD reload", note: "запас пуль и ракет" },
+        ],
+    },
+    {
+        name: "batty",
+        format: "bip",
+        card: {
+            font: 0x015b,
+            // the card tells the bricks apart by colour
+            bank0: {
+                "31": "06 17 11", // the bat
+                "34": "17 11 5b 5d 23 23 03 03 3d 3d 26 26",
+                "40": "3c 3e 3c 3e 3c 3e 3c 3e 3c 3e 3c 3e 3c 3e 3c 3e",
+                "60": "04 17 17 10 00 00 02 12 06 01", // the alien
+                "70": "11 06", // its bomb
+            },
+            draws: [
+                0x1273, 0x1278, 0x127f, 0x1289, 0x128c, 0x128f, 0x1292, 0x1295, 0x1298, 0x129b, 0x129e, 0x12a1, 0x12a4,
+                0x12b0, 0x12f2, 0x12f5, 0x12fc, 0x12ff, 0x1334, 0x1337, 0x1344, 0x1347, 0x1357, 0x135a, 0x14c2, 0x14c5,
+                0x14cb, 0x14ce, 0x14d4, 0x14d7, 0x1538, 0x153b, 0x16f0, 0x16f3, 0x16f6, 0x16f9, 0x16ff, 0x1702, 0x1705,
+                0x1708, 0x1749, 0x174c, 0x174f, 0x1752, 0x1758, 0x175b, 0x175e, 0x1761, 0x17d7, 0x17da, 0x1809, 0x180e,
+            ],
+            cells: {
+                code: [
+                    [0x1160, 0x13ac],
+                    [0x13e3, 0x189b],
+                ],
+                from: 0x7400,
+                to: 0x7551,
+                by: -0x0a00,
+            },
+            extra: `${VECTORS}
+init:   call vectors
+        call start
+        jmp 1160h
+; attributes of a string go to the screen, the monitor would take them for commands
+text:   mov a, m
+        ora a
+        rz
+        mov c, a
+        jm text1
+        cpi 1fh
+        jz text2
+        call 0f809h
+        inx h
+        jmp text
+text1:  push h
+        lhld 7600h      ; the cursor
+        push h
+        push b
+        mvi c, 20h
+        call 0f809h
+        pop b
+        pop h
+        mov m, c
+        pop h
+        inx h
+        jmp text
+text2:  call clear
+        inx h
+        jmp text
+clear:  call 0f809h
+        mvi a, 8ch
+        sta SHADOW
+        ret
+shown:  call text
+        jmp sync
+typed:  call 0f809h
+        jmp sync
+wait:   call sync
+        jmp 0f803h
+
+; the floor: cells of it that have changed
+floor:  lxi h, 7f0dh
+        lda 125ch
+floor1: cmp m
+        cnz put
+        inx h
+        mov a, l
+        cpi 4dh
+        lda 125ch
+        jnz floor1
+        ret
+
+; lives and score
+status: call 1552h
+        push h
+        push d          ; the ball
+        push b
+        lxi h, 77c4h
+        lxi d, 77c4h + PICTURE - SHADOW
+        mvi b, 56
+status1: mov a, m
+        stax d
+        inx h
+        inx d
+        dcr b
+        jnz status1
+        pop b
+        pop d
+        pop h
+        ret
+
+; was CALL F7AB, note 0 for 9 ms: a third of a turn at 39 Hz
+click:  ei
+        lxi d, 136
+        call pause
+        di
+        ret
+`,
+        },
+        manual: [
+            DROP_LOADER,
+            { address: 0x1169, was: "11 A0 01", now: "11 60 01", note: "длина шага" },
+            { address: 0x116c, was: "CD 2A F8", now: "CD pause", note: "задержка" },
+            { address: 0x1179, was: "CD AB F7", now: "00 00 00", note: "без платы" },
+            { address: 0x118d, was: "CD AB F7", now: "00 00 00", note: "без платы" },
+            { address: 0x1192, was: "CD 09 F8", now: "CD clear", note: "очистка экрана" },
+            { address: 0x117f, was: "CD 03 F8", now: "CD wait", note: "заставка" },
+            { address: 0x11d3, was: "21 AD 13", now: "21 B2 13", note: "экран РК на 5 знаков правее" },
+            { address: 0x11d6, was: "CD 18 F8", now: "CD shown", note: "первый кадр" },
+            { address: 0x1207, was: "CD 52 15", now: "CD status", note: "строка счёта" },
+            { address: 0x1219, was: "CD 18 F8", now: "CD text", note: "заставка" },
+            { address: 0x1258, was: "21 0D 7F", now: "C3 floor", note: "пол" },
+            { address: 0x1457, was: "CD AB F7", now: "CD click", note: "звук" },
+            ...[0x1844, 0x186c, 0x187d, 0x1883, 0x1889].map((address) => ({
+                address,
+                was: "CD 18 F8",
+                now: "CD text",
+                note: "надписи",
+            })),
+            ...[0x184d, 0x186f, 0x188c].map((address) => ({
+                address,
+                was: "CD 03 F8",
+                now: "CD wait",
+                note: "надписи",
+            })),
+        ],
+    },
+    {
+        name: "sherif",
+        format: "bip",
+        card: {
+            font: 0x015b,
+            bank0: {
+                "08": "00 07 17 01 12 17 17 05 01 17 17 02 04 11 06 10", // the sheriff looks right
+                "18": "03 02 01 02 01 03 01 03", // jumps, takes a step
+                "21": "17 07",
+                "23": "16 15", // balls
+                "28": "3d 3d 3d 02", // ladders; a step
+                "2C": "02 17 13 00 12 17 17 05 01 17 17 02 04 11 06 10", // the sheriff looks left
+                "3C": "02 03 03 01 02 01 01 02",
+                "44": "16 15 16 15",
+                "48": "00 00 53 43 4f 52 45 3a 00", // small letters
+                "51": "1c",
+                "69": "2d 2e 2d 2a 2d 2e 2d 2a 2d", // sparks over the rocket
+                "52": "00 00 41 54 54 45 4d 50 54 53 3a 00",
+            },
+            draws: [
+                0x14c8, 0x14cb, 0x14d5, 0x14e6, 0x14e9, 0x1523, 0x1526, 0x155f, 0x1562, 0x1569, 0x156c, 0x157e, 0x1583,
+                0x1586, 0x159e, 0x15a1, 0x1c6f, 0x1c72, 0x1c75, 0x1c78, 0x1c80, 0x1c83, 0x1c86, 0x1c89, 0x1c92, 0x1c95,
+                0x1c98, 0x1c9b, 0x1ca5, 0x1ca8, 0x1cab, 0x1cae, 0x1cb8, 0x1cbb, 0x1cbe, 0x1cc1, 0x1cc9, 0x1ccc, 0x1ccf,
+                0x1cd2, 0x1cdd, 0x1ce0, 0x1ce8, 0x1ceb, 0x1cf1, 0x1cf4, 0x1cf7, 0x1cfa, 0x1d02, 0x1d05, 0x1d08, 0x1d0b,
+                0x1d14, 0x1d17, 0x1d1a, 0x1d1d, 0x1d27, 0x1d2a, 0x1d2d, 0x1d30, 0x1d39, 0x1d3c, 0x1d46, 0x1d49, 0x1d52,
+                0x1d55, 0x1d58, 0x1d5b, 0x1d63, 0x1d68, 0x1d73, 0x1d75, 0x1e4e, 0x1e51, 0x1e54, 0x1fa6, 0x1fb6, 0x1fc7,
+                0x1fd9, 0x2523,
+            ],
+            sound: { slice: 1, gap: 1, turns: 1 },
+            extra: `${VECTORS}
+init:   lxi sp, 76cdh
+        call vectors
+        call cls
+        call start
+        jmp 1160h
+text:   call print
+        jmp sync
+begin:  call 1d78h
+        jmp sync
+again:  call 2556h
+        jmp sync
+room2:  call 2619h
+        jmp sync
+room3:  call 2688h
+        jmp sync
+room4:  call 2623h
+        jmp sync
+; a new ball comes out
+ball:   push h
+        lxi h, 785dh
+        mvi m, 23h
+        call show
+        inx h
+        mvi m, 24h
+        call show
+        pop h
+        ret
+; numbers are text
+score:  call 1f60h
+        push h
+        push d
+        push b
+        lxi h, 77cah
+        lxi d, 77cah + PICTURE - SHADOW
+        mvi b, 6
+score1: mov a, m
+        stax d
+        inx h
+        inx d
+        dcr b
+        jnz score1
+        pop b
+        pop d
+        pop h
+        ret
+lives:  sta 77f5h
+        sta 77f5h + PICTURE - SHADOW
+        ret
+; a frame of the last scene
+scene:  call sync
+        jmp pause
+${PRINT}`,
+        },
+        manual: [
+            DROP_LOADER,
+            { address: 0x11a5, was: "CD AB F7", now: "00 00 00", note: "без платы" },
+            { address: 0x11aa, was: "32 54 76", now: "00 00 00", note: "ячейка МОНИТОРа" },
+            { address: 0x11b0, was: "CD 18 F8", now: "CD text", note: "заставка" },
+            { address: 0x11be, was: "CD 78 1D", now: "CD begin", note: "первый экран" },
+            ...[0x1e56, 0x1e82].map((address) => ({
+                address,
+                was: "3E 23 32 5D 78 3E 24 32 5E 78",
+                now: "CD ball 00 00 00 00 00 00 00",
+                note: "новый шар",
+            })),
+            ...[0x1e69, 0x1e96, 0x20be, 0x20d2, 0x2317, 0x2335, 0x2390, 0x23ae, 0x2575, 0x266e].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "CD card",
+                note: "звук",
+            })),
+            ...[0x20c1, 0x20d5, 0x2665, 0x2668].map((address) => ({
+                address,
+                was: "CD 60 1F",
+                now: "CD score",
+                note: "счёт",
+            })),
+            { address: 0x1929, was: "0E 1F CD 09 F8", now: "CD cls 00 00", note: "очистка экрана" },
+            ...[0x1948, 0x1d8d, 0x261f, 0x2629, 0x268e].map((address) => ({
+                address,
+                was: "CD 18 F8",
+                now: "CD print",
+                note: "вывод строки",
+            })),
+            { address: 0x2535, was: "CD 56 25", now: "CD again", note: "экран после потери" },
+            { address: 0x2541, was: "32 F5 77", now: "CD lives", note: "попытки" },
+            { address: 0x257f, was: "CD 18 F8", now: "CD text", note: "конец игры" },
+            { address: 0x25e9, was: "CD 19 26", now: "CD room2", note: "второй экран" },
+            { address: 0x25fe, was: "CD 88 26", now: "CD room3", note: "третий экран" },
+            { address: 0x2613, was: "CD 23 26", now: "CD room4", note: "четвёртый экран" },
+            { address: 0x273e, was: "CD AB F7", now: "00 00 00", note: "без платы" },
+            { address: 0x2a58, was: "11 00 06 CD 2A F8", now: "11 EE 02 CD scene", note: "кадр последней сцены" },
+        ],
+    },
+    {
+        name: "gardener",
+        format: "bip",
+        card: {
+            font: 0x015b,
+            tables: 0x0a00,
+            // the codes of the living are those of the RK font
+            bank1: {
+                "08": "00 09 00 0b 00 00 0e 0f",
+                "1D": "1d 2a",
+                "20": range(0x20, 0x7e),
+                "58": "26",
+                "76": "17",
+            },
+            draws: [
+                0x19a9, 0x19ae, 0x19b4, 0x19d7, 0x19dc, 0x19e2, 0x19f6, 0x19f9, 0x1a01, 0x1a13, 0x1a16, 0x1a1c, 0x1a4e,
+                0x1a51,
+            ],
+            extra: `${VECTORS}
+; the game moves to 0100
+init:   lxi sp, 76cdh
+        call vectors
+        mvi a, BANK1
+        call setbank
+        call cls
+        call start
+        lxi h, 1924h
+        lxi d, 2160h
+        lxi b, 100h
+        call move
+        jmp 100h
+text:   call print
+        jmp sync
+wait:   call sync
+        jmp 0f803h
+garden: call 27fh
+        jmp sync
+; the gardener is caught
+caught: ei
+        push h
+        push d
+        lxi d, PICTURE - SHADOW
+        dad d
+        mvi m, 2ah
+        pop d
+        pop h
+        di
+        ret
+${PRINT}${PRINT_C}`,
+        },
+        manual: [
+            DROP_LOADER,
+            { address: 0x192d, was: "CD AB F7", now: "00 00 00", note: "без платы" },
+            {
+                address: 0x1930,
+                was: "21 00 80 11 9F 87",
+                now: "21 5B 11 11 FA 18",
+                note: "картинка из файла, а не из памяти с 8000",
+            },
+            { address: 0x1939, was: "CD 0F F8", now: "CD move", note: "копирование картинки" },
+            ...[0x193c, 0x194a, 0x1b12, 0x1b15].map((address) => ({
+                address,
+                was: "CD 03 F8",
+                now: "CD wait",
+                note: "экран готов, ждать клавишу",
+            })),
+            { address: 0x1942, was: "CD 18 F8", now: "CD text", note: "заставка" },
+            { address: 0x195a, was: "CD 7F 02", now: "CD garden", note: "новый сад" },
+            {
+                address: 0x1a82,
+                was: "3E 70 32 02 D9 3E 7F 32 02 D9",
+                now: "CD caught 00 00 00 00 00 00 00",
+                note: "звук",
+            },
+            { address: 0x1aed, was: "CD 09 F8", now: "CD printc", note: "вывод сада" },
+            { address: 0x1b0f, was: "CD 18 F8", now: "CD print", note: "поздравление" },
+        ],
+    },
+    {
+        name: "pilot",
+        format: "bip",
+        card: {
+            font: 0x1c00,
+            bank0: {
+                "0B": "0b", // arrows and lines of the title; a rocket is one too
+                "0E": "0e 0f",
+                "1B": "2b 1c 1d",
+                "27": "27 28 29 2a 2b 2c 2d 2e 2f", // enemies, bullets
+                "30": range(0x30, 0x3d),
+                "46": "46",
+                "47": "2a 1c 1c 06 17 17 14 10", // the helicopter
+                "50": "5c 58 2f", // crossbones
+                "55": "23", // the ground
+                "5F": "4c",
+                "53": "53",
+                "60": range(0x60, 0x7e),
+                C1: "2a", // the wreck
+            },
+            draws: [
+                0x0187, 0x0189, 0x018b, 0x018d, 0x018f, 0x0191, 0x0193, 0x0195, 0x019b, 0x019d, 0x019f, 0x01a1, 0x01a3,
+                0x01ac, 0x01af, 0x01b2, 0x01b5, 0x01b8, 0x01bb, 0x01be, 0x01c1, 0x01c5, 0x01c8, 0x01cb, 0x01ce, 0x01d1,
+                0x01f1, 0x0214, 0x022f, 0x0260, 0x0293, 0x0296, 0x0299, 0x029f, 0x02a2, 0x02a5, 0x02aa, 0x02d1, 0x02dc,
+                0x031e, 0x0321, 0x0324, 0x0327, 0x032a, 0x032d, 0x0330, 0x0336, 0x0339, 0x033c, 0x033f, 0x0342, 0x0347,
+                0x0367, 0x039c, 0x039f, 0x03a2, 0x03a5, 0x03c5, 0x03c7, 0x03c9, 0x03cb, 0x03d3, 0x03d5, 0x03d7, 0x03d9,
+                0x03db, 0x03dd, 0x03df, 0x03e4, 0x03e6, 0x03e8, 0x03ea, 0x03ec, 0x03f9, 0x0424, 0x044d, 0x0450, 0x0452,
+                0x0458, 0x045a, 0x045c, 0x053c, 0x0573, 0x0578, 0x057d,
+            ],
+            extra: `${VECTORS}
+CELLS   equ 6a00h
+init:   lxi sp, 76cdh
+        call vectors
+        mvi a, 80h
+        sta SHADOW
+        call cls
+        call start
+; what was at 0003-0013, where the vectors are
+        lxi h, 6efh
+        call print
+        call wait
+        mvi a, 5
+        sta 0a64h
+        sta 5cch
+        jmp 14h
+text:   call print
+        jmp sync
+; landing is allowed: the game prints it again at every step
+landing: lda 7870h
+        cpi 1ch
+        rz
+        jmp text
+clear:  call cls
+        jmp sync
+wait:   call sync
+        jmp 0f803h
+lives:  call printc
+        jmp sync
+; was the loop at 003A-006E: moves 68 cells of the ground to the left. The tile
+; is in 0053; 006F takes a new cell from the level, or leaves at its end
+ground: call symbol
+        lxi b, PICTURE - SHADOW
+        lxi d, CELLS
+ground1: ldax d
+        mov l, a
+        inx d
+        ldax d
+        mov h, a
+        mvi m, 0
+        push h
+        dad b
+        mvi m, 0
+        pop h
+        dcx h
+        mov a, m
+        cpi 8
+        jz ground3
+ground2: lda 53h
+        mov m, a
+        xchg
+        mov m, d
+        dcx h
+        mov m, e
+        inx h
+        inx h
+        xchg
+        dad b
+        lda tile
+        mov m, a
+        mov a, e
+        cpi 68 * 2
+        jnz ground1
+        jmp 149h
+ground3: call 6fh
+        call symbol
+        jmp ground2
+symbol: push h
+        lda 53h
+        mov l, a
+        mvi h, BANK0
+        mov a, m
+        sta tile
+        pop h
+        ret
+tile:   db 0
+; the last two digits of the score
+zeros:  call hexa
+        jmp sync
+; was CALL F815: prints A
+hexa:   push psw
+        rrc
+        rrc
+        rrc
+        rrc
+        call hexa1
+        pop psw
+hexa1:  push b
+        ani 0fh
+        adi 30h
+        mov c, a
+        call printc
+        pop b
+        ret
+${PRINT}${PRINT_C}`,
+        },
+        manual: [
+            { address: 0x0000, was: "C3 00 1B", now: "C3 init", note: "без загрузки шрифта в плату" },
+            { address: 0x0016, was: "CD 09 F8", now: "CD clear", note: "очистка экрана" },
+            ...[0x001c, 0x06d3].map((address) => ({
+                address,
+                was: "CD 18 F8",
+                now: "CD print",
+                note: "вывод строки",
+            })),
+            ...[0x0022, 0x05d0, 0x0650, 0x06a1, 0x0a29].map((address) => ({
+                address,
+                was: "CD 18 F8",
+                now: "CD text",
+                note: "вывод строки",
+            })),
+            { address: 0x008b, was: "CD 18 F8", now: "CD landing", note: "посадка разрешена" },
+            { address: 0x06aa, was: "CD 09 F8", now: "CD lives", note: "запасные вертолёты" },
+            { address: 0x06da, was: "CD 15 F8", now: "CD hexa", note: "очки" },
+            { address: 0x06de, was: "CD 15 F8", now: "CD zeros", note: "очки" },
+            { address: 0x003a, was: "AF 32 47", now: "C3 ground", note: "сдвиг рельефа" },
+            { address: 0x009f, was: "75", now: "6A", note: "таблица рельефа" },
+            { address: 0x00af, was: "75", now: "6A", note: "таблица рельефа" },
+            { address: 0x0108, was: "15", now: "0C", note: "звук короче: шаг той же длины" },
+            { address: 0x012b, was: "00", now: "FB", note: "звук" },
+        ],
+    },
+    {
+        name: "billiard",
+        format: "bip",
+        card: {
+            font: 0x0970,
+            bank0: {
+                "20": "00",
+                "24": "17 2d 2e 27 28 29 17 23 2c 2d 2e 2f", // cushions, a pocket, punctuation
+                "30": range(0x30, 0x5a),
+                "58": "2b", // the cue ball
+                "60": range(0x60, 0x7e),
+            },
+            bank1: { "01": "56 00 49 00 44 00 45 00 4f 00 00 00 50 00 4c 00" }, // VIDEO POOL
+            draws: [0x0092, 0x00a5, 0x0125, 0x0138, 0x01a9, 0x0304, 0x0342, 0x0345, 0x04ab, 0x05a0, 0x05ae],
+            sound: { slice: 1, gap: 1, turns: 1 },
+            extra: `${VECTORS}
+init:   lxi sp, 76cdh
+        call vectors
+        mvi a, 80h
+        sta SHADOW
+        call cls
+        call start
+; what was at 0005-0012, where the vectors are
+        lxi h, 611h
+        call text
+        mvi c, 0ch
+        call printc
+        call 22h
+        jmp 13h
+text:   call print
+        jmp sync
+wait:   call sync
+        jmp 0f803h
+; the hidden screen comes out from under the curtain
+reveal: mov c, m
+        add b
+        mov h, a
+        mov a, c
+        jmp put
+auto:   call 23eh
+        jmp sync
+; a shot that misses took two words too many from the stack, and the game broke
+; down after a hundred of them
+aim:    pop h
+        lxi sp, 76c0h
+        push h
+        jmp 301h
+ready:  call hide
+        jmp printc
+setup:  call point
+        jmp 0f803h
+; the balls are placed by hand with the cursor of the monitor: here it is the
+; cursor of the VG75
+place:  push h
+        lhld cursor
+        call printc
+        call show
+        pop h
+        jmp point
+step:   call printc
+point:  push h
+        push d
+        push psw
+        call where
+        mvi a, 80h
+        sta 0c001h
+        mov a, l
+        sta 0c000h
+        mov a, h
+        sta 0c000h
+        pop psw
+        pop d
+        pop h
+        ret
+; was CALL F81E: H = the line, L = the column
+where:  lhld cursor
+        lxi d, -SHADOW
+        dad d
+        lxi d, -78
+        mvi a, -1
+where1: inr a
+        dad d
+        jc where1
+        lxi d, 78
+        dad d
+        mov h, a
+        ret
+; the score; the Partner's monitor leaves a space in C
+score:  push b
+        mvi c, 20h
+        call printc
+        pop b
+; was CALL F815: prints A
+hexa:   push psw
+        rrc
+        rrc
+        rrc
+        rrc
+        call hexa1
+        pop psw
+hexa1:  push b
+        ani 0fh
+        adi 30h
+        mov c, a
+        call printc
+        pop b
+        ret
+last:   call printc
+        jmp sync
+${PRINT}${PRINT_C}`,
+        },
+        manual: [
+            { address: 0x0000, was: "CD 80 08", now: "C3 init", note: "без загрузки шрифта в плату" },
+            { address: 0x0019, was: "CD 03 F8", now: "CD wait", note: "экран готов, ждать клавишу" },
+            ...[0x00d7, 0x00e1, 0x016d, 0x04d5, 0x04e9, 0x052c].map((address) => ({
+                address,
+                was: "CD 18 F8",
+                now: "CD text",
+                note: "вывод строки",
+            })),
+            { address: 0x00ee, was: "CC 3E 02", now: "CC auto", note: "расстановка шаров" },
+            { address: 0x00fd, was: "CD 09 F8", now: "CD ready", note: "курсор в начало" },
+            { address: 0x0115, was: "CD 01 03", now: "CD aim", note: "стек рос вверх с каждым промахом" },
+            { address: 0x04ee, was: "CD 09 F8", now: "CD printc", note: "курсор в начало" },
+            { address: 0x01f4, was: "4E 80 67 71", now: "CD reveal 00", note: "вывод на экран" },
+            { address: 0x0262, was: "CD 03 F8", now: "CD setup", note: "расстановка вручную" },
+            { address: 0x0280, was: "CD 09 F8", now: "CD place", note: "новый шар" },
+            ...[0x0285, 0x0291, 0x02b4, 0x02bc, 0x02c4, 0x02cc].map((address) => ({
+                address,
+                was: "CD 09 F8",
+                now: "CD step",
+                note: "курсор",
+            })),
+            { address: 0x0294, was: "CD 1E F8", now: "CD where", note: "место курсора" },
+            { address: 0x0361, was: "11 00 6F", now: "11 00 30", note: "копия экрана" },
+            { address: 0x0371, was: "21 00 6F", now: "21 00 30", note: "копия экрана" },
+            { address: 0x037e, was: "FE 76", now: "FE 37", note: "копия экрана" },
+            { address: 0x049c, was: "CD 09 F8", now: "00 00 00", note: "вывод лишнего символа" },
+            { address: 0x0532, was: "CD 09 F8 CD 15 F8", now: "CD score 00 00 00", note: "счёт" },
+            { address: 0x053a, was: "CD 09 F8", now: "CD printc", note: "счёт" },
+            { address: 0x053d, was: "CD 09 F8", now: "CD last", note: "счёт" },
+            ...[0x08af, 0x08c1].map((address) => ({ address, was: "CD AB F7", now: "CD card", note: "звук" })),
+        ],
+    },
+    {
+        name: "hyper",
+        format: "bip",
+        card: {
+            font: 0x015b,
+            bank0: {
+                "0A": "17 17 17", // a platform
+                "10": "45 00 4e 00 52 00 47 00 59 00 3e 3c", // ENERGY
+                "46": "1c 1c 2d 2e", // a shot
+                "71": "5b 3d 5d", // a charge
+            },
+            bank1: {
+                "31": "17 17 17 23 23 23", // waves in the name of the game
+                "38": "42 43 53 00 43 4f 4d 50 41 4e 59 00 00 00 00 00 00", // BCS COMPANY
+                "4D": "28 43 29",
+                "71": "2e 2e 2e 2a", // stars
+            },
+            draws: [
+                0x11b5, 0x1950, 0x1970, 0x1b5d, 0x1b7d, 0x1b80, 0x1b83, 0x1b86, 0x1b89, 0x1b8c, 0x204f, 0x2052, 0x2055,
+                0x2063, 0x2066, 0x2069, 0x206e, 0x2098, 0x209b, 0x209e, 0x20b0, 0x24b1,
+            ],
+            sound: { slice: 24, gap: 1400, turns: 9 },
+            extra: `${VECTORS}
+init:   lxi sp, 76cdh
+        call vectors
+        lxi h, guard
+        shld 9
+        call start
+        jmp 1160h
+${GUARD}title:  mvi a, BANK1
+        call setbank
+        call 1165h
+        jmp sync
+begin:  mvi a, BANK0
+        call setbank
+        call 1c6ch
+        jmp sync
+win:    mvi a, BANK1
+        call setbank
+        call 20cfh
+        jmp sync
+; the next colour of a cell in the name of the game. The Partner called the music
+; from the interrupt of every frame: here the loops look at the frame flag
+wave:   inr m
+        call show
+        inx h
+        mov a, l
+        ani 7
+        jnz 1188h
+        call slice
+        lda 0c001h
+        ani 20h
+        cnz 1889h
+        jmp 1188h
+wave2:  inr m
+        call show
+        jmp 24a9h
+; the game looks over its screen for everything that moves
+scan:   dcx h
+        mov a, m
+        ora a
+        jnz 1b37h
+        nop
+        dcx h
+        mov a, m
+        ora a
+        jnz 1b37h
+        nop
+        dcx h
+        mov a, m
+        ora a
+        jnz 1b37h
+        nop
+        dcx h
+        mov a, m
+        ora a
+        jnz 1b37h
+        nop
+        lda 0c001h
+        ani 20h
+        cnz 1c87h
+        jmp scan
+shot:   call show
+        jmp 1e56h
+; the background changed its colour: here the empty cells get dots and lose them
+flash:  lxi h, 77beh + PICTURE - SHADOW
+        lxi b, 21 * 78 - 14
+flash1: mov a, m
+        ora a
+        jz flash2
+        cpi 2eh
+        jnz flash3
+        mvi m, 0
+        jmp flash3
+flash2: mvi m, 2eh
+flash3: inx h
+        dcx b
+        mov a, b
+        ora c
+        jnz flash1
+        ret
+`,
+        },
+        manual: [
+            DROP_LOADER,
+            { address: 0x11b0, was: "34 23 C3", now: "C3 wave", note: "вывод на экран, музыка" },
+            ...[0x11dd, 0x18b0, 0x1907, 0x1a0b, 0x2103].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "00 00 00",
+                note: "без платы",
+            })),
+            { address: 0x11e6, was: "CD 65 11", now: "CD title", note: "заставка" },
+            ...[0x1869, 0x1c6f].map((address) => ({
+                address,
+                was: "36 00",
+                now: "00 00",
+                note: "не стирать векторы вывода",
+            })),
+            ...[0x11ec, 0x189e, 0x1a2d, 0x1cb4].map((address) => ({
+                address,
+                was: "FB",
+                now: "00",
+                note: "без прерываний",
+            })),
+            ...[0x1889, 0x1c87].map((address) => ({ address, was: "F3", now: "00", note: "без прерываний" })),
+            ...[0x18c7, 0x18da, 0x2087, 0x20bb].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "CD card",
+                note: "звук",
+            })),
+            { address: 0x18f1, was: "CD 2A F8", now: "00 00 00", note: "лишняя задержка" },
+            { address: 0x1a10, was: "CD 09 F8", now: "00 00 00", note: "курсор МОНИТОРа" },
+            { address: 0x1a2a, was: "CD 6C 1C", now: "CD begin", note: "игровой экран" },
+            { address: 0x1b58, was: "2B C3 32", now: "C3 scan", note: "просмотр экрана и опрос кадра" },
+            { address: 0x1e3e, was: "CD 56 1E", now: "CD shot", note: "вывод на экран" },
+            { address: 0x1e4c, was: "CD 56 1E", now: "CD shot", note: "вывод на экран" },
+            { address: 0x1e5c, was: "11 0F 00 CD 2A F8", now: "11 0C 00 CD pause", note: "задержка" },
+            { address: 0x210c, was: "CD CF 20", now: "CD win", note: "победа" },
+            { address: 0x24ad, was: "34 C3 A9", now: "C3 wave2", note: "вывод на экран" },
+            { address: 0x24fa, was: "CD 2A F8", now: "CD flash", note: "вспышки" },
+        ],
+    },
+    {
+        name: "bank",
+        format: "bip",
+        card: {
+            font: 0x015b,
+            bank0: {
+                "01": "23 17 23 2a 23", // colours that run over the name of the game
+                "08": "3d", // a line
+                "0B": "23", // bricks
+                "0C": "28 29", // the ring of a key
+                "12": "21 2d",
+                "15": "2b 2d 2b 2b 2d 2b 21 24 21", // money
+                "1E": "2a 2a", // an enemy
+                "25": "00 00", // the sky in a window
+                "2A": "00",
+                "2D": "21 21 21", // a door
+                "30": "00",
+                "34": "2d",
+            },
+            bank1: {
+                "01": "00 4d 00 41 00 4e 3a", // MAN
+                "09": "00 53 43 4f 52 45 3a 00", // SCORE
+                "11": "00 00 00 00 00 00 4c 00 26 00 50 00 00 00", // L & P
+                "1F": "00 54 49 4d 00 45 3a 00", // TIME
+                "27": "00 43 4f 50 59 52 49 47 48", // COPYRIGHT
+                "30": "00 30 31 00 32 00 33 00 34 00 35 00 36 00 37 00 38 00 39", // digits
+                "43": "54 00 00",
+                "46": "70 7e 65 6c 6b 69 6e 00 61 2e 77 2e 00", // the author
+                "5A": "23",
+                "63": "50 00",
+                "67": "52 00 45 00 53 00 41 00 43 00", // PRESS SPACE
+            },
+            draws: [0x1522, 0x185f],
+            sound: { slice: 24, gap: 500, turns: 9 },
+            extra: `${VECTORS}
+init:   lxi sp, 76cdh
+        call vectors
+        call start
+        jmp 115bh
+; the picture of the title has attributes: draw it all again
+title:  mvi a, 80h
+        sta SHADOW
+        call move
+        jmp sync
+; was CALL FB8F: HL..DE are filled with C
+fill:   mov m, c
+        mov a, h
+        cmp d
+        jnz fill1
+        mov a, l
+        cmp e
+        rz
+fill1:  inx h
+        jmp fill
+head:   call fill
+        jmp sync
+clear:  mov m, c
+        call show
+        mov a, h
+        cmp d
+        jnz clear1
+        mov a, l
+        cmp e
+        rz
+clear1: inx h
+        jmp clear
+; a line of a picture, HL..DE, goes to BC
+line:   mov a, m
+        push h
+        mov h, b
+        mov l, c
+        call put
+        pop h
+        inx b
+        mov a, h
+        cmp d
+        jnz line1
+        mov a, l
+        cmp e
+        rz
+line1:  inx h
+        jmp line
+; the lift moves only between the ceiling and the line above the panel
+clip:   mov a, b
+        cpi 79h
+        jc 1775h
+        mov a, c
+        sui 84h
+        mov a, b
+        sbi 7dh
+        jnc 1775h
+        jmp 1760h
+foe:    mov a, c
+        call put
+        mov a, l
+        cpi 0fh
+        ret
+digit:  mvi a, BANK1
+        call setbank
+        ldax d
+        call put
+        inx h
+        inx d
+        ldax d
+        call put
+        inx h
+        mvi a, BANK0
+        jmp setbank
+; the Partner called the music from the interrupt of every frame: here every pause
+; looks at the frame flag
+tick:   lda 0c001h
+        ani 20h
+        rz
+        jmp 1b07h
+; DE turns of 24 ticks
+delay:  push d
+delay1: call slice
+        call tick
+        mov a, e
+        sui 72
+        mov e, a
+        mov a, d
+        sbi 0
+        mov d, a
+        jnc delay1
+        pop d
+        ret
+wave:   inx h
+        shld 1b00h
+        mov a, l
+        ani 0fh
+        rnz
+        call slice
+        jmp tick
+tune:   call slice
+        call tick
+        lhld 1b86h
+        ret
+hush:   push h
+        lxi h, 0
+        shld voices
+        shld voices + 2
+        shld voices + 4
+        pop h
+        ret
+alarm:  lxi h, 20200
+        shld voices
+        lxi h, 18500
+        shld voices + 2
+        lxi d, 5fffh
+        call delay
+        jmp 14a2h
+thud:   lxi h, 20200
+        shld voices
+        lxi d, 2fffh
+        call delay
+        jmp 1846h
+`,
+        },
+        manual: [
+            DROP_LOADER,
+            { address: 0x115b, was: "CD DF 16", now: "00 00 00", note: "без платы" },
+            { address: 0x116d, was: "CD 0F F8", now: "CD title", note: "заставка" },
+            { address: 0x117c, was: "11 FF 37", now: "11 FF 29", note: "задержка: пробег цветов дольше" },
+            { address: 0x11a5, was: "01 00 83", now: "01 00 53", note: "карта здания: на РК по адресу 8300 порт" },
+            { address: 0x11a8, was: "CD 0F F8", now: "CD move", note: "копирование карты" },
+            { address: 0x11ff, was: "21 0D 7F 11 4D 7F", now: "21 D5 7D 11 15 7E", note: "линия, строка 23 вместо 27" },
+            { address: 0x1207, was: "CD 8F FB", now: "CD fill", note: "заполнение" },
+            { address: 0x120a, was: "21 CB 81 11 0B 82", now: "21 A9 7F 11 E9 7F", note: "линия, строка 29 вместо 36" },
+            { address: 0x1212, was: "CD 8F FB", now: "CD head", note: "заполнение, вывод экрана" },
+            { address: 0x1226, was: "21 4A 80", now: "21 C4 7E", note: "найденные деньги, строка 26 вместо 31" },
+            { address: 0x122c, was: "21 34 81", now: "21 60 7F", note: "найденные ключи, строка 28 вместо 34" },
+            { address: 0x1232, was: "21 22 86", now: "21 22 56", note: "место на карте" },
+            ...[0x1274, 0x13ff, 0x140a, 0x1415].map((address) => ({
+                address,
+                was: "CD 8F FB",
+                now: "CD clear",
+                note: "очистка комнаты",
+            })),
+            { address: 0x1492, was: "3E C0 32", now: "C3 alarm", note: "звук" },
+            { address: 0x1539, was: "71 7D FE 0F", now: "CD foe 00", note: "вывод на экран" },
+            { address: 0x15e1, was: "2A 86 1B", now: "CD tune", note: "музыка до конца" },
+            { address: 0x174a, was: "11 00 83", now: "11 F3 7F", note: "конец экрана" },
+            { address: 0x174f, was: "CD 8F FB", now: "CD fill", note: "очистка экрана" },
+            { address: 0x1760, was: "CD 0F F8", now: "CD line", note: "строка картинки" },
+            { address: 0x1767, was: "78 FE 79", now: "C3 clip", note: "границы лифта" },
+            { address: 0x17dd, was: "D5 1B 7A", now: "C3 delay", note: "задержка с музыкой" },
+            { address: 0x1806, was: "1A 77 23 13 1A 77 23", now: "CD digit 00 00 00 00", note: "цифра" },
+            { address: 0x1821, was: "11 43 00", now: "C3 hush", note: "тишина" },
+            { address: 0x183a, was: "21 00 B0", now: "C3 thud", note: "звук" },
+            { address: 0x1860, was: "23 22 00 1B", now: "CD wave 00", note: "заставка: музыка" },
+            { address: 0x1b5b, was: "FB", now: "00", note: "без прерываний" },
+            { address: 0x1b6c, was: "CD AB F7", now: "CD card", note: "звук" },
+            { address: 0x1b79, was: "CD AB F7", now: "CD card", note: "звук" },
+            { address: 0x1c3b, was: "9C", now: "8C", note: "дата обычными буквами" },
+        ],
+    },
+    {
+        name: "striker",
+        format: "bip",
+        card: {
+            font: 0x015b,
+            bank0: {
+                "08": "42 43 53 00 43 4f 4d 50 41 4e 59 00 00 00 00 00 00 00 00 00 00 00 00", // BCS COMPANY
+                "29": "2e", // stars and the sea on the title
+                "34": "2d 00 2d 00 00 00 00 00 2d 00",
+                "3E": "00 00 00 00 00 00 2b 00 00 00 00 00", // the sights
+                "4A": "3a 2e 27 2f 2f 2f 2f 5c 5c 5c 5c", // buttons, a road
+                "64": "3d 3d 3d 3d 3d 3d 2d 2d 2d 2d 2d 2d 2e 2e 2e 2e 2e 2e 2a 2a 2a",
+                "02": "00",
+                "05": "23",
+            },
+            bank1: {
+                "02": "17", // the ground
+                "04": "1d 17 17 17 3c", // a missile
+                "09": "2a 2a 2a 2a 2a 2a 2e", // a bomb, wreckage, a bullet
+                "11": "2d 2d 2d", // the rotor
+                "16": "2d 2d",
+                "33": "17",
+                "34": "09 00 09 00 2a 2a 2a", // a man stands and jumps, a hit
+                "41": "2e",
+                "60": "00",
+                "74": "42 00 4f 00 4e 00 55 00 53 00 3a", // BONUS
+            },
+            draws: [
+                0x11da, 0x11fe, 0x1231, 0x1241, 0x1b17, 0x1b83, 0x1b86, 0x1b89, 0x1b8c, 0x1b8f, 0x1b92, 0x1b95, 0x1b98,
+                0x1b9b, 0x1b9e, 0x1ba7, 0x1baa, 0x1bad, 0x1bb0, 0x1bb3, 0x1bb6, 0x1bb9, 0x1bbc, 0x1bbf, 0x1bc2, 0x1bcc,
+                0x1bcf, 0x1bd2, 0x1bd5, 0x1bd8, 0x1bdb, 0x1bde, 0x1be1, 0x1be4, 0x1be7, 0x1c08, 0x1d05, 0x1d08, 0x1d10,
+                0x1d13, 0x1d22, 0x1d25, 0x1d2c, 0x1d2f, 0x1d53, 0x1dd0, 0x1dd3, 0x1dd6, 0x1dd9, 0x1ddc, 0x1de5, 0x1e9d,
+                0x1ecf, 0x1f17, 0x1f28, 0x1f2b, 0x1f2e, 0x1f32, 0x1f35, 0x1f38, 0x1f42, 0x1f45, 0x1f48, 0x1f4f, 0x1f52,
+                0x1f55, 0x1fc9, 0x1fd6, 0x1fdd, 0x1fe2, 0x1ff0, 0x1ff7, 0x1ffc, 0x200a, 0x2011, 0x2016, 0x201a, 0x201f,
+                0x2023, 0x205e, 0x20b2, 0x20c0, 0x20d8, 0x2111, 0x211f, 0x2152, 0x2180, 0x2186, 0x2194, 0x21c2,
+            ],
+            sound: { slice: 60, gap: 300, turns: 1 },
+            extra: `${VECTORS}
+init:   lxi sp, 76cdh
+        call vectors
+        mvi a, BANK0
+        call setbank
+        call cls
+        call start
+        jmp 1160h
+text:   lxi h, 78bah
+        mvi a, PLAIN
+        jmp setbank
+title:  mvi a, 80h
+        sta SHADOW
+        call 11c9h
+        jmp sync
+begin:  call 1b80h
+        mvi a, BANK1
+        call setbank
+        jmp sync
+win:    mvi a, PLAIN
+        call setbank
+        call cls
+        lxi h, 21fch
+        call print
+        jmp sync
+; the score, whose digits are in the text font
+score:  call 1d67h
+        mvi a, PLAIN
+        call setbank
+        lxi h, 7fe2h
+        mvi c, 6
+score1: call show
+        inx h
+        dcr c
+        jnz score1
+        mvi a, BANK1
+        jmp setbank
+; the Partner moved the missiles from the interrupt of every frame
+tick:   lda 0c001h
+        ani 20h
+        rz
+        jmp 1e05h
+; everything on the ground moves one cell to the left: HL goes over the game's
+; screen, BC over the picture, D is the page of the table
+scroll: lxi h, 7a7bh
+        lxi b, 7a7bh + PICTURE - SHADOW
+        mvi d, BANK1
+scroll1: mov a, m
+        cpi 30h
+        jc scroll5
+        mov e, a
+        dcx h
+        dcx b
+        mov a, m
+        ora a
+        jnz scroll3
+scroll2: mov m, e
+        ldax d
+        stax b
+scroll9: inx h
+        inx b
+        mvi m, 0
+        xra a
+        stax b
+        inx h
+        inx b
+        jmp scroll1
+scroll3: cpi 1           ; the edge of the picture
+        jz scroll9
+        cpi 18h         ; the helicopter
+        jz 1d35h
+        cpi 22h
+        jz 1d35h
+        cpi 26h
+        jz 1d35h
+        jmp scroll2
+scroll4: inx h
+        inx b
+        jmp scroll1
+scroll5: ora a
+        jz scroll4
+        cpi 2
+        jz 1b5ah
+        cpi 1           ; twice in every line
+        cz tick
+        jmp scroll4
+fall1:  mov a, d
+        call put
+        pop h
+        jmp 2058h
+fall2:  mov a, d
+        call put
+        jmp 2058h
+${PRINT}`,
+        },
+        manual: [
+            DROP_LOADER,
+            { address: 0x1167, was: "CD 09 F8", now: "CD cls", note: "очистка экрана" },
+            ...[0x116d, 0x1a66, 0x21d1].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "00 00 00",
+                note: "без платы",
+            })),
+            { address: 0x117e, was: "21 BA 78", now: "CD text", note: "дальше буквами" },
+            { address: 0x13a6, was: "CD 09 F8", now: "CD cls", note: "очистка экрана" },
+            { address: 0x13b4, was: "CD C9 11", now: "CD title", note: "заставка" },
+            { address: 0x1a37, was: "CD 09 F8", now: "CD cls", note: "очистка экрана" },
+            { address: 0x1a6c, was: "CD 80 1B FB", now: "CD begin 00", note: "игровой экран, без прерываний" },
+            { address: 0x1b2c, was: "21 7B 7A", now: "C3 scroll", note: "сдвиг земли и опрос кадра" },
+            ...[0x120a, 0x124b, 0x1c92, 0x1db0, 0x1e8a, 0x1eb5, 0x1ec2, 0x1f07, 0x1f7a].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "CD card",
+                note: "звук",
+            })),
+            ...[0x1efb, 0x1f5e, 0x1f6d].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "00 00 00",
+                note: "без платы",
+            })),
+            { address: 0x1f1d, was: "CD AB F7", now: "CD slice", note: "свист бомбы" },
+            { address: 0x1c9c, was: "CD 67 1D", now: "CD score", note: "счёт" },
+            { address: 0x2096, was: "CD 67 1D", now: "CD score", note: "счёт" },
+            { address: 0x1dee, was: "21 00 00", now: "C9 00 00", note: "не стирать векторы вывода" },
+            ...[0x1d35, 0x1e05, 0x21cd].map((address) => ({ address, was: "F3", now: "00", note: "без прерываний" })),
+            { address: 0x1e46, was: "FB", now: "00", note: "без прерываний" },
+            { address: 0x206a, was: "72 E1 C3", now: "C3 fall1", note: "вывод на экран" },
+            { address: 0x206f, was: "E1 72 C3 58", now: "E1 C3 fall2", note: "вывод на экран" },
+            { address: 0x21ef, was: "CD 18 F8", now: "CD win", note: "поздравление" },
+        ],
+    },
+    {
+        name: "tank1313",
+        format: "bip",
+        card: {
+            font: 0x015b,
+            bank0: {
+                "41": "0b 00 1d 00 0e 00 0f 00", // arrows
+                "4C": "21 0f 2e", // the pointer of the map's resource, a cell of the map
+                "61": "2f 2d 2d 5c", // a sign of peace
+                "67": "5c 2d 2d 2f",
+            },
+            bank1: {
+                "1D": "2a 2e", // an explosion
+                "23": "2a 2e",
+                "30": "30 31 32 33 34 35 36 37 38 39 3a 2d",
+                "4A": "2e",
+                "4D": "4f 2d", // a key
+                "5B": "2a 2b 2b 2a", // fire
+                "60": "60 61 62 63 64 65 66 67 68 69 6a 6b 6c 6d 6e 6f",
+                "70": "70 71 72 73 74 75 76 77 78 79 7a 7b 7c 7d 7e 23", // letters, a wall
+            },
+            draws: [0x1b28, 0x2177, 0x217d, 0x2193, 0x2196, 0x219c, 0x219f, 0x22b2, 0x22b5],
+            sound: { slice: 40, gap: 1200, turns: 6 },
+            extra: `${VECTORS}
+init:   lxi sp, 76cdh
+        call vectors
+        mvi a, 0c3h
+        sta 18h
+        sta 20h
+        lxi h, play_on
+        shld 19h
+        lxi h, play_off
+        shld 21h
+        mvi a, BANK1
+        call setbank
+        call start
+        jmp 1900h
+; the Partner plays the music from the interrupt of every frame: EI and DI became
+; RST 3 and RST 4 with this flag
+play_on: push psw
+        mvi a, 1
+        jmp play_set
+play_off: push psw
+        xra a
+play_set: sta playing
+        pop psw
+        ret
+playing: db 0
+tick:   lda playing
+        ora a
+        rz
+        lda 0c001h
+        ani 20h
+        rz
+        jmp 1995h
+beat:   call slice
+        jmp tick
+begin:  call 2125h
+        jmp sync
+; the end of 1BF9, the address of a cell: the map lay after the screen, at 8000
+place:  mov a, l
+        sui 0a9h
+        mov a, h
+        sbi 7fh
+        jc place1
+        mov a, h
+        sui 50h
+        mov h, a
+place1: pop d
+        pop b
+        pop psw
+        ret
+; was 21FA: fire has two phases
+flames: push h
+        lxi h, 7859h
+flames1: mov a, m
+        cpi 5bh
+        jc flames2
+        cpi 5fh
+        jnc flames2
+        sui 5bh
+        xri 2
+        adi 5bh
+        call put
+flames2: inx h
+        mov a, l
+        ani 3fh
+        cz beat
+        mov a, h
+        cpi 7ch
+        jnz flames1
+        mov a, l
+        cpi 56h
+        jnz flames1
+        pop h
+        ret
+boom:   call card
+        mov a, l
+        ani 1
+        rz
+        jmp slice
+; a line of the baggage: a name, a number, the attribute after them
+hud:    call print
+        lhld cursor
+        pop psw
+        push psw
+        rrc
+        rrc
+        rrc
+        rrc
+        call hud2
+        pop psw
+        call hud2
+        inx h
+        mvi m, 80h
+        mvi a, PLAIN
+        call setbank
+        mvi c, 11
+hud1:   call show
+        dcx h
+        dcr c
+        jnz hud1
+        mvi a, BANK1
+        call setbank
+        pop b
+        pop h
+        ret
+hud2:   ani 0fh
+        adi 30h
+        mov m, a
+        inx h
+        ret
+lucky:  call print
+        jmp sync
+plan:   call print
+        mvi a, BANK0
+        call setbank
+        jmp sync
+planc:  push h
+        lhld cursor
+        mov a, c
+        call put
+        inx h
+        shld cursor
+        pop h
+        ret
+planned: pop d
+        pop h
+        mvi a, BANK1
+        jmp setbank
+${PRINT}`,
+        },
+        manual: [
+            DROP_LOADER,
+            ...[0x193f, 0x1aeb, 0x1dcd, 0x2249, 0x22d3, 0x22e0].map((address) => ({
+                address,
+                was: "F3",
+                now: "E7",
+                note: "музыка выключена: RST 4 вместо DI",
+            })),
+            ...[0x1967, 0x1993, 0x19e3, 0x224d].map((address) => ({
+                address,
+                was: "FB",
+                now: "DF",
+                note: "музыка включена: RST 3 вместо EI",
+            })),
+            { address: 0x1995, was: "F3", now: "00", note: "без прерываний" },
+            ...[0x195b, 0x19f5, 0x1a16, 0x1a4f, 0x21b1, 0x22cc].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "CD card",
+                note: "звук",
+            })),
+            ...[0x1acb, 0x1ad1, 0x1ad4, 0x22d7].map((address) => ({
+                address,
+                was: "CD AB F7",
+                now: "00 00 00",
+                note: "без платы",
+            })),
+            { address: 0x1afb, was: "CD 09 F8", now: "CD cls", note: "очистка экрана" },
+            {
+                address: 0x1afe,
+                was: "21 69 A6 11 B0 AD",
+                now: "21 A9 11 11 F0 18",
+                note: "картинка на месте из файла, без пересылки",
+            },
+            { address: 0x1b07, was: "CD 0F F8", now: "CD move", note: "копирование картинки" },
+            { address: 0x1b0f, was: "CD 25 21", now: "CD begin", note: "вывод экрана" },
+            { address: 0x1bcd, was: "3E FF 3D C2 CF 1B", now: "CD beat CD beat", note: "задержка с музыкой" },
+            { address: 0x1bf4, was: "CD FA 21", now: "CD flames", note: "огонь" },
+            { address: 0x1c17, was: "D1 C1 F1", now: "C3 place", note: "карта этажа в ОЗУ: на РК за экраном порты" },
+            { address: 0x1df3, was: "CD AB F7", now: "CD boom", note: "взрыв" },
+            ...[0x20ce, 0x20f0, 0x2101].map((address) => ({
+                address,
+                was: "32 54 76",
+                now: "00 00 00",
+                note: "ячейка МОНИТОРа Партнёра",
+            })),
+            { address: 0x20d8, was: "CD 18 F8", now: "C3 hud", note: "строка багажника" },
+            { address: 0x2116, was: "CD 18 F8", now: "CD lucky", note: "надпись" },
+            { address: 0x2126, was: "21 F7 7F", now: "21 F7 2F", note: "карта этажа в ОЗУ" },
+            { address: 0x212d, was: "FE A0", now: "FE 50", note: "карта этажа в ОЗУ" },
+            ...[0x213f, 0x21bf].map((address) => ({ address, was: "CD 18 F8", now: "CD plan", note: "карта" })),
+            ...[0x2161, 0x21db].map((address) => ({
+                address,
+                was: "CD 18 F8",
+                now: "CD print",
+                note: "следующая строка карты",
+            })),
+            ...[0x2153, 0x21c9].map((address) => ({ address, was: "CD 09 F8", now: "CD planc", note: "клетка карты" })),
+            { address: 0x21ea, was: "D1 E1 C9", now: "C3 planned", note: "конец карты" },
+            { address: 0x22da, was: "C3 36 F8", now: "C3 00 F8", note: "выход в МОНИТОР" },
         ],
     },
     {

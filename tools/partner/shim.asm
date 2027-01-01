@@ -135,7 +135,8 @@ hide:   mvi a, 80h
         sta 0c000h
         ret
 
-; DE turns of 114 ticks, the time of a byte in the Partner's checksum (F82A)
+; DE turns of 114 ticks, the time of a byte in the Partner's checksum (F82A).
+; DE must be even: every turn swaps HL with the top of the stack
 pause:  xthl
         xthl
         xthl

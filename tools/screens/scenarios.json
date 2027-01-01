@@ -298,6 +298,33 @@
         "nrally.rk": {
             "input": "*4000,!,Digit3,*1500,ArrowUp,*600,ArrowUp,*600,!,ArrowUp,*900,!"
         },
+        "bank.rk": {
+            "input": "*4000,!,Space,*200,Space,*200,Space,*1500,!,ArrowRight,*3500,!,ArrowLeft,*5000,!"
+        },
+        "batty.rk": {
+            "input": "*4000,!,Space,*3000,!,Space,*1500,!,ArrowLeft,*200,ArrowLeft,*200,Space,*4000,!"
+        },
+        "billiard.rk": {
+            "input": "*4000,!,Space,*2500,!,Digit2,*3000,!,ArrowDown,*600,Space,*1500,!"
+        },
+        "gardener.rk": {
+            "input": "*4000,!,Space,*900,!,Space,*1200,!,ArrowRight,*300,ArrowRight,*300,!"
+        },
+        "hyper.rk": {
+            "input": "*5000,!,F1,*120,F1,*120,F1,*120,F1,*600,!,ArrowUp,*200,ArrowUp,*300,!,Space,*150,!"
+        },
+        "pilot.rk": {
+            "input": "*4000,!,Space,*6000,!,KeyB,*300,F7,*200,!,ArrowUp,*300,ArrowUp,*3000,!"
+        },
+        "sherif.rk": {
+            "input": "*4000,!,F1,*2500,!,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,Space,*200,!"
+        },
+        "striker.rk": {
+            "input": "*12000,!,Space,*2500,!,F1,*3000,!,Space,*600,!,ArrowUp,*5000,!"
+        },
+        "tank1313.rk": {
+            "input": "*4000,!,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,!,KeyK,*800,!"
+        },
         "intro3d.rk": {
             "shots": [
                 3,

@@ -35,8 +35,8 @@ function font(code: number, lines: string[]): Uint8Array {
     const planes = new Uint8Array(0x1000).fill(0x3f);
     lines.forEach((line, y) => {
         const pixel = (x: number): number => (line[x] === "#" ? 0 : 7);
-        planes[code * 8 + y] = (pixel(0) << 3) | pixel(1);
-        planes[code * 8 + y + 0x800] = (pixel(2) << 3) | pixel(3);
+        planes[code * 8 + y + 0x800] = (pixel(0) << 3) | pixel(1);
+        planes[code * 8 + y] = (pixel(2) << 3) | pixel(3);
     });
     return planes;
 }
@@ -55,7 +55,8 @@ test("drawn tiles replace the computed ones", () => {
 });
 
 // Runs a ported game without the keyboard and compares its own screen with the one shown.
-test.each(["aeroplan", "nrally", "hakker", "leter", "exolon"])("%s shows what it draws", (name) => {
+const CARD_GAMES = GAMES.filter((game) => game.card).map((game) => game.name);
+test.each(CARD_GAMES)("%s shows what it draws", (name) => {
     const { start, data, tables } = port(original(name, game(name).format), game(name));
     const machine = buildMachine(new ShimCanvas(0, 0));
     const { cpu, memory, runner } = machine;

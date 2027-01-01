@@ -4,6 +4,7 @@
 import { asm } from "asm8080";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { i8080_length } from "../../src/lib/core/i8080_disasm.ts";
 import type { PartnerGame, Sound, Tiles } from "./games.ts";
 
 export interface Patch {
@@ -38,17 +39,19 @@ const MVI_M = 0x36;
 const RST_1 = 0xcf;
 const RST_2 = 0xd7;
 const FONT_SIZE = 0x1000;
+const USES_CELL = [0x22, 0x2a, 0x32, 0x3a]; // SHLD, LHLD, STA, LDA
 
 export const hex = (value: number, digits = 2): string => value.toString(16).toUpperCase().padStart(digits, "0");
 
 // The RK symbol with the quarters that are mostly lit: a tile is 4x8 pixels, two
-// planes of four bits by eight lines, a pixel is off when it is 7, the background.
+// planes of four bits by eight lines, a pixel is off when it is 7, the background. The right halves of
+// all tiles come first.
 export function quarters(font: Uint8Array, bank: number, code: number): number {
     const lit = [0, 0, 0, 0];
     for (let line = 0; line < 8; line++) {
         const at = bank * 0x400 + code * 8 + line;
-        const left = font[at];
-        const right = font[at + 0x800];
+        const right = font[at];
+        const left = font[at + 0x800];
         [left >> 3, left, right >> 3, right].forEach((pixel, x) => {
             if ((pixel & 7) !== 7) lit[(line >> 2) * 2 + (x >> 1)]++;
         });
@@ -120,7 +123,7 @@ export function port(file: Uint8Array, game: PartnerGame): Port {
         const { font, bank0, bank1, extra, sound } = game.card;
         const at = font - start;
         const shapes = data.slice(at, at + FONT_SIZE);
-        const page = (font + 0xff) >> 8;
+        const page = ((game.card.tables ?? font) + 0xff) >> 8;
         const plain = new Uint8Array(256).map((_, code) => (code < 128 ? code : 0));
         tables = Uint8Array.from([...tile_table(shapes, 0, bank0), ...tile_table(shapes, 1, bank1), ...plain]);
         const origin = (page + 3) << 8;
@@ -138,6 +141,16 @@ export function port(file: Uint8Array, game: PartnerGame): Port {
             if (opcode === MOV_M_A) put(address, [RST_1], "вывод на экран");
             else if (opcode === MVI_M) put(address, [RST_2], "вывод на экран");
             else throw new Error(`${game.name} ${hex(address, 4)}: ${hex(opcode)} does not draw`);
+        }
+
+        const { code = [], from = 0, to = 0, by = 0 } = game.card.cells ?? {};
+        for (const [first, last] of code) {
+            for (let address = first; address <= last; address += i8080_length(data[address - start])) {
+                const i = address - start;
+                const cell = data[i + 1] | (data[i + 2] << 8);
+                if (!USES_CELL.includes(data[i]) || cell < from || cell > to) continue;
+                put(address + 1, [(cell + by) & 0xff, (cell + by) >> 8], "рабочая ячейка");
+            }
         }
     }
 
