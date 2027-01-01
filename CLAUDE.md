@@ -246,6 +246,12 @@ on every build/dev.
   calls, `shim.asm` is the appended keyboard, sound and random-number code.
   Don't edit those `.rk` by hand; `--patches` prints the tables for
   `PATCHES.md`.
+- Games ported from the Apogey BK-01 (`badroad.rk`, `battlesh.rk`, … — the
+  list is `tools/apogey/games.ts`) are built the same way from
+  `tools/apogey/originals/*.rka` by `bun tools/build_apogey.ts`. `port.ts`
+  walks the code from the entry and moves addresses only in instructions it
+  reaches; screen addresses in data go in `words`, code it can't reach in
+  `entries`. Don't edit those `.rk` by hand.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.

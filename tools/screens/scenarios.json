@@ -214,6 +214,72 @@
         "tank.rk": {
             "input": "*3000,!,Space,*3000,!,Space,*3000,Space,*3000,!,Enter,*100,Enter,*100,Enter,*2500,!,ArrowLeft,*600,!"
         },
+        "badroad.rk": {
+            "input": "*4500,*1500,!,Space,*3000,!,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!,ArrowLeft,*250,Space,*250,Space,*250,ArrowLeft,*250,Space,*250,Space,*250,ArrowLeft,*250,Space,*250,Space,*250,ArrowLeft,*250,Space,*250,Space,*250,*3000,!"
+        },
+        "battlesh.rk": {
+            "input": "*4500,!,Space,*3500,KeyA,*600,Digit1,*600,Enter,*900,KeyA,*600,Digit4,*600,Enter,*900,KeyA,*600,Digit7,*600,Enter,*900,KeyD,*600,Digit1,*600,Enter,*900,KeyD,*600,Digit4,*600,Enter,*900,KeyD,*600,Digit7,*600,Enter,*900,KeyG,*600,Digit1,*600,Enter,*900,KeyG,*600,Digit4,*600,Enter,*900,KeyG,*600,Digit7,*600,Enter,*900,*900,!,KeyY,*1500,KeyB,*600,Digit2,*600,Enter,*3500,!"
+        },
+        "buckrog.rk": {
+            "input": "*1500,!,*4500,!,Space,*3000,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!,*3000,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,!"
+        },
+        "crocet.rk": {
+            "input": "*4000,!,KeyN,*2500,!,Enter,*3000,ArrowRight,*250,ArrowRight,*250,ArrowLeft,*250,ArrowRight,*250,ArrowRight,*250,ArrowLeft,*250,!"
+        },
+        "digger.rk": {
+            "input": "*4000,!,Space,*3000,!,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,!,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!"
+        },
+        "froggi15.rk": {
+            "input": "*3000,!,Digit3,*2000,!,Space,*2000,Digit2,*3000,Digit1,*4500,*4500,!,KeyA,*1500,KeyB,*1500,!"
+        },
+        "gorodki.rk": {
+            "input": "*3000,!,Digit3,*2000,!,Space,*1500,Digit1,*3000,!,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowUp,*900,!"
+        },
+        "kolobok.rk": {
+            "input": "*4500,!,Space,*900,ArrowLeft,*700,ArrowRight,*700,ArrowUp,*700,ArrowDown,*700,Space,*2500,!,*3000,!,*2000,!"
+        },
+        "landmine.rk": {
+            "input": "*7000,!,Space,*1000,Digit1,*1000,Digit5,*3000,KeyN,*4500,!,ArrowRight,*900,ArrowDown,*900,!"
+        },
+        "life1.rk": {
+            "input": "*3000,!,Digit1,*2500,!,Space,*2000,Digit2,*2500,Digit1,*4500,!,*4500,*4500,!"
+        },
+        "liqsky.rk": {
+            "input": "*4000,!,Space,*3500,ArrowLeft,*250,ArrowRight,*250,ArrowLeft,*250,ArrowRight,*250,ArrowLeft,*250,ArrowRight,*250,!,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,!"
+        },
+        "marafon.rk": {
+            "input": "*1500,!,Space,*3000,!,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,!,*4000,Space,*250,Space,*250,Space,*250,Space,*250,Space,*250,Space,*250,!"
+        },
+        "mars-bk.rk": {
+            "input": "*3000,!,Enter,*3000,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,!,*4500,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,!"
+        },
+        "mirage.rk": {
+            "input": "*4000,!,Digit1,*4000,!,*4500,*4500,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,!"
+        },
+        "nim.rk": {
+            "input": "*3000,!,Digit1,*3500,!,Space,*4500,!,ArrowRight,*900,Digit2,*900,Enter,*4500,!"
+        },
+        "shashki.rk": {
+            "input": "*3000,!,Enter,*2500,!,KeyI,*2000,KeyB,*3000,Digit1,*2000,KeyC,*700,Digit3,*700,Space,*700,KeyD,*700,Digit4,*700,Space,*4500,*4500,!"
+        },
+        "shturm.rk": {
+            "input": "*4500,!,Digit3,*4500,*2000,!,Enter,*4500,!,ArrowLeft,*300,ArrowLeft,*300,Space,*4500,!"
+        },
+        "spbattle.rk": {
+            "input": "*2000,Space,*3000,!,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,!,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,!"
+        },
+        "tarelki.rk": {
+            "input": "*4000,!,Enter,*1500,Digit1,*500,Enter,*4000,!,ArrowLeft,*250,ArrowLeft,*250,KeyQ,*250,KeyS,*250,ArrowLeft,*250,ArrowLeft,*250,KeyQ,*250,KeyS,*250,ArrowLeft,*250,ArrowLeft,*250,KeyQ,*250,KeyS,*250,!"
+        },
+        "tulpan.rk": {
+            "input": "*2000,!,Digit3,*900,Enter,*3500,!,Space,*4500,Space,*4500,!,Space,*4500,Space,*4500,!"
+        },
+        "wood.rk": {
+            "input": "*4500,!,Space,*3500,!,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,!"
+        },
+        "xtro.rk": {
+            "input": "*3000,!,*1500,Space,*4500,*1500,!,Space,*400,!,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!"
+        },
         "intro3d.rk": {
             "shots": [
                 3,
