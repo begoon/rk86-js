@@ -47,7 +47,7 @@ KLAD.RKR LORUNNER.GAM
 boulder.rkr BD_RK.RKR
 
 # Volcano (RESCUE.GAM is the same game)
-VOLCANO.RKR RESCUE.GAM
+VOLCANO.RKR volcano2026.rk RESCUE.GAM
 
 # Spy's Demise
 SPYSDEM.RK SDEMISE.GAM

@@ -233,6 +233,10 @@ on every build/dev.
 - `static/files/tseh86.rk` (the game «ЦЕХ-86») is built the same way in
   begoon/rk86-doom: copy the new `tseh86.rk`, update the version in
   `static/catalog/tseh86.rk/info.md` and run `just screens-update tseh86.rk`.
+- `static/files/volcano2026.rk` (the game «VOLCANO 2026») is built the same way
+  in begoon/volcano2: copy the new `volcano2026.rk`, update the version in
+  `static/catalog/volcano2026.rk/info.md` and run
+  `just screens-update volcano2026.rk`.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.
