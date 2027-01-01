@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 255,255 color color1 ready 1
+
+
+
+
+
+
+
+
+
+
+
+
+             -
+
+
+
+         А  О 8
+        Р   0
+
+           И   6
+                                        C                  1
+        -0                        1                  8
+          Д                  6
+              5 EК                                      D
+        0- D ,     5D B  5B    FD  D                      0
+                                           D        E
+                Р              C                          8
+                         1  1               0  3
+         0             C        A  6  2    A
+           0                       4           9       5

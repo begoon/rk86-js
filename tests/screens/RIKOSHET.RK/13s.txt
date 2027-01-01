@@ -1,29 +1,29 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 63,7 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,20 color color1 ready 1
 
 
 
                                                          ---------------
-            $       $       $       $       $            (             )
-             =   .   =   .   =   .   =   .   =           (     ВРЕМЯ   )
-              $   $   $   $   $   $   $   $              (             )
-              =   =   =   =   =   =   =   =              (     12      )
-                $       $       $       $                (             )
-               =   .   =   .   =   .   =                 (     ОЧКИ    )
-                                                         (             )
-                                                         (     0       )
-                                                         (             )
-                                                         (    РЕКОРД   )
-                                                         (             )
-                                                         (     0       )
-                                                         (             )
-                                                         (             )
-                                                         (             )
-                                                         (    <*2*>    )
-                                                         (    <*3*>    )
+            $       $       $       $       $
+                                                               ВРЕМЯ
+              $   $   $   $   $   $   $   $
+                                                               0
+                $       $       $       $
+                                                               ОЧКИ
+
+                                                               0
+
+                                                              РЕКОРД
+
+                                                               0
+
+
+                                                              <*1*>
+                                                              <*2*>
+                                                         (    <*3*>
                                                          (    <*4*>    )
                                                          (    <*5*>    )
                                                          (             )
-         <*1*>                                           (             )
+                                                         (             )
         IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII
         ЗАРЯДЫ  ........................................................
 

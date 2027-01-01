@@ -1,16 +1,20 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 42,6 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 54,15 color color1 ready 1
 
 
 
         ██████████████████████████ ДЛИНА - 007 █████████████████████████
         █                                                              █
         █                                                              █
-        █                                █                             █
         █                                                              █
         █                                                              █
         █                                                              █
         █                                                              █
         █                                                              █
+        █                                                              █
+        █                                                              █
+        █                                                              █
+        █                                                              █
+        █                                            █                 █
         █                             O                                █
         █                             O                                █
         █                             O                                █
@@ -18,10 +22,6 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 42,6 colo
         █                             O                                █
         █                             O                                █
         █                             O                                █
-        █                                                              █
-        █                                                              █
-        █                                                              █
-        █                                                              █
         █                                                              █
         █                                                              █
         █                                                              █

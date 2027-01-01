@@ -1,12 +1,17 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 10,3 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,3 color color1 ready 1
 
-       SSSSSSS SSSSSSSSSSSSSSSSSSSSSS█SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+       SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS█SSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
-       SSS                                                   O   SSS
-       SSS                                                     O SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                                                       SSS
+       SSS                          O                            SSS
+       SSS                                                       SSS
+        SS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
@@ -17,15 +22,10 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 10,3 colo
        SSS                                                       SSS
        SSS                                                       SSS
        SSS                                                       SSS
-       SSS                                                       SSS
-       SSS                                                       SSS
-       SSS                                                       SSS
-       SSS                                                       SSS
-       SSS                    O                                  SSS
-       SSS                                                       SSS
-       SSS                                                       SSS
+       SSS      O                                                SSS
+       SSS        O                                              SSS
        SSS                                                       SSS
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
        SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
 
-          ВРЕМЯ 0115      СЧЕТ 0000            00000   ВСЕГО  03    ПОПЫТКИ
+          ВРЕМЯ 0084      СЧЕТ 0000            00000   ВСЕГО  03    ПОПЫТКИ

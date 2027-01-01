@@ -315,10 +315,14 @@ export class Memory {
         switch (byte >> 5) {
             case 0: // Reset: the picture is off, SCN1-SCN4 follow.
                 screen.display_off = true;
+                screen.dma_requests = false;
                 this.vg75_c001_00_cmd = 1;
                 break;
             case 1: // Start display.
                 screen.display_off = false;
+                screen.dma_requests = true;
+                screen.burst_count = 1 << (byte & 0x03);
+                screen.burst_space = Math.max(((byte >> 2) & 0x07) * 8 - 1, 0);
                 break;
             case 2: // Stop display.
                 screen.display_off = true;

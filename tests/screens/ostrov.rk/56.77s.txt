@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color color1 ready 1
+
+
+
+          ▝██▖    .          .    O C T P O B =->   .     .         ..
+        ЭНЕРГИЯ= 12
+            ██             .                  .  .                .
+          ▄██▘              .
+                                      .                           ЖЖ
+                                                     .           ЖЖЖЖ
+                                                                 Ж▐Ж
+                                                                  ▐   XX
+                                                                 XXXXXX/
+                                                               XXXXXX Y
+         ^^^^$^^$$^^^^$$^^^$^$$$^$$$^^^$^$^$^^$$$^$$^^$$$^^XXXXXX  YY
+          -----------  ----- --------    ----- $ - - - $ - XXXXXY  :
+        --/--     ---------     ---       ----     ---    XX Y Y   :
+                      -----         ---                   XX   :   :
+                               $          $     $    $    XX   :   :
+         ---                  $                   $       XX   :   :
+                 -----        ----   $   ------ -- - -     XXX :   :
+                                                          XXXX^:^^^:^^^^
+          ---     --  $ - -     $   ----             XXXXXXXXX-- -- ---
+                              XX                    XXXXXXXXXX  --- --
+                             XXXX                XXXXXXXXXXXXX    - -
+         XXXXXXXXX          XXWWXXXXXXXXXXXXXXXXXXXWWWWWWWWWXX  -
+        XXWWWWWWWXXXXXXXXXXXXWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWXXXXXXXXXXXX
+
+
+
+

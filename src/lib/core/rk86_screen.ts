@@ -21,6 +21,8 @@ export interface ScreenSnapshot {
     dma_offset?: number;
     // 1 when the VG75 display is off; absent when it is on.
     display_off?: number;
+    // The VG75 "start display" parameters, when not the monitor's.
+    burst?: { count: number; space: number };
 }
 
 export type RenderMode = "vg75" | "monitor";
@@ -113,6 +115,14 @@ export class Screen {
     // per frame.
     ir = false;
 
+    // DMA bursts of the VG75, from its "start display" command: the number of
+    // characters it asks for at once and the pause between the bursts, in
+    // character clocks. The monitor's 27h gives 8 and 7.
+    burst_count = 8;
+    burst_space = 7;
+    // The VG75 asks for no DMA after "reset" until "start display".
+    dma_requests = true;
+
     private renderer!: Renderer;
     private render_timer?: ReturnType<typeof setTimeout>;
     private render_frame?: number;
@@ -154,6 +164,9 @@ export class Screen {
             light_pen_active: this.light_pen_active,
             dma_offset: this.dma_offset,
             ...(this.display_off ? { display_off: 1 } : {}),
+            ...(this.burst_count !== 8 || this.burst_space !== 7
+                ? { burst: { count: this.burst_count, space: this.burst_space } }
+                : {}),
         };
     }
 
@@ -173,6 +186,9 @@ export class Screen {
         this.light_pen_active = h(snapshot.light_pen_active);
         this.imported_dma_offset = h(snapshot.dma_offset ?? 0);
         this.display_off = snapshot.display_off === 1;
+        this.dma_requests = !this.display_off;
+        this.burst_count = snapshot.burst?.count ?? 8;
+        this.burst_space = snapshot.burst?.space ?? 7;
     }
 
     private imported_dma_offset = 0;
@@ -315,9 +331,74 @@ export class Screen {
     // tick_frame()), with a frame fetched from the live DMA.
     private restart_frame(total_ticks: number): void {
         this.frame_ticks = total_ticks;
+        this.next_dma_tick = 0;
+        this.dma_frame = NaN;
         this.in_vrtc = false;
         this.dma_reprogrammed = false;
         this.frame_dma = live_dma(this.machine);
+    }
+
+    // --- CPU stops for the DMA ---
+    //
+    // The VT57 takes the bus from the CPU for every character it gives to the
+    // VG75: 4 CPU clocks each, about a quarter of the time with the monitor's
+    // 78x30 screen. The VG75 fetches a row during the row before it on the
+    // screen, which is one row slot of our frame clock, in bursts; there are
+    // no stops in the retrace. The model is the one of Emu80.
+    //
+    // The runner calls steal_ticks() after an instruction that reached
+    // next_dma_tick, and adds the result to its clock.
+    static DMA_CLOCKS_PER_BYTE = 4;
+    next_dma_tick = 0;
+    // The frame (its start tick) the fields below are for.
+    private dma_frame = NaN;
+    private dma_row = 0;
+    private dma_row_bytes: number[] = [];
+    // Bytes still to fetch in dma_row.
+    private dma_left = 0;
+
+    steal_ticks(total_ticks: number): number {
+        const { TICKS_PER_WALL_MS } = this.machine.runner;
+        if (!this.ready) {
+            this.next_dma_tick = total_ticks + TICKS_PER_WALL_MS;
+            return 0;
+        }
+        const char_ticks = (1000 * TICKS_PER_WALL_MS) / Screen.CHAR_CLOCK_HZ;
+        const row_ticks = (this.width + this.hrtc_chars) * this.char_height * char_ticks;
+        let stolen = 0;
+        while (this.next_dma_tick <= total_ticks + stolen) {
+            this.tick_frame(total_ticks + stolen);
+            if (this.dma_frame !== this.frame_ticks) {
+                this.dma_frame = this.frame_ticks;
+                this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false).row_bytes;
+                this.next_dma_tick = this.frame_ticks;
+                this.dma_row = 0;
+                this.dma_left = this.dma_row_bytes[0] ?? 0;
+            }
+            // A row the DMA doesn't deliver in time ends the fetches of the
+            // frame (DMA underrun).
+            const enabled = this.dma_requests && (this.machine.memory.dma_mode_value & 0x04) !== 0;
+            const row_end = this.frame_ticks + (this.dma_row + 1) * row_ticks;
+            if (!enabled || (this.dma_left > 0 && this.next_dma_tick >= row_end)) this.dma_row = this.height;
+            if (this.dma_row >= this.height) {
+                this.next_dma_tick = this.frame_ticks + (this.height + this.vrtc_rows) * row_ticks;
+                break;
+            }
+            if (this.dma_left > 0) {
+                const count = Math.min(this.dma_left, this.burst_count);
+                this.dma_left -= count;
+                stolen += count * Screen.DMA_CLOCKS_PER_BYTE;
+                // Getting the bus takes the time of one more byte.
+                this.next_dma_tick +=
+                    (count + 1) * Screen.DMA_CLOCKS_PER_BYTE + this.burst_space * char_ticks;
+            }
+            if (this.dma_left === 0) {
+                this.dma_row++;
+                this.dma_left = this.dma_row_bytes[this.dma_row] ?? 0;
+                this.next_dma_tick = this.frame_ticks + this.dma_row * row_ticks;
+            }
+        }
+        return stolen;
     }
 
     // The CPU is about to access a DMA register: the frame clock catches

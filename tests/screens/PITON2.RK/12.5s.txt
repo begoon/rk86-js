@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 52,11 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 28,11 color color1 ready 1
 
 
 
@@ -10,7 +10,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 52,11 col
         X                                                              X
         X                                                              X
         X                                                              X
-        X                                          █                   X
+        X                  █                                           X
         X                                                              X
         X                                                              X
         X                                                              X
@@ -20,8 +20,8 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 52,11 col
         X                                                              X
         X                                                              X
         X                                                              X
-        X                  OOOOOOO                                     X
         X                                                              X
+        X                     OOOOOOO                                  X
         X                                                              X
         X                                                              X
         X                                                              X

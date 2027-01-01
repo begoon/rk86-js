@@ -29,6 +29,10 @@ function buildMachine(program: Record<number, number[]>) {
         paused: true,
         tracer: null as ((when: string) => void) | null,
         total_ticks: 0,
+        dma_ticks: 0,
+        get cpu_ticks(): number {
+            return this.total_ticks - this.dma_ticks;
+        },
         total_instructions: 0,
         FREQ: 1780000,
     };

@@ -3,7 +3,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 58,19 col
 
 
         " С К А Ч К И "
-                                                БАРЬЕР  05
+                                                БАРЬЕР  04
 
 
                     O
@@ -11,14 +11,14 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 58,19 col
                 ▄▄▄▄█▄█  █
                ▞ ███▙██                                             ▌
                 █      █                                            ▌
-               █        █                                           ▌
+                 █    █                                             ▌
 ──────────────────────────────────────────────────────────────────────────────
 
 
 
 
 
-                                                БАРЬЕР  05
+                                                БАРЬЕР  04
 
                      O
                      █\▗███

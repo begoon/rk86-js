@@ -1,6 +1,6 @@
 // Execution history for the debugger: a ring buffer with one entry per
 // executed instruction — PC, SP, registers, flags, IFF, its opcode bytes,
-// its tick count and the bytes it overwrote (an i8080 instruction writes at
+// its tick count (without the DMA stops) and the bytes it overwrote (an i8080 instruction writes at
 // most two: PUSH, CALL, RST, SHLD, XTHL). It backs the trace view and
 // reverse stepping: undoing an entry restores the registers and the
 // overwritten bytes. Peripheral side effects (screen timing, DMA, sound)

@@ -31,8 +31,15 @@ export class Runner {
     stc_streak = 0;
     tracer: ((when: string) => void) | null = null;
     last_instructions: number[] = [];
+    // CPU clocks since power-on, with the ones the CPU was stopped for.
     total_ticks = 0;
+    // The ones the DMA took (Screen.steal_ticks).
+    dma_ticks = 0;
     total_instructions = 0;
+    // The clocks the CPU ran for.
+    get cpu_ticks(): number {
+        return this.total_ticks - this.dma_ticks;
+    }
     last_iff = 0;
     sound: SoundAdapter | null = null;
     sound_factory?: () => SoundAdapter;
@@ -202,6 +209,12 @@ export class Runner {
         this.machine.memory.invalidate_access_variables();
         this.total_ticks += this.machine.cpu.instruction();
         this.total_instructions += 1;
+        const { screen } = this.machine;
+        if (this.total_ticks >= screen.next_dma_tick) {
+            const stolen = screen.steal_ticks(this.total_ticks);
+            this.total_ticks += stolen;
+            this.dma_ticks += stolen;
+        }
 
         if (this.hardware_id_enabled) {
             if (this.machine.memory.read_raw(opcode_pc) === 0x37) {

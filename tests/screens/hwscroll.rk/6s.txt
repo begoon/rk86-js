@@ -1,4 +1,5 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 2BA6 cursor 0,0 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 2B58 cursor 0,0 color color1 ready 1
+        ROW 0074 SYNC                             #                   !
         ROW 0075 SYNC                              #                  !
         ROW 0076 SYNC                               #                 !
         ROW 0077 SYNC                                #                !
@@ -28,4 +29,3 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 2BA6 cursor 0,0 color
         ROW 008F SYNC                        #                        !
         ROW 0090 SYNC                         #                       !
         ROW 0091 SYNC                          #                      !
-        ROW 0092 SYNC                           #                     !

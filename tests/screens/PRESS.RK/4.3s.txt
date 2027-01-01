@@ -5,27 +5,27 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 49,3 colo
    XXXXXXXXXXXXXXXXXXXXXXXXXXX  P R E S S I N G  XXXXXXXXXXXXXXXXXX
    X                                                              X
    X █▌                                                           X
-   X▛█▛▌             ████                                         X
-   X ▛▌              ████            ████                         X
-   XXXXXXXXXX    XXXX████XXXX    XXXX████XXXXXXXXXXXX    XXXX     X
-   X                                 ████                         X
+   X▛█▛▌                                                          X
+   X ▛▌                                                           X
+   XXXXXXXXXX    XXXXXXXXXXXX    XXXXXXXXXXXXXXXXXXXX    XXXX     X
+   X                 ████                                         X
+   X                 ████                                         X
+   X                 ████                                         X
    X                                                              X
+   X     XXXX    XXXX    XXXX    XXXXXXXXXXXX    XXXX    XXXXXXXXXX
+   X                                 ███                          X
+   X                                                              X
+   X                                                              X
+   X                                                              X
+   XXXXXXXXXX    XXXX    XXXX    XXXX    XXXX    XXXX    XXXX     X
    X                                                              X
    X                                         ████                 X
-   X     XXXX    XXXX    XXXX    XXXX    XXXX████XXXX    XXXXXXXXXX
-   X                                         ████                 X
-   X                                                              X
-   X                                                              X
-   X                         ████                                 X
-   XXXXXXXXXX    XXXX    XXXX████XXXX    XXXX    XXXX    XXXX     X
-   X                         ████                                 X
-   X                                                              X
-   X         ████                                    ████         X
-   X         ████                                    ████         X
+   X                                         ████    ████         X
+   X         ████                            ████    ████         X
    X     XXXX████XXXX    XXXX    XXXX    XXXX    XXXX████XXXXXXXXXX
-   X                                                              ▶
-   X                                                              ▶
-   X                                                              ▶
+   X         ████            ████                                 ▶
+   X                         ████                                 ▶
+   X                         ████                                 ▶
    X                                                              ▶
    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 

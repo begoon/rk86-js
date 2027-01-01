@@ -47,6 +47,8 @@ export function vg75_stops_dma(code: number): boolean {
 
 export interface DecodedFrame {
     rows: ScreenCell[][];
+    // Bytes the DMA fetched for each row.
+    row_bytes: number[];
     // Where the DMA is when the frame ends, so where the next frame
     // starts: `end_offset` bytes into the channel 2 block at `end_base` of
     // `end_size` bytes (a block reloaded from channel 3 if the count ran
@@ -122,6 +124,7 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
         }
         const value = memory.read_raw((base + offset) & 0xffff);
         offset++;
+        fetched++;
         return value;
     };
     // Latched FA state (color + blink). Persists across rows; only
@@ -134,9 +137,12 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
     // Bit 0 — rest of the row blanked, bit 1 — rest of the frame.
     let blanked = 0;
     const rows: ScreenCell[][] = [];
+    const row_bytes: number[] = [];
+    let fetched = 0;
     for (let y = 0; y < screen.height; ++y) {
         stop &= ~1;
         blanked &= ~1;
+        fetched = 0;
         const cells: ScreenCell[] = build ? new Array(width) : [];
         for (let x = 0; x < width; ++x) {
             let ch = 0;
@@ -181,9 +187,10 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
                 ? { ch, attrs: (latchedAttrs & 0x9c) | (code & 0x03), blink: (code & 0x02) !== 0, isFA, code }
                 : { ch, attrs: latchedAttrs, blink, isFA, code };
         }
+        row_bytes.push(fetched);
         if (build) rows.push(cells);
     }
-    return { rows, end_offset: offset, end_base: base, end_size: size };
+    return { rows, row_bytes, end_offset: offset, end_base: base, end_size: size };
 }
 
 // The frame currently on screen: fetched from the DMA state recorded when

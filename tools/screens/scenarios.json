@@ -8,14 +8,14 @@
     },
     "programs": {
         "ATTACK.RK": {
-            "input": "*12000,Enter,*7000,Enter,*2000,Enter",
+            "input": "*15000,Enter,*8750,Enter,*2500,Enter",
             "shots": [
-                3,
-                6,
-                12,
-                19,
-                22,
-                24
+                3.5,
+                7,
+                15,
+                23.5,
+                27,
+                30
             ]
         },
         "KEGELBAN.RK": {
@@ -40,27 +40,27 @@
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*7000,!,Space,*5000,!"
         },
         "OREGON.RK": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,F10,KeyD,Enter,*2000,!,KeyD,Enter,*6000,!,Space,*5000,Space,*5000,Digit3,Enter,*4000,Digit2,Digit0,Digit0,Enter,*2000,Digit1,Digit0,Digit0,Enter,*2000,!"
+            "input": "*1700,KeyN,Enter,*1150,KeyR,KeyU,KeyN,Enter,*5750,F10,KeyD,Enter,*2300,!,KeyD,Enter,*6900,!,Space,*5750,Space,*5750,Digit3,Enter,*4600,Digit2,Digit0,Digit0,Enter,*2300,Digit1,Digit0,Digit0,Enter,*2300,!"
         },
         "OTELLO_B.RK": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,Digit1,Enter,*2000,!,KeyD,Enter,*12000,!,KeyB,Digit3,Enter,*39000,!"
         },
         "SDEMISE.GAM": {
-            "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
+            "input": "*3250,Space,*1350,Digit1,*1350,Enter,*550,ArrowLeft,*550,ArrowLeft,*550,ArrowLeft,*550,ArrowLeft,*550,ArrowRight,*550,ArrowRight,*550,ArrowRight,*550,ArrowRight",
             "shots": [
-                3,
-                3.6,
-                6,
-                12
+                3.5,
+                4.5,
+                8,
+                16
             ]
         },
         "SPYSDEM.RK": {
-            "input": "*2400,Space,*1000,Digit1,*1000,Enter,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowLeft,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight",
+            "input": "*3250,Space,*1350,Digit1,*1350,Enter,*550,ArrowLeft,*550,ArrowLeft,*550,ArrowLeft,*550,ArrowLeft,*550,ArrowRight,*550,ArrowRight,*550,ArrowRight,*550,ArrowRight",
             "shots": [
-                3,
-                3.6,
-                6,
-                12
+                3.5,
+                4.5,
+                8,
+                16
             ]
         },
         "STRAT.RK": {
@@ -70,13 +70,13 @@
             "input": "*1500,KeyN,*1000,KeyR,KeyU,KeyN,Enter,*12000,!,ArrowLeft,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowUp,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowUp,*700,ArrowUp,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowDown,*700,ArrowLeft,*700,ArrowLeft,*700,ArrowUp,*700,ArrowLeft,*700,ArrowUp,*700,ArrowUp,*700,ArrowRight,*700,ArrowRight,*700,ArrowUp,*700,ArrowRight,*700,ArrowUp,*700,!,Digit1,Enter,*4000,!"
         },
         "CATA86.RKR": {
-            "input": "*1500,!,Space,*2500,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowRight,*40,ArrowRight,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,Space,*40,!,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,Space,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,Space,*40,ArrowRight,*40,ArrowRight,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40,ArrowUp,*40",
+            "input": "*1700,!,Space,*2900,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowRight,*50,ArrowRight,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,Space,*50,!,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,Space,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,Space,*50,ArrowRight,*50,ArrowRight,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50,ArrowUp,*50",
             "shots": [
-                17.5
+                20
             ]
         },
         "simcity_rk86.rkr": {
-            "input": "*4500,!,Enter,*3000,Enter,*3000,Space,*300,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,Enter,*900,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,Enter,*900,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,Space,*700,Enter,*900,ArrowLeft,*300,ArrowLeft,*300,ArrowLeft,*300,Enter,*900,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,Space,*700,Enter,*900,ArrowRight,*300,ArrowRight,*300,Enter,*900,ArrowDown,*250,ArrowDown,*250,ArrowDown,*250,ArrowDown,*250,ArrowDown,*250,Space,*700,*6000,!,Enter,*1500,!"
+            "input": "*6750,!,Enter,*4500,Enter,*4500,Space,*450,ArrowLeft,*400,Space,*400,ArrowLeft,*400,Space,*400,ArrowLeft,*400,Space,*400,ArrowLeft,*400,Space,*400,ArrowLeft,*400,Space,*400,ArrowLeft,*400,Space,*400,ArrowLeft,*400,Space,*400,ArrowLeft,*400,Space,*400,Enter,*1350,ArrowRight,*450,ArrowRight,*450,ArrowRight,*450,ArrowRight,*450,ArrowRight,*450,Enter,*1350,ArrowUp,*400,ArrowUp,*400,ArrowUp,*400,Space,*1050,Enter,*1350,ArrowLeft,*450,ArrowLeft,*450,ArrowLeft,*450,Enter,*1350,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,Space,*1050,Enter,*1350,ArrowRight,*450,ArrowRight,*450,Enter,*1350,ArrowDown,*400,ArrowDown,*400,ArrowDown,*400,ArrowDown,*400,ArrowDown,*400,Space,*1050,*9000,!,Enter,*2250,!"
         },
         "2048.rk": {
             "input": "*2500,!,Space,*1500,!,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,!,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,!"
@@ -88,19 +88,19 @@
             "input": "*2500,!,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,!,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,!"
         },
         "2048_fast.rkr": {
-            "input": "*2000,!,Enter,*1500,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,!,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,ArrowLeft,*400,ArrowDown,*400,ArrowRight,*400,ArrowDown,*400,!"
+            "input": "*2700,!,Enter,*2050,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,!,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,ArrowLeft,*550,ArrowDown,*550,ArrowRight,*550,ArrowDown,*550,!"
         },
         "Galaxian.rkr": {
             "input": "*2000,!,Space,*1000,Space,*1169,ArrowRight,*150,Space,*893,Space,*572,ArrowRight,*150,Space,*582,ArrowRight,*150,Space,*650,ArrowLeft,*150,Space,*500,ArrowLeft,*150,Space,*725,ArrowLeft,*150,Space,*1009,Space,*1008,ArrowRight,*150,!,Space,*1045,ArrowRight,*150,Space,*798,Space,*835,Space,*633,Space,*448,ArrowLeft,*150,Space,*527,Space,*658,Space,*373,ArrowLeft,*150,Space,*818,ArrowRight,*150,!"
         },
         "keeper.rkr": {
-            "input": "*4000,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit1,*2300,Digit3,*2000,Digit9,*3000,Digit2,*3000,Digit1,*3300,Digit1,*3300,!,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,Digit1,*3300,!,Digit1,*3300,Digit1,*3300,Digit1,*3300,!"
+            "input": "*5450,Digit1,*3150,Digit1,*3150,Digit1,*3150,Digit1,*3150,Digit1,*3150,Digit1,*3150,Digit1,*3150,Digit3,*2700,Digit9,*4100,Digit2,*4100,Digit1,*4500,Digit1,*4500,!,Digit1,*4500,Digit1,*4500,Digit1,*4500,Digit1,*4500,Digit1,*4500,Digit1,*4500,Digit1,*4500,Digit1,*4500,Digit1,*4500,!,Digit1,*4500,Digit1,*4500,Digit1,*4500,!"
         },
         "HPLAY.RKR": {
             "input": "*2500,!,Space,*250,!,ArrowRight,ArrowRight,ArrowRight,ArrowRight,!,*700,!,*600,!"
         },
         "hrkstg.rk": {
-            "input": "*3000,!,Enter,*20000,Space,*3000,!,Space,*4000,!,ArrowRight,*500,ArrowRight,*500,ArrowRight,*1000,!"
+            "input": "*4100,!,Enter,*27200,Space,*4100,!,Space,*5450,!,ArrowRight,*700,ArrowRight,*700,ArrowRight,*1350,!"
         },
         "intro.rk": {
             "shots": [
@@ -123,23 +123,23 @@
             ]
         },
         "polnoch.rk": {
-            "input": "*3500,Space,*3000,ArrowRight,*1500,ArrowUp,*1500,ArrowRight",
+            "input": "*4000,Space,*3450,ArrowRight,*1700,ArrowUp,*1700,ArrowRight",
             "shots": [
-                3,
-                4.5,
-                7,
-                8.5,
-                10
+                3.5,
+                5,
+                8,
+                9.5,
+                11.5
             ]
         },
         "bolo.rk": {
-            "input": "*2000,!,ArrowRight,Space,*1000,!,*6000,!,ArrowUp,*600,!,Space,*150,!,Enter,ArrowRight,Digit2,*300,!"
+            "input": "*3000,!,ArrowRight,Space,*1500,!,*9000,!,ArrowUp,*900,!,Space,*200,!,Enter,ArrowRight,Digit2,*450,!"
         },
         "wayinhell.rk": {
             "input": "*2000,!,KeyG,KeyO,KeyD,*300,!,Space,*700,!,Space,*2000,!,ArrowDown,*200,ArrowDown,*200,ArrowRight,*900,!"
         },
         "tseh86.rk": {
-            "input": "*2500,!,Space,*2500,!,ArrowUp,*700,!,ArrowUp,*700,!,Space,*150,!,ArrowRight,*600,!"
+            "input": "*3750,!,Space,*3750,!,ArrowUp,*1050,!,ArrowUp,*1050,!,Space,*200,!,ArrowRight,*900,!"
         },
         "KOCHEGAR.RK": {
             "input": "*3000,!,Digit1,*1000,!,Space,*1000,Space,*1500,Space,*1500,ArrowRight,ArrowRight,*300,ArrowDown,*300,ArrowRight,ArrowRight,*500,!,Space,*2500,!,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,*25000,!,*75000,!"
@@ -151,34 +151,34 @@
             "input": "*3000,!,Digit3,*500,!,ArrowLeft,*300,Space,*1500,!,Space,*1500,!,ArrowUp,*300,ArrowUp,*300,ArrowRight,*300,ArrowRight,*1000,!"
         },
         "boks.rk": {
-            "input": "*3000,!,Digit1,*3000,!,ArrowLeft,*400,ArrowDown,*300,!,*4000,!"
+            "input": "*3750,!,Digit1,*3750,!,ArrowLeft,*500,ArrowDown,*400,!,*5000,!"
         },
         "caches.rk": {
-            "input": "*14000,!,KeyP,*3000,!,ArrowDown,*60,ArrowDown,*60,ArrowDown,*500,!,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*300,!"
+            "input": "*19050,!,KeyP,*4100,!,ArrowDown,*100,ArrowDown,*100,ArrowDown,*700,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*400,!"
         },
         "columns.rk": {
             "input": "*3000,!,Enter,*2000,!,ArrowLeft,*60,ArrowLeft,*3000,ArrowRight,*60,ArrowRight,*5000,!"
         },
         "gonka.rk": {
-            "input": "*14000,!,Enter,*3000,!,ArrowUp,*3000,!,ArrowLeft,*1000,!"
+            "input": "*19050,!,Enter,*4100,!,ArrowUp,*4100,!,ArrowLeft,*1350,!"
         },
         "gonki.rk": {
-            "input": "*3000,!,Enter,*800,KeyR,KeyK,Enter,*2500,!,ArrowUp,*60,ArrowUp,*60,ArrowUp,*60,ArrowUp,*60,ArrowUp,*60,ArrowUp,*60,ArrowUp,*1000,!,*9000,!"
+            "input": "*4100,!,Enter,*1100,KeyR,KeyK,Enter,*3400,!,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*1350,!,*12250,!"
         },
         "hokkey.rk": {
             "input": "*3000,!,Enter,*3000,!,KeyF,*60,KeyF,*600,ArrowUp,*60,ArrowUp,*60,ArrowUp,*1000,!,KeyR,*60,KeyR,*60,KeyR,*3000,!"
         },
         "iraq91.rk": {
-            "input": "*3000,!,Space,*2000,!,ArrowUp,*60,ArrowUp,*60,ArrowUp,*60,ArrowUp,*6000,Space,*300,!,KeyB,*400,!"
+            "input": "*4100,!,Space,*2700,!,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*8150,Space,*400,!,KeyB,*550,!"
         },
         "kungfu.rk": {
-            "input": "*3000,!,Digit1,*2500,!,KeyY,*300,!,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*200,!"
+            "input": "*4100,!,Digit1,*3400,!,KeyY,*400,!,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*250,!"
         },
         "powerboat.rk": {
-            "input": "*3000,!,Enter,*2500,!,ArrowUp,*60,ArrowUp,*60,ArrowUp,*4000,!,ArrowLeft,Space,*3000,!"
+            "input": "*4100,!,Enter,*3400,!,ArrowUp,*100,ArrowUp,*100,ArrowUp,*5450,!,ArrowLeft,Space,*4100,!"
         },
         "ring.rk": {
-            "input": "*3000,!,Space,*2500,!,Space,*3000,!,ArrowRight,*60,ArrowRight,*60,ArrowRight,*300,!,KeyH,*500,!"
+            "input": "*4500,!,Space,*3750,!,Space,*4500,!,ArrowRight,*100,ArrowRight,*100,ArrowRight,*450,!,KeyH,*750,!"
         },
         "room.rk": {
             "input": "*3000,!,Digit1,*2000,!,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*300,!,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*300,!"
@@ -190,31 +190,31 @@
             "input": "*14000,!,Enter,*1500,!,ArrowUp,*60,ArrowUp,*60,ArrowUp,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*300,!,Space,*3000,!"
         },
         "speed.rk": {
-            "input": "*3000,!,Space,*2000,!,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*60,ArrowLeft,*3000,!,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*60,ArrowRight,*4000,!"
+            "input": "*4500,!,Space,*3000,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*4500,!,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*6000,!"
         },
         "superalx.rk": {
             "input": "*3000,!,Enter,*3000,!,ArrowUp,*60,ArrowUp,*60,ArrowUp,*200,!,Space,*300,ArrowUp,*60,ArrowUp,*60,ArrowUp,*60,ArrowUp,*2000,!"
         },
         "blackwork.rk": {
-            "input": "*3000,!,Space,*2000,KeyN,*2000,KeyN,*2000,Enter,*100,Enter,*100,Enter,*6000,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*300,!,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*3000,!"
+            "input": "*4100,!,Space,*2700,KeyN,*2700,KeyN,*2700,Enter,*150,Enter,*150,Enter,*8150,!,ArrowLeft,*150,ArrowLeft,*150,ArrowLeft,*150,ArrowLeft,*400,!,ArrowDown,*150,ArrowDown,*150,ArrowDown,*150,ArrowDown,*150,ArrowDown,*150,ArrowDown,*4100,!"
         },
         "gold.rk": {
             "input": "*14000,!,KeyZ,*100,KeyZ,*1500,!,ArrowDown,*700,!,ArrowRight,*400,ArrowUp,*300,!"
         },
         "jump-fk.rk": {
-            "input": "*3000,!,Digit1,*1500,!,ArrowLeft,*400,!"
+            "input": "*4500,!,Digit1,*2250,!,ArrowLeft,*600,!"
         },
         "peshera.rk": {
-            "input": "*12000,!,KeyP,*100,KeyP,*3000,!,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*300,!,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*300,!"
+            "input": "*16300,!,KeyP,*150,KeyP,*4100,!,ArrowRight,*150,ArrowRight,*150,ArrowRight,*150,ArrowRight,*150,ArrowRight,*150,ArrowRight,*400,!,ArrowDown,*150,ArrowDown,*150,ArrowDown,*150,ArrowDown,*150,ArrowDown,*150,ArrowDown,*400,!"
         },
         "pit.rk": {
-            "input": "*3000,KeyN,*3000,!,KeyP,*100,KeyP,*100,KeyP,*100,KeyP,*2000,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*300,!,ArrowUp,*100,ArrowUp,*100,ArrowUp,*300,!"
+            "input": "*4500,KeyN,*4500,!,KeyP,*150,KeyP,*150,KeyP,*150,KeyP,*3000,!,ArrowLeft,*150,ArrowLeft,*150,ArrowLeft,*150,ArrowLeft,*450,!,ArrowUp,*150,ArrowUp,*150,ArrowUp,*450,!"
         },
         "planeta.rk": {
-            "input": "*8000,!,KeyP,*150,KeyP,*6000,!,KeyP,*6000,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*300,!,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*300,!"
+            "input": "*12000,!,KeyP,*200,KeyP,*9000,!,KeyP,*9000,!,ArrowLeft,*150,ArrowLeft,*150,ArrowLeft,*150,ArrowLeft,*450,!,ArrowUp,*150,ArrowUp,*150,ArrowUp,*150,ArrowUp,*150,ArrowUp,*450,!"
         },
         "tank.rk": {
-            "input": "*3000,!,Space,*3000,!,Space,*3000,Space,*3000,!,Enter,*100,Enter,*100,Enter,*2500,!,ArrowLeft,*600,!"
+            "input": "*3450,!,Space,*3450,!,Space,*3450,Space,*3450,!,Enter,*100,Enter,*100,Enter,*2900,!,ArrowLeft,*700,!"
         },
         "badroad.rk": {
             "input": "*4500,*1500,!,Space,*3000,!,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!,ArrowLeft,*250,Space,*250,Space,*250,ArrowLeft,*250,Space,*250,Space,*250,ArrowLeft,*250,Space,*250,Space,*250,ArrowLeft,*250,Space,*250,Space,*250,*3000,!"
@@ -223,40 +223,40 @@
             "input": "*4500,!,Space,*3500,KeyA,*600,Digit1,*600,Enter,*900,KeyA,*600,Digit4,*600,Enter,*900,KeyA,*600,Digit7,*600,Enter,*900,KeyD,*600,Digit1,*600,Enter,*900,KeyD,*600,Digit4,*600,Enter,*900,KeyD,*600,Digit7,*600,Enter,*900,KeyG,*600,Digit1,*600,Enter,*900,KeyG,*600,Digit4,*600,Enter,*900,KeyG,*600,Digit7,*600,Enter,*900,*900,!,KeyY,*1500,KeyB,*600,Digit2,*600,Enter,*3500,!"
         },
         "buckrog.rk": {
-            "input": "*1500,!,*4500,!,Space,*3000,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!,*3000,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,ArrowLeft,*250,Space,*250,!"
+            "input": "*2050,!,*6100,!,Space,*4100,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,!,*4100,ArrowLeft,*350,Space,*350,ArrowLeft,*350,Space,*350,ArrowLeft,*350,Space,*350,ArrowLeft,*350,Space,*350,ArrowLeft,*350,Space,*350,!"
         },
         "crocet.rk": {
             "input": "*4000,!,KeyN,*2500,!,Enter,*3000,ArrowRight,*250,ArrowRight,*250,ArrowLeft,*250,ArrowRight,*250,ArrowRight,*250,ArrowLeft,*250,!"
         },
         "digger.rk": {
-            "input": "*4000,!,Space,*3000,!,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,!,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!"
+            "input": "*5450,!,Space,*4100,!,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowUp,*350,ArrowUp,*350,ArrowUp,*350,ArrowUp,*350,ArrowUp,*350,ArrowUp,*350,!,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,ArrowRight,*350,Space,*350,!"
         },
         "froggi15.rk": {
             "input": "*3000,!,Digit3,*2000,!,Space,*2000,Digit2,*3000,Digit1,*4500,*4500,!,KeyA,*1500,KeyB,*1500,!"
         },
         "gorodki.rk": {
-            "input": "*3000,!,Digit3,*2000,!,Space,*1500,Digit1,*3000,!,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowUp,*900,!"
+            "input": "*4100,!,Digit3,*2700,!,Space,*2050,Digit1,*4100,!,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowLeft,*350,ArrowUp,*1200,!"
         },
         "kolobok.rk": {
-            "input": "*4500,!,Space,*900,ArrowLeft,*700,ArrowRight,*700,ArrowUp,*700,ArrowDown,*700,Space,*2500,!,*3000,!,*2000,!"
+            "input": "*6100,!,Space,*1200,ArrowLeft,*950,ArrowRight,*950,ArrowUp,*950,ArrowDown,*950,Space,*3400,!,*4100,!,*2700,!"
         },
         "landmine.rk": {
             "input": "*7000,!,Space,*1000,Digit1,*1000,Digit5,*3000,KeyN,*4500,!,ArrowRight,*900,ArrowDown,*900,!"
         },
         "life1.rk": {
-            "input": "*3000,!,Digit1,*2500,!,Space,*2000,Digit2,*2500,Digit1,*4500,!,*4500,*4500,!"
+            "input": "*3750,!,Digit1,*3100,!,Space,*2500,Digit2,*3100,Digit1,*5600,!,*5600,*5600,!"
         },
         "liqsky.rk": {
             "input": "*4000,!,Space,*3500,ArrowLeft,*250,ArrowRight,*250,ArrowLeft,*250,ArrowRight,*250,ArrowLeft,*250,ArrowRight,*250,!,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,!"
         },
         "marafon.rk": {
-            "input": "*1500,!,Space,*3000,!,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowUp,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,!,*4000,Space,*250,Space,*250,Space,*250,Space,*250,Space,*250,Space,*250,!"
+            "input": "*1900,!,Space,*3750,!,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowUp,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,!,*5000,Space,*300,Space,*300,Space,*300,Space,*300,Space,*300,Space,*300,!"
         },
         "mars-bk.rk": {
             "input": "*3000,!,Enter,*3000,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,!,*4500,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,!"
         },
         "mirage.rk": {
-            "input": "*4000,!,Digit1,*4000,!,*4500,*4500,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,!"
+            "input": "*6000,!,Digit1,*6000,!,*6750,*6750,ArrowUp,*400,ArrowLeft,*400,Space,*400,ArrowUp,*400,ArrowLeft,*400,Space,*400,ArrowUp,*400,ArrowLeft,*400,Space,*400,ArrowUp,*400,ArrowLeft,*400,Space,*400,!"
         },
         "nim.rk": {
             "input": "*3000,!,Digit1,*3500,!,Space,*4500,!,ArrowRight,*900,Digit2,*900,Enter,*4500,!"
@@ -268,10 +268,10 @@
             "input": "*4500,!,Digit3,*4500,*2000,!,Enter,*4500,!,ArrowLeft,*300,ArrowLeft,*300,Space,*4500,!"
         },
         "spbattle.rk": {
-            "input": "*2000,Space,*3000,!,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,!,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,ArrowUp,*250,ArrowLeft,*250,Space,*250,!"
+            "input": "*2300,Space,*3450,!,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,!,ArrowUp,*300,ArrowLeft,*300,Space,*300,ArrowUp,*300,ArrowLeft,*300,Space,*300,ArrowUp,*300,ArrowLeft,*300,Space,*300,ArrowUp,*300,ArrowLeft,*300,Space,*300,ArrowUp,*300,ArrowLeft,*300,Space,*300,!"
         },
         "tarelki.rk": {
-            "input": "*4000,!,Enter,*1500,Digit1,*500,Enter,*4000,!,ArrowLeft,*250,ArrowLeft,*250,KeyQ,*250,KeyS,*250,ArrowLeft,*250,ArrowLeft,*250,KeyQ,*250,KeyS,*250,ArrowLeft,*250,ArrowLeft,*250,KeyQ,*250,KeyS,*250,!"
+            "input": "*5450,!,Enter,*2050,Digit1,*700,Enter,*5450,!,ArrowLeft,*350,ArrowLeft,*350,KeyQ,*350,KeyS,*350,ArrowLeft,*350,ArrowLeft,*350,KeyQ,*350,KeyS,*350,ArrowLeft,*350,ArrowLeft,*350,KeyQ,*350,KeyS,*350,!"
         },
         "tulpan.rk": {
             "input": "*2000,!,Digit3,*900,Enter,*3500,!,Space,*4500,Space,*4500,!,Space,*4500,Space,*4500,!"
@@ -283,74 +283,74 @@
             "input": "*3000,!,*1500,Space,*4500,*1500,!,Space,*400,!,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!"
         },
         "aeroplan.rk": {
-            "input": "*4000,!,Space,*5000,!,Space,*600,!,*3000,Space,*3000,Space,*3000,!"
+            "input": "*5450,!,Space,*6800,!,Space,*800,!,*4100,Space,*4100,Space,*4100,!"
         },
         "exolon.rk": {
-            "input": "*4000,!,F1,*3500,ArrowRight,*300,ArrowRight,*300,Space,*400,!,ArrowUp,*700,!,ArrowRight,*300,Space,*2500,!"
+            "input": "*5000,!,F1,*4400,ArrowRight,*400,ArrowRight,*400,Space,*500,!,ArrowUp,*900,!,ArrowRight,*400,Space,*3100,!"
         },
         "hakker.rk": {
-            "input": "*4000,!,Space,*2500,!,*3000,ArrowRight,*300,ArrowRight,*300,Space,*600,!,*5000,ArrowLeft,*300,Space,*800,!"
+            "input": "*5450,!,Space,*3400,!,*4100,ArrowRight,*400,ArrowRight,*400,Space,*800,!,*6800,ArrowLeft,*400,Space,*1100,!"
         },
         "leter.rk": {
             "input": "*5000,!,ArrowRight,*400,ArrowRight,*400,!,ArrowRight,*400,Space,*400,!"
         },
         "lifepro.rk": {
-            "input": "*3500,!,Digit2,*1500,!,Enter,*700,Enter,*1500,Space,*200,ArrowLeft,*200,Space,*200,ArrowRight,*200,ArrowUp,*200,Space,*200,ArrowRight,*200,Space,*200,ArrowLeft,*200,ArrowDown,*200,ArrowDown,*200,Space,*400,!,Digit2,*1500,F2,*12000,F4,*1500,!,Digit3,*2000,!"
+            "input": "*5250,!,Digit2,*2250,!,Enter,*1050,Enter,*2250,Space,*300,ArrowLeft,*300,Space,*300,ArrowRight,*300,ArrowUp,*300,Space,*300,ArrowRight,*300,Space,*300,ArrowLeft,*300,ArrowDown,*300,ArrowDown,*300,Space,*600,!,Digit2,*2250,F2,*18000,F4,*2250,!,Digit3,*3000,!"
         },
         "nrally.rk": {
-            "input": "*4000,!,Digit3,*1500,ArrowUp,*600,ArrowUp,*600,!,ArrowUp,*900,!"
+            "input": "*5450,!,Digit3,*2050,ArrowUp,*800,ArrowUp,*800,!,ArrowUp,*1200,!"
         },
         "bank.rk": {
-            "input": "*4000,!,Space,*200,Space,*200,Space,*1500,!,ArrowRight,*3500,!,ArrowLeft,*5000,!"
+            "input": "*5450,!,Space,*250,Space,*250,Space,*2050,!,ArrowRight,*4750,!,ArrowLeft,*6800,!"
         },
         "batty.rk": {
-            "input": "*4000,!,Space,*3000,!,Space,*1500,!,ArrowLeft,*200,ArrowLeft,*200,Space,*4000,!"
+            "input": "*5450,!,Space,*4100,!,Space,*2050,!,ArrowLeft,*250,ArrowLeft,*250,Space,*5450,!"
         },
         "billiard.rk": {
             "input": "*4000,!,Space,*2500,!,Digit2,*3000,!,ArrowDown,*600,Space,*1500,!"
         },
         "gardener.rk": {
-            "input": "*4000,!,Space,*900,!,Space,*1200,!,ArrowRight,*300,ArrowRight,*300,!"
+            "input": "*5450,!,Space,*1200,!,Space,*1650,!,ArrowRight,*400,ArrowRight,*400,!"
         },
         "hyper.rk": {
-            "input": "*5000,!,F1,*120,F1,*120,F1,*120,F1,*600,!,ArrowUp,*200,ArrowUp,*300,!,Space,*150,!"
+            "input": "*6250,!,F1,*150,F1,*150,F1,*150,F1,*750,!,ArrowUp,*250,ArrowUp,*400,!,Space,*200,!"
         },
         "pilot.rk": {
-            "input": "*4000,!,Space,*6000,!,KeyB,*300,F7,*200,!,ArrowUp,*300,ArrowUp,*3000,!"
+            "input": "*5450,!,Space,*8150,!,KeyB,*400,F7,*250,!,ArrowUp,*400,ArrowUp,*4100,!"
         },
         "sherif.rk": {
             "input": "*4000,!,F1,*2500,!,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,Space,*200,!"
         },
         "striker.rk": {
-            "input": "*12000,!,Space,*2500,!,F1,*3000,!,Space,*600,!,ArrowUp,*5000,!"
+            "input": "*16300,!,Space,*3400,!,F1,*4100,!,Space,*800,!,ArrowUp,*6800,!"
         },
         "tank1313.rk": {
             "input": "*4000,!,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,ArrowRight,*300,!,KeyK,*800,!"
         },
         "richi.rk": {
-            "input": "*3200,KeyL,*900,KeyL,*900,KeyL,*900,!,KeyY,*1800,!,KeyL,*900,KeyL,*1500,Space,*400,Shift+Digit3,*500,Space,*400,Shift+Digit4,*500,Space,*400,Shift+Semicolon,*500,Space,*400,Shift+Digit6,*700,!"
+            "input": "*4350,KeyL,*1200,KeyL,*1200,KeyL,*1200,!,KeyY,*2450,!,KeyL,*1200,KeyL,*2050,Space,*550,Shift+Digit3,*700,Space,*550,Shift+Digit4,*700,Space,*550,Shift+Semicolon,*700,Space,*550,Shift+Digit6,*950,!"
         },
         "intro3d.rk": {
             "shots": [
-                3,
-                8,
-                17,
-                24,
-                26,
-                28,
-                31.5,
-                36,
-                40,
-                47,
-                52,
-                56,
-                60,
-                70.4,
-                74,
-                78.4,
-                82,
-                93,
-                102
+                3.5,
+                10.5,
+                23,
+                32.5,
+                35,
+                37.5,
+                42.5,
+                48.5,
+                54,
+                63.5,
+                70.5,
+                76,
+                81,
+                95.5,
+                100.5,
+                106.5,
+                111,
+                126,
+                138.5
             ]
         },
         "matrix.rk": {
@@ -358,72 +358,72 @@
         },
         "donut.rk": {
             "shots": [
-                4,
-                7,
-                11,
-                35,
-                38,
-                43,
-                48,
-                57,
-                63,
-                70,
+                5,
+                9,
+                14.5,
+                47,
+                51.5,
+                58,
+                65,
                 77,
-                81,
-                84,
-                92
+                85.5,
+                95,
+                104.5,
+                110,
+                114,
+                125
             ]
         },
         "intro-tolkalin.rk": {
             "shots": [
-                3,
-                5.5,
-                12,
-                16.9,
-                19.7,
-                25,
-                36,
-                43,
-                54.1,
+                3.5,
+                6,
+                13.5,
+                19.5,
+                22.5,
+                28.5,
+                41,
+                49.5,
                 62,
                 71,
-                90.1,
-                95
+                81.5,
+                103.5,
+                109
             ]
         },
         "intro-akimenko.rk": {
             "shots": [
-                19.7,
-                71,
-                90.1
+                24.5,
+                88.5,
+                112.5
             ]
         },
         "intro-apogey.rk": {
             "shots": [
-                19.7,
-                71,
-                90.1
+                24.5,
+                88.5,
+                112.5
             ]
         },
         "vg75-card.asm": {
-            "input": "*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space,*1000,Space",
+            "input": "*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space,*1250,Space",
             "shots": [
-                1.8,
-                2.9,
-                4.0,
-                5.1,
-                6.2,
-                7.3,
-                8.4,
-                9.5,
-                10.6,
-                11.7,
-                12.8,
-                13.9,
-                15.0,
-                16.1,
-                17.2,
-                18.3
+                2,
+                3.5,
+                5,
+                6,
+                7.5,
+                9,
+                10,
+                11.5,
+                13,
+                14.5,
+                16,
+                17,
+                18.5,
+                20,
+                21,
+                22.5
             ]
         },
         "vg75-dma-card.asm": {
@@ -442,19 +442,19 @@
             ]
         },
         "ALIAZ1.RK": {
-            "input": "*2500,Space",
+            "input": "*3100,Space",
             "shots": [
-                3,
-                5,
-                12
+                3.5,
+                6,
+                15
             ]
         },
         "BARMEN.RK": {
-            "input": "*2000,KeyP",
+            "input": "*2700,KeyP",
             "shots": [
-                3,
-                7,
-                12
+                3.5,
+                9,
+                16
             ]
         },
         "BOMBER.GAM": {
@@ -466,11 +466,11 @@
             ]
         },
         "CHERV.RKR": {
-            "input": "*1500,Space,*500,KeyR,*1000,ArrowRight",
+            "input": "*2250,Space,*750,KeyR,*1500,ArrowRight",
             "shots": [
-                3,
-                5.5,
-                6.5
+                4,
+                8,
+                9
             ]
         },
         "CHESS.GAM": {
@@ -482,11 +482,11 @@
             ]
         },
         "CHESS2.RKR": {
-            "input": "*1500,Digit0,Enter,*1000,Digit0,Enter,*4000,KeyE,Digit7,Minus,KeyE,Digit5,Enter",
+            "input": "*1900,Digit0,Enter,*1250,Digit0,Enter,*5000,KeyE,Digit7,Minus,KeyE,Digit5,Enter",
             "shots": [
-                3,
-                8,
-                17
+                3.5,
+                10,
+                21
             ]
         },
         "CHUDOV.RK": {
@@ -498,43 +498,43 @@
             ]
         },
         "CIRCUS.RKR": {
-            "input": "*3000,KeyZ",
+            "input": "*3750,KeyZ",
             "shots": [
-                4.3,
-                9,
-                11
+                5,
+                11,
+                13.5
             ]
         },
         "DESCENT.RK": {
-            "input": "*2500,Digit3,*500,Enter",
+            "input": "*3400,Digit3,*700,Enter",
             "shots": [
-                3,
-                6,
-                10
+                3.5,
+                8,
+                13
             ]
         },
         "DIVERSE.GAM": {
-            "input": "*1500,Space,*6000,KeyN,*1000,Space",
+            "input": "*1700,Space,*6900,KeyN,*1150,Space",
             "shots": [
-                3,
-                8.5,
-                12
+                3.5,
+                9.5,
+                13.5
             ]
         },
         "FLOWER.rk": {
-            "input": "*8500,Digit1",
+            "input": "*12750,Digit1",
             "shots": [
-                3,
-                9.5,
-                14
+                4,
+                14,
+                20.5
             ]
         },
         "FORMULA.RK": {
-            "input": "*11000,Space,*1500,Space",
+            "input": "*14950,Space,*2050,Space",
             "shots": [
-                12,
-                13.5,
-                17
+                16,
+                18,
+                23
             ]
         },
         "FOXHUNT.RK": {
@@ -546,11 +546,11 @@
             ]
         },
         "GFIRE.GAM": {
-            "input": "*1500,KeyP",
+            "input": "*2250,KeyP",
             "shots": [
-                3,
-                10,
-                14
+                4,
+                14.5,
+                20.5
             ]
         },
         "GLASS1.GAM": {
@@ -570,27 +570,27 @@
             ]
         },
         "JUMP.RK": {
-            "input": "*3500,Digit3",
+            "input": "*4400,Digit3",
             "shots": [
-                2.5,
-                4.5,
-                9
+                3,
+                5.5,
+                11
             ]
         },
         "KALAH.RKR": {
-            "input": "*2500,Digit5,Enter,*500,Digit3,Enter,*1500,KeyN",
+            "input": "*3400,Digit5,Enter,*700,Digit3,Enter,*2050,KeyN",
             "shots": [
-                3,
-                6.5,
-                10
+                3.5,
+                8.5,
+                13
             ]
         },
         "KINDZADZA.RK": {
-            "input": "*8000,Space",
+            "input": "*12000,Space",
             "shots": [
-                5,
-                9.3,
-                15
+                7,
+                13.5,
+                22
             ]
         },
         "KLAD.RKR": {
@@ -602,11 +602,11 @@
             ]
         },
         "KOSMNASEKOMYE.RK": {
-            "input": "*1000,KeyA,KeyB,Enter",
+            "input": "*1350,KeyA,KeyB,Enter",
             "shots": [
-                3,
-                8,
-                23
+                3.5,
+                10.5,
+                31
             ]
         },
         "KRESTNO.GAM": {
@@ -618,11 +618,11 @@
             ]
         },
         "KROT.RK": {
-            "input": "*1500,Digit2,*3000,Space,*1000,KeyN,*1000,Digit1,*2000,Digit1",
+            "input": "*1700,Digit2,*3450,Space,*1150,KeyN,*1150,Digit1,*2300,Digit1",
             "shots": [
-                3,
-                5.5,
-                13
+                3.5,
+                6,
+                15
             ]
         },
         "LABYRINT.GAM": {
@@ -634,12 +634,12 @@
             ]
         },
         "LANDING.RK": {
-            "input": "*3000,KeyL,*1000,Digit3,*1000,Digit2,*1500,Enter",
+            "input": "*4100,KeyL,*1350,Digit3,*1350,Digit2,*2050,Enter",
             "shots": [
-                4,
-                7.5,
-                13,
-                16
+                5,
+                10,
+                17.5,
+                21.5
             ]
         },
         "LEST.GAM": {
@@ -659,27 +659,27 @@
             ]
         },
         "LORUNNER.GAM": {
-            "input": "*2500,Space,*6000,Digit1,*1000,Digit1",
+            "input": "*3750,Space,*9000,Digit1,*1500,Digit1",
             "shots": [
-                3.5,
-                9,
-                15
+                5,
+                13,
+                22
             ]
         },
         "MARS.RKR": {
-            "input": "*2000,Space,*2000,Space",
+            "input": "*2700,Space,*2700,Space",
             "shots": [
-                3,
-                8,
-                11
+                3.5,
+                10.5,
+                14.5
             ]
         },
         "MAZE.GAM": {
-            "input": "*13500,Space",
+            "input": "*18350,Space",
             "shots": [
-                4,
-                14.5,
-                23
+                5,
+                19.5,
+                31
             ]
         },
         "MESHANINA.RK": {
@@ -707,35 +707,35 @@
             ]
         },
         "OTELLO.RK": {
-            "input": "*1500,KeyY,Enter,*500,KeyN,Enter,*500,KeyN,Enter,*500,Digit1,Enter,*5000,KeyD,*200,Digit6,*200,Enter",
+            "input": "*1700,KeyY,Enter,*600,KeyN,Enter,*600,KeyN,Enter,*600,Digit1,Enter,*5750,KeyD,*250,Digit6,*250,Enter",
             "shots": [
-                3,
-                10,
-                15
+                3.5,
+                11.5,
+                17
             ]
         },
         "OTELLO.RKR": {
-            "input": "*6000,Digit2,*1000,KeyY,*1000,KeyY",
+            "input": "*7500,Digit2,*1250,KeyY,*1250,KeyY",
             "shots": [
-                7,
-                9.5,
-                13
+                8.5,
+                11.5,
+                16
             ]
         },
         "OilsWell.rkr": {
-            "input": "*2000,Digit2,Digit2,Digit2,*2000,Digit1,Digit1,Digit1,*1500,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1",
+            "input": "*2700,Digit2,Digit2,Digit2,*2700,Digit1,Digit1,Digit1,*2050,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1,Digit1",
             "shots": [
-                3,
-                5,
-                12
+                3.5,
+                6.5,
+                16
             ]
         },
         "PACMAN.GAM": {
-            "input": "*2500,Digit5,Enter",
+            "input": "*3400,Digit5,Enter",
             "shots": [
-                3,
-                6.5,
-                9.5
+                3.5,
+                8.5,
+                12.5
             ]
         },
         "PACMAN.RK": {
@@ -756,11 +756,11 @@
             ]
         },
         "PANIKA.RK": {
-            "input": "*7000,Space",
+            "input": "*9500,Space",
             "shots": [
-                3,
-                6,
-                12
+                3.5,
+                8,
+                16
             ]
         },
         "PENTIS.RK": {
@@ -812,19 +812,14 @@
             ]
         },
         "POLE.rk": {
-            "input": "*2500,Space,*500,Digit1,*1500,Digit1,*1000,Enter",
-            "shots": [
-                3,
-                8,
-                12
-            ]
+            "input": "*5000,!,Space:200,*3000,!,Digit1:200,*4000,!,Digit1:200,*3000,Enter:200,*3000,!"
         },
         "POSADKA.RK": {
-            "input": "*6000,Space",
+            "input": "*8150,Space",
             "shots": [
-                7,
                 9,
-                13
+                12,
+                17.5
             ]
         },
         "PRESS.RK": {
@@ -843,19 +838,19 @@
             ]
         },
         "PVO.GAM": {
-            "input": "*500,Space",
+            "input": "*600,Space",
             "shots": [
-                2.6,
-                3.3,
-                4
+                3,
+                4,
+                5
             ]
         },
         "RALLI.RK": {
-            "input": "*2500,Enter",
+            "input": "*3400,Enter",
             "shots": [
-                3,
-                5.5,
-                11
+                3.5,
+                7,
+                14.5
             ]
         },
         "REIN.RK": {
@@ -883,19 +878,19 @@
             ]
         },
         "REVERSI2.RKR": {
-            "input": "*2500,KeyN,Enter,*500,KeyN,Enter,*500,KeyN,Enter",
+            "input": "*3100,KeyN,Enter,*600,KeyN,Enter,*600,KeyN,Enter",
             "shots": [
-                3,
-                6,
-                12
+                3.5,
+                7,
+                15
             ]
         },
         "RIKOSHET.RK": {
-            "input": "*5000,Enter,*1000,Digit1,*1000,KeyY,*1000,ArrowLeft,*1000,KeyA",
+            "input": "*6800,Enter,*1350,Digit1,*1350,KeyY,*1350,ArrowLeft,*1350,KeyA",
             "shots": [
-                6,
-                10,
-                13
+                8,
+                13,
+                17.5
             ]
         },
         "ROCKER.RK": {
@@ -907,47 +902,41 @@
             ]
         },
         "SABOTEUR.RK": {
-            "input": "*5500,Digit1,*500,Digit1,*1500,Enter",
+            "input": "*8250,Digit1,*750,Digit1,*2250,Enter",
             "shots": [
-                4,
-                8.7,
-                14
+                5.5,
+                12.5,
+                20.5
             ]
         },
         "SAD.RKR": {
-            "input": "*2500,Digit1,*3000,Space,*1500,Digit3,*1500,Space,*1000,ArrowRight,*300,ArrowLeft,*300,ArrowUp,*300,ArrowDown,*1500,Space,*1500,Enter",
-            "shots": [
-                3,
-                7.5,
-                12,
-                19.5
-            ]
+            "input": "*2500,!,Digit1:70,*5000,!,Space:70,*2000,Digit3:70,*2000,Space:70,*1500,ArrowRight:70,*500,ArrowLeft:70,*500,ArrowUp:70,*500,ArrowDown:70,*2000,!,Space:70,*2000,Enter,*3000,!"
         },
         "SAPPER.RK": {
             "input": "*2620,!,Space,*1200,Space,*500,!,F3,*200,ArrowUp,ArrowUp,ArrowUp,F3,*400,!"
         },
         "SHAHMATY.RK": {
-            "input": "*1500,KeyN,*500,KeyR,KeyU,KeyN,Enter",
+            "input": "*2050,KeyN,*700,KeyR,KeyU,KeyN,Enter",
             "shots": [
-                3,
-                8,
-                25
+                3.5,
+                10.5,
+                33.5
             ]
         },
         "SHAHTY.RK": {
-            "input": "*2000,Digit1,*6500,ArrowRight,*800,ArrowDown",
+            "input": "*2700,Digit1,*8850,ArrowRight,*1100,ArrowDown",
             "shots": [
-                3,
-                5,
-                12
+                3.5,
+                6.5,
+                16
             ]
         },
         "SIRIUS.RK": {
-            "input": "*2500,Space",
+            "input": "*3400,Space",
             "shots": [
-                3,
-                6,
-                9
+                3.5,
+                8,
+                12
             ]
         },
         "SKACHKI.RK": {
@@ -975,36 +964,36 @@
             ]
         },
         "SMERTPUT.RK": {
-            "input": "*7000,KeyI,KeyV,KeyA,KeyN,Enter,*1500,KeyN,*1000,KeyG",
+            "input": "*9500,KeyI,KeyV,KeyA,KeyN,Enter,*2050,KeyN,*1350,KeyG",
             "shots": [
-                8,
-                11,
-                14
-            ]
-        },
-        "SOS1.GAM": {
-            "input": "*17000,Space",
-            "shots": [
-                6,
-                18,
-                22
-            ]
-        },
-        "SOS2.GAM": {
-            "input": "*11500,Digit5,*300,Enter",
-            "shots": [
-                3,
-                12,
+                10.5,
+                14.5,
                 18.5
             ]
         },
-        "SPACE.RK": {
-            "input": "*2000,Space,*5000,Space,*2000,ArrowUp",
+        "SOS1.GAM": {
+            "input": "*23100,Space",
             "shots": [
-                3,
-                7.5,
-                11,
-                12
+                8,
+                24,
+                29.5
+            ]
+        },
+        "SOS2.GAM": {
+            "input": "*15650,Digit5,*400,Enter",
+            "shots": [
+                3.5,
+                16,
+                25
+            ]
+        },
+        "SPACE.RK": {
+            "input": "*2700,Space,*6800,Space,*2700,ArrowUp",
+            "shots": [
+                3.5,
+                10,
+                14.5,
+                16
             ]
         },
         "SPITON.GAM": {
@@ -1024,27 +1013,27 @@
             ]
         },
         "STELBY.RK": {
-            "input": "*1500,Digit2",
+            "input": "*1900,Digit2",
             "shots": [
-                3,
-                4.5,
-                6.5
+                3.5,
+                5.5,
+                8
             ]
         },
         "STONEFLD.RK": {
-            "input": "*4000,Digit3,*300,Digit5,*300,Digit2",
+            "input": "*5450,Digit3,*400,Digit5,*400,Digit2",
             "shots": [
-                3,
-                8,
-                11
+                3.5,
+                10.5,
+                14.5
             ]
         },
         "STOPKR.RK": {
-            "input": "*2500,Enter,*3000,Enter",
+            "input": "*3100,Enter,*3750,Enter",
             "shots": [
-                3,
-                7,
-                21
+                3.5,
+                8.5,
+                26
             ]
         },
         "STRANGER.GAM": {
@@ -1056,27 +1045,27 @@
             ]
         },
         "SUBMARIN.RK": {
-            "input": "*1500,Space,*500,Space,*2500,Digit2",
+            "input": "*1900,Space,*600,Space,*3100,Digit2",
             "shots": [
-                3,
-                6,
-                9
+                3.5,
+                7,
+                11
             ]
         },
         "TAPPER.GAM": {
-            "input": "*1500,KeyS,*1000,KeyP",
+            "input": "*2050,KeyS,*1350,KeyP",
             "shots": [
-                3,
-                6,
-                9
+                3.5,
+                8,
+                12
             ]
         },
         "TENNIS.GAM": {
-            "input": "*6000,Space,*1500,KeyD,*500,KeyA,*500,KeyW,*500,KeyS,*500,KeyL,*500,KeyJ,*1500,Space",
+            "input": "*6900,Space,*1700,KeyD,*600,KeyA,*600,KeyW,*600,KeyS,*600,KeyL,*600,KeyJ,*1700,Space",
             "shots": [
-                3,
-                11.5,
-                14.5
+                3.5,
+                13,
+                16.5
             ]
         },
         "TENNIS.RK": {
@@ -1128,11 +1117,11 @@
             ]
         },
         "TOCHKI.GAM": {
-            "input": "*2500,Space,*1000,ArrowRight,*150,Digit0,*150,ArrowRight,*150,Digit0,*150,ArrowDown,*150,ArrowLeft,*150,ArrowLeft,*150,Digit0,*150,ArrowRight,*150,Digit0,*150,ArrowDown,*150,Digit0,*1000,F1",
+            "input": "*2900,Space,*1150,ArrowRight,*150,Digit0,*150,ArrowRight,*150,Digit0,*150,ArrowDown,*150,ArrowLeft,*150,ArrowLeft,*150,Digit0,*150,ArrowRight,*150,Digit0,*150,ArrowDown,*150,Digit0,*1150,F1",
             "shots": [
-                3,
-                7.5,
-                11
+                3.5,
+                8.5,
+                12.5
             ]
         },
         "TORPATT.RK": {
@@ -1145,10 +1134,10 @@
             ]
         },
         "TRASSA.RK": {
-            "input": "*2500,Space",
+            "input": "*3750,Space",
             "shots": [
-                3,
-                7
+                4,
+                10
             ]
         },
         "UDAV.GAM": {
@@ -1184,19 +1173,19 @@
             ]
         },
         "WALL.RK": {
-            "input": "*3000,Space,*1000,KeyN,*1000,Digit3,*700,ArrowRight,*700,ArrowLeft,*1500,Digit1",
+            "input": "*4100,Space,*1350,KeyN,*1350,Digit3,*950,ArrowRight,*950,ArrowLeft,*2050,Digit1",
             "shots": [
-                4,
-                9,
-                12
+                5,
+                12,
+                16
             ]
         },
         "XON.GAM": {
-            "input": "*3000,KeyN,*1000,Digit5,*1000,Digit1,*1000,KeyA,Enter,*1500,KeyZ,*400,KeyZ,*400,KeyZ,*400,KeyZ,*400,KeyZ,*400,KeyZ",
+            "input": "*4100,KeyN,*1350,Digit5,*1350,Digit1,*1350,KeyA,Enter,*2050,KeyZ,*550,KeyZ,*550,KeyZ,*550,KeyZ,*550,KeyZ,*550,KeyZ",
             "shots": [
-                4,
-                8,
-                16
+                5,
+                10.5,
+                21.5
             ]
         },
         "XONIX-S.RKR": {
@@ -1216,11 +1205,11 @@
             ]
         },
         "XONIX1.GAM": {
-            "input": "*2500,KeyN,*1500,Digit5,*1000,Digit1,*1000,KeyA,KeyB,Enter,*2500,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ",
+            "input": "*2900,KeyN,*1700,Digit5,*1150,Digit1,*1150,KeyA,KeyB,Enter,*2900,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ,KeyZ",
             "shots": [
-                3,
-                8,
-                17
+                3.5,
+                9,
+                19.5
             ]
         },
         "XONIX2.RKR": {
@@ -1251,10 +1240,10 @@
             ]
         },
         "ZAMOK.RK": {
-            "input": "*1000,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp",
+            "input": "*1150,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp,ArrowUp",
             "shots": [
                 2,
-                3
+                3.5
             ]
         },
         "ZMEIGOG.GAM": {
@@ -1266,18 +1255,18 @@
             ]
         },
         "ZMEYA.RK": {
-            "input": "*2500,Space,*2000,Space,*1500,Digit3,Enter",
+            "input": "*3100,Space,*2500,Space,*1900,Digit3,Enter",
             "shots": [
-                3,
-                5.5,
-                12
+                3.5,
+                6.5,
+                15
             ]
         },
         "BD_RK.RKR": {
             "input": "*3000,!,Space,*4000,ArrowDown,*250,ArrowDown,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowUp,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowRight,*250,ArrowUp,*250,ArrowUp,*250,*300,!,ArrowRight,*250,ArrowRight,*250,ArrowDown,*250,ArrowDown,*250,ArrowRight,*250,ArrowRight,*250,*500,!"
         },
         "boulder.rkr": {
-            "input": "*2000,!,*12000,!,ArrowRight,*3000,!"
+            "input": "*2300,!,*13800,!,ArrowRight,*3450,!"
         },
         "chess2026.rkr": {
             "input": "*2000,!,*1100,Space,*1500,!,ArrowDown,*300,ArrowDown,*1000,Space,*2500,!"
@@ -1294,23 +1283,23 @@
             ]
         },
         "mars3-lpe.rkr": {
-            "input": "*2500,Space",
+            "input": "*3400,Space",
             "shots": [
-                3,
-                6,
-                12
+                3.5,
+                8,
+                16
             ]
         },
         "moonpatrol.rkr": {
-            "input": "*12500,Enter,*3000,Enter",
+            "input": "*15600,Enter,*3750,Enter",
             "shots": [
-                6,
-                13.5,
-                21.5
+                7,
+                16.5,
+                26.5
             ]
         },
         "penpen2.rkr": {
-            "input": "*3000,!,Space,*4000,!,Space,*1500,!"
+            "input": "*4500,!,Space,*6000,!,Space,*2250,!"
         },
         "piton.rkr": {
             "input": "*1500,Enter,*5000,Digit5,*300,Enter,*300,ArrowRight,*1500,ArrowDown",
@@ -1361,12 +1350,12 @@
             ]
         },
         "trex.rk": {
-            "input": "*2000,Space,*1500,Enter",
+            "input": "*2500,Space,*1900,Enter",
             "shots": [
-                3,
-                4.5,
-                6,
-                8
+                3.5,
+                5.5,
+                7,
+                10
             ]
         },
         "weird.rkr": {
@@ -1385,13 +1374,13 @@
             ]
         },
         "KROK.GAM": {
-            "input": "*12000,!,KeyP,*5000,!"
+            "input": "*16300,!,KeyP,*6800,!"
         },
         "LIFE.RKR": {
             "shots": [
-                3,
-                9,
-                15
+                3.5,
+                12,
+                20
             ]
         },
         "SKACHKI.GAM": {
@@ -1403,9 +1392,9 @@
         },
         "ZVZDNTIR.RK": {
             "shots": [
-                3,
-                11,
-                18
+                3.5,
+                13.5,
+                22
             ]
         },
         "pikachu.rkr": {
@@ -1430,15 +1419,15 @@
             "input": "*12000,!,Enter,*1000,Digit1,Digit1,*1000,!"
         },
         "lantern.rk": {
-            "input": "*1500,!,KeyD",
+            "input": "*2050,!,KeyD",
             "shots": [
-                6,
-                15,
-                30,
-                60,
-                80,
-                84,
-                100
+                8,
+                20,
+                40.5,
+                81,
+                108.5,
+                114,
+                135.5
             ]
         },
         "folio.rk": {
@@ -1459,7 +1448,7 @@
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*6000,!,KeyN,*3000,KeyS,*22000,!,Enter,*9000,!"
         },
         "fontdes.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,Digit6,Digit5,Enter,*12000,Digit4,*9000,!,Digit2,*4000,Period,*1000,ArrowRight,*1000,ArrowDown,*1000,Period,*1000,ArrowRight,*1000,ArrowDown,*1000,Period,*1000,ArrowRight,*1000,ArrowDown,*1000,Period,*1000,ArrowRight,*1000,ArrowDown,*1000,Period,*1000,ArrowRight,*1000,ArrowDown,*1000,!"
+            "input": "*1900,KeyN,Enter,*1250,KeyR,KeyU,KeyN,Enter,*6250,Digit6,Digit5,Enter,*15000,Digit4,*11250,!,Digit2,*5000,Period,*1250,ArrowRight,*1250,ArrowDown,*1250,Period,*1250,ArrowRight,*1250,ArrowDown,*1250,Period,*1250,ArrowRight,*1250,ArrowDown,*1250,Period,*1250,ArrowRight,*1250,ArrowDown,*1250,Period,*1250,ArrowRight,*1250,ArrowDown,*1250,!"
         },
         "hanoi.rk": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*6000,!,Space,*2000,Digit1,Enter,*1000,Digit3,Enter,*1000,Digit3,Enter,*3000,Digit0,Enter,*6000,!,Digit1,*2000,Digit3,*6000,Digit1,*2000,Digit2,*6000,!"
@@ -1468,28 +1457,28 @@
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*4000,KeyA,Enter,*1000,KeyB,Enter,*6000,!,Digit1,Enter,*12000,Digit2,Enter,*12000,!"
         },
         "klad_b.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*9500,!,*32000,!,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,!"
+            "input": "*2050,KeyN,Enter,*1350,KeyR,KeyU,KeyN,Enter,*12900,!,*43500,!,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,ArrowRight,*1200,!"
         },
         "kolobok_b.rk": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*8000,!,ArrowRight,*3000,ArrowRight,*3000,!,ArrowDown,*3000,ArrowDown,*3000,!"
         },
         "lis.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,Digit2,Enter,*3000,Digit2,Enter,*9000,!,Space,*3000,Shift+KeyW,*3100,Shift+KeyW,*3300,Shift+KeyC,*3500,Shift+KeyC,*3700,Shift+KeyW,*4000,!"
+            "input": "*2050,KeyN,Enter,*1350,KeyR,KeyU,KeyN,Enter,*6800,Digit2,Enter,*4100,Digit2,Enter,*12250,!,Space,*4100,Shift+KeyW,*4200,Shift+KeyW,*4500,Shift+KeyC,*4750,Shift+KeyC,*5050,Shift+KeyW,*5450,!"
         },
         "lotos.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*9000,!,KeyA,*4000,KeyN,*16000,!,ArrowRight,*9000,Space,*4000,!,*12000,!"
+            "input": "*2050,KeyN,Enter,*1350,KeyR,KeyU,KeyN,Enter,*12250,!,KeyA,*5450,KeyN,*21750,!,ArrowRight,*12250,Space,*5450,!,*16300,!"
         },
         "luna.rk": {
             "input": "*1500,KeyR,KeyU,KeyN,Enter,*7000,!,Digit0,Enter,*10000,Digit1,Digit0,Digit0,Enter,*7000,!,Digit2,Digit0,Digit0,Enter,*7000,!"
         },
         "morboy.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*9000,!,Space,*6000,Space,*9000,Digit0,Enter,*48000,!,KeyD,*12000,Digit3,*1500,Enter,*5000,Digit4,*1500,Enter,*9000,!"
+            "input": "*2050,KeyN,Enter,*1350,KeyR,KeyU,KeyN,Enter,*12250,!,Space,*8150,Space,*12250,Digit0,Enter,*65300,!,KeyD,*16300,Digit3,*2050,Enter,*6800,Digit4,*2050,Enter,*12250,!"
         },
         "morskoi.rk": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*36000,!"
         },
         "mysh.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*20000,!,Space,*42000,!,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowRight,*900,ArrowDown,*900,ArrowDown,*900,ArrowDown,*900,ArrowDown,*900,ArrowDown,*900,!"
+            "input": "*1900,KeyN,Enter,*1250,KeyR,KeyU,KeyN,Enter,*25000,!,Space,*52500,!,ArrowRight,*1100,ArrowRight,*1100,ArrowRight,*1100,ArrowRight,*1100,ArrowRight,*1100,ArrowDown,*1100,ArrowDown,*1100,ArrowDown,*1100,ArrowDown,*1100,ArrowDown,*1100,!"
         },
         "ochko.rk": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*5000,!,Digit1,Enter,*4000,Digit2,Enter,*2000,Digit1,Digit0,Digit0,Enter,*5000,!,Digit5,Digit0,Enter,*3000,KeyD,Enter,*3000,KeyD,Enter,*3000,!"
@@ -1498,10 +1487,10 @@
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*9000,!,Digit0,Enter,*4000,Digit2,Enter,*2000,Digit2,Digit5,Digit0,Enter,*2000,!"
         },
         "ostrov.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*9000,!,Space,*3000,Digit1,Enter,*12000,!,ArrowRight,*6000,ArrowRight,*6000,!"
+            "input": "*2050,KeyN,Enter,*1350,KeyR,KeyU,KeyN,Enter,*12250,!,Space,*4100,Digit1,Enter,*16300,!,ArrowRight,*8150,ArrowRight,*8150,!"
         },
         "pilot_b.rk": {
-            "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*22000,!,KeyN,*2500,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,ArrowLeft,*200,*3000,!,ArrowDown,*3000,!"
+            "input": "*1700,KeyN,Enter,*1150,KeyR,KeyU,KeyN,Enter,*25300,!,KeyN,*2900,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,ArrowLeft,*250,*3450,!,ArrowDown,*3450,!"
         },
         "polet.rk": {
             "input": "*1500,KeyN,Enter,*1000,KeyR,KeyU,KeyN,Enter,*8000,!,Space,*3000,!,Space,*8000,!"
@@ -1534,10 +1523,10 @@
             "input": "*3000,!,Enter,*1500,!,Digit3,*3500,ArrowUp,*900,!"
         },
         "sad2.rk": {
-            "input": "*600,!,*600,Space:200,*5500,!,ArrowRight:200,*600,ArrowDown:200,*2500,!"
+            "input": "*800,!,*800,Space:200,*7500,!,ArrowRight:200,*800,ArrowDown:200,*3400,!"
         },
         "perelet.rk": {
-            "input": "*13000,!,Enter,*3000,!,KeyQ:200,*300,!,ArrowUp:400,*2500,KeyQ:200,*400,!"
+            "input": "*17700,!,Enter,*4100,!,KeyQ:200,*400,!,ArrowUp:400,*3400,KeyQ:200,*550,!"
         },
         "shahta.rk": {
             "input": "*13000,!,Enter,*4000,!,ArrowRight:600,*2000,ArrowRight:600,*2000,ArrowRight:600,*2000,ArrowRight:600,*2000,!,ArrowDown:600,*2500,!"
@@ -1546,13 +1535,13 @@
             "input": "*9000,!,Enter,*4000,ArrowRight:4000,*1000,ArrowRight:4000,*1000,ArrowRight:4000,*1000,!,ArrowDown:500,*300,!,ArrowUp:800,*300,!"
         },
         "karate.rk": {
-            "input": "*2000,Digit0,*3000,!,*19000,!,*3000,!,ArrowRight:600,*1500,!"
+            "input": "*2700,Digit0,*4100,!,*25850,!,*4100,!,ArrowRight:600,*2050,!"
         },
         "faraon.rk": {
             "input": "*2500,!,*6000,!,Enter,*2000,!,ArrowDown:200,*300,ArrowLeft:400,*500,KeyP:300,*500,!"
         },
         "cavecobra.rk": {
-            "input": "*2000,!,Enter,*1500,!,Enter,*1500,ArrowRight,*3000,!,Space:100,*60,!,*4000,!"
+            "input": "*2000,!,Enter,*1500,!,Enter,*1500,ArrowRight,*4040,!,Space:100,*60,!,*4000,!"
         },
         "spacesaver.rk": {
             "input": "*2000,!,F2,*70000,!,Enter,*2000,F3,*12000,ArrowRight:200,*300,KeyT:300,*500,!,Space:300,*700,!"
@@ -1565,6 +1554,48 @@
         },
         "sherwud.rkr": {
             "input": "*2500,!,Digit5,*3000,!,Space:200,*900,!"
+        },
+        "rk86demo.bin": {
+            "shots": [
+                3.5,
+                8,
+                16
+            ]
+        },
+        "ASM-ED.RK": {
+            "shots": [
+                3.5,
+                7,
+                13.5
+            ]
+        },
+        "screentest.bin": {
+            "shots": [
+                3.5,
+                8,
+                16
+            ]
+        },
+        "splitscreen.rkr": {
+            "shots": [
+                4,
+                8.5,
+                17.5
+            ]
+        },
+        "RAMDOS.PKI": {
+            "shots": [
+                3.5,
+                8,
+                16
+            ]
+        },
+        "SVVI.RKR": {
+            "shots": [
+                3.5,
+                8,
+                16
+            ]
         }
     }
 }

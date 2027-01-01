@@ -103,9 +103,9 @@ same with the 86rk.ru emulator; results go to `tests/86rk.out/<name>/`
 `node:vm` context on a virtual clock, so it is local and deterministic.
 The scripts are copied unmodified to `tools/86rk/vendor/` (MIT; version
 and origin in its README.md): don't edit them, adapt `machine.ts`.
-86rk.ru stops the CPU for the DMA (about a quarter of the time), this
-emulator doesn't: the screens are compared after the same time, then
-after the same CPU ticks.
+The screens are compared after the same time. Over a third of the catalog
+they agree except for random and animated pictures and the extra byte
+86rk.ru fetches after a stop code.
 
 ## Structure
 
@@ -543,6 +543,17 @@ on every build/dev.
   FREQ / 100` ≈ 10 ms эмуляции) — что и держит терминальное
   `--input`-вмешательство (которое планируется по `at_ticks`)
   bit-identical между прогонами и между turbo-on/turbo-off.
+- DMA stops: the VT57 holds the CPU for 4 clocks per character fetched,
+  about 26% of the time with the monitor's screen. `Runner.step()` calls
+  `screen.steal_ticks()` after an instruction that reaches
+  `screen.next_dma_tick`; row *y* is fetched in row slot *y* of the frame, in
+  the bursts of the VG75's start display command (`burst_count`,
+  `burst_space`), none in the retrace, with channel 2 off or after a VG75
+  reset. `runner.total_ticks` is time (sound, frames, tape, input use it);
+  `runner.cpu_ticks` leaves the stops out (the debugger's per-instruction
+  ticks). A row that isn't fetched in time (DMA underrun) only ends the
+  stops of that frame: the lost picture isn't modelled. The bytes of each row
+  are counted from the memory at the frame's start.
 - Sound (`src/lib/web/sound.ts`): the runner reports every speaker
   edge (IFF change from EI/DI) with its CPU tick via `out()`, and the
   current tick at the end of each quantum via `sync()`. The edges go to

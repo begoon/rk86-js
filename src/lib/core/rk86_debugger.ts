@@ -286,7 +286,7 @@ export default class Debugger {
             const op = memory.read_raw(cpu.pc);
             this.opcodeBefore = op;
             if (this.heat) this.heat.exec[cpu.pc]++;
-            this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.total_ticks);
+            this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.cpu_ticks);
             this.spBefore = cpu.sp;
             this.fetchStart = cpu.pc;
             this.fetchLength = i8080_length(op);
@@ -319,7 +319,7 @@ export default class Debugger {
         }
 
         this.fetchLength = 0;
-        this.history?.commit(this.machine.runner.total_ticks);
+        this.history?.commit(this.machine.runner.cpu_ticks);
         if (this.accessStop) {
             const reason = this.accessStop;
             this.accessStop = null;

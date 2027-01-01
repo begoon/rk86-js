@@ -3,7 +3,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 51,16 col
 
 
 
-                                                         OOOOOOOOOOX ✿
+                            OOOOOOOOOOX ✿
 
                       ✿✿✿✿✿ - ЭТО ЛИЧНО ВЫ ( 5 ПОПЫТОК )
                       XOOOO - ЭТО ЯДОВИТАЯ ЗМЕЮКА,КОТОРАЯ
