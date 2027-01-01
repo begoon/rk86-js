@@ -139,6 +139,9 @@
         "tseh86.rk": {
             "input": "*2500,!,Space,*2500,!,ArrowUp,*700,!,ArrowUp,*700,!,Space,*150,!,ArrowRight,*600,!"
         },
+        "KOCHEGAR.RK": {
+            "input": "*3000,!,Digit1,*1000,!,Space,*1000,Space,*1500,Space,*1500,ArrowRight,ArrowRight,*300,ArrowDown,*300,ArrowRight,ArrowRight,*500,!,Space,*2500,!,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,ArrowRight,*25000,!,*75000,!"
+        },
         "volcano2026.rk": {
             "input": "*3000,!,Digit3,*500,!,ArrowLeft,*300,Space,*1500,!,Space,*1500,!,ArrowUp,*300,ArrowUp,*300,ArrowRight,*300,ArrowRight,*1000,!"
         },
