@@ -236,8 +236,13 @@ on every build/dev.
   per category. Files titled «Игра…»/«Игры…» are games without being
   listed; any other file missing from the list, an unknown name or a
   file in two categories fails the build.
-- `/catalog` keeps the search, category and sort in the URL (`?q=`,
-  `?cat=`, `?sort=title`), read after mount (the page is prerendered);
+- Catalog fields `origin` (`{computer, year?, by?}`: the computer a program was
+  written for when that isn't the RK, and who adapted it when) and `year`:
+  `origin` comes from the game lists of `tools/mikrosha`, `tools/apogey` and
+  `tools/partner`, and from `tools/catalog_origins.txt`, which wins; `year` is
+  read from the «Автор: …» line by `tools/catalog_year.ts`.
+- `/catalog` keeps the search, category, computer and sort in the URL (`?q=`,
+  `?cat=`, `?from=`, `?sort=title|year`), read after mount (the page is prerendered);
   each card and tile has `id=<file name>` for `#NAME` links (a `#NAME`
   link opens the details dialog in the tile view; «Поделиться» copies
   `/catalog#NAME`, and the emulator's selector links there with

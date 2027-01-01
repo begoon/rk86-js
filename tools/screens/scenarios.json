@@ -1556,6 +1556,15 @@
         },
         "spacesaver.rk": {
             "input": "*2000,!,F2,*70000,!,Enter,*2000,F3,*12000,ArrowRight:200,*300,KeyT:300,*500,!,Space:300,*700,!"
+        },
+        "kobra.rkr": {
+            "input": "*2500,!,Digit5,*700,Digit1,*700,KeyA,*3000,ArrowLeft:300,*1500,!"
+        },
+        "pacman2.rkr": {
+            "input": "*2500,!,*6000,ArrowLeft:500,*1000,ArrowUp:500,*1000,!,ArrowRight:500,*2500,!"
+        },
+        "sherwud.rkr": {
+            "input": "*2500,!,Digit5,*3000,!,Space:200,*900,!"
         }
     }
 }
