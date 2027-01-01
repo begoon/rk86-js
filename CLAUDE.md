@@ -46,6 +46,8 @@ for other platforms.
 - `just screens [names]` / `just screens-update [names]` — catalog
   screenshot regression check / accept new goldens (see
   [SCREENSHOT-TESTING.md](SCREENSHOT-TESTING.md)); also run by `bun test`
+- `just emu80-compare <file> [seconds…]` — run a program here and in
+  Emu80, and compare the screens (see "Comparing with Emu80")
 - `just record <story.json> <out.mp4>` — demo video of a program with
   sound and captions, played headless from a story file; the format is
   at the top of `tools/record.ts`, `tools/record/tally.json` is an
@@ -71,8 +73,20 @@ for other platforms.
 
 ### Comparing with Emu80
 
-To check how a program behaves in a reference emulator, run it in the
-online Emu80 by passing the file URL in `run`:
+`just emu80-compare hwscroll.rk 3 6` (`tools/emu80_compare.ts`) runs a
+catalog file, or any path including `.asm`, in both emulators and prints
+the text screens side by side; PNGs, the pixel difference and
+`index.html` go to `tests/emu80.out/<name>/` (gitignored). Seconds count
+from the program's first instruction. Emu80 runs over ssh on `EMU80_HOST`
+(default `hpz`), which needs the `emu80-mcp` command, and is driven
+through its MCP server. Both get the same monitor ROM and CPU ticks; there
+is no key input, and only the first tape block is loaded. A picture one
+frame away counts as the same. Blinking and random pictures can still
+differ: compare at several times before calling it a bug. Not part of
+`bun test`.
+
+To look at a program in Emu80 by hand, run it in the online
+Emu80 by passing the file URL in `run`:
 
 https://online.emu80.org/?platform=rk86&run=https://rk86.ru/files/hwscroll.rk
 

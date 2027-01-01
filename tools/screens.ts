@@ -29,7 +29,7 @@ import { CanvasRenderer } from "../src/lib/web/renderer.js";
 import { installCanvasShim, ShimCanvas } from "./screens/canvas_shim.js";
 import { InputDriver, SHOT_MARK, splitInput } from "./screens/input.js";
 import { buildMachine, CARDS, FILES, loadProgram } from "./screens/machine.js";
-import { decodePng, encodePng, type RGBAImage } from "./screens/png.js";
+import { decodePng, diffImage, encodePng, type RGBAImage } from "./screens/png.js";
 
 const ROOT = join(import.meta.dir, "..");
 const GOLDEN = join(ROOT, "tests/screens");
@@ -248,29 +248,6 @@ function samePixels(goldenPng: Uint8Array, shot: Shot): boolean {
         }
     }
     return true;
-}
-
-// Expected pixels dimmed, differing pixels red.
-function diffImage(expected: RGBAImage, actual: RGBAImage): RGBAImage | null {
-    if (expected.width !== actual.width || expected.height !== actual.height) return null;
-    const data = new Uint8ClampedArray(actual.data.length);
-    for (let i = 0; i < data.length; i += 4) {
-        const same =
-            expected.data[i] === actual.data[i] &&
-            expected.data[i + 1] === actual.data[i + 1] &&
-            expected.data[i + 2] === actual.data[i + 2];
-        if (same) {
-            data[i] = expected.data[i] >> 2;
-            data[i + 1] = expected.data[i + 1] >> 2;
-            data[i + 2] = expected.data[i + 2] >> 2;
-        } else {
-            data[i] = 255;
-            data[i + 1] = 0;
-            data[i + 2] = 0;
-        }
-        data[i + 3] = 255;
-    }
-    return { width: actual.width, height: actual.height, data };
 }
 
 function shotName(seconds: number): string {

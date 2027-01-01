@@ -29,6 +29,11 @@ screens *names='':
 screens-update *names='':
     bun tools/screens.ts --update {{ names }}
 
+# Run a program here and in Emu80 on another computer over ssh, and compare
+# the screens (tools/emu80_compare.ts).
+emu80-compare file *seconds:
+    bun tools/emu80_compare.ts {{ quote(file) }} {{ seconds }}
+
 # Demo video of a program from a story file (tools/record.ts); needs ffmpeg and uv.
 record story out:
     bun tools/record.ts {{ story }} {{ out }}

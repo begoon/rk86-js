@@ -1,0 +1,377 @@
+// Runs a program in this emulator and in Emu80, and compares the screens.
+//
+//   bun tools/emu80_compare.ts FILE [SECONDS...]    (default: 3)
+//   just emu80-compare hwscroll.rk 3 6
+//
+// FILE is a name in static/files/, or a path to any file the emulator loads
+// (.asm is assembled first). SECONDS count from the program's first
+// instruction, in emulated time.
+//
+// Emu80 runs on another computer over ssh and is driven through its MCP
+// server: EMU80_HOST (default "hpz") needs the `emu80-mcp` command, which
+// starts Emu80 on a virtual display and takes --mcp-port. Each run starts its
+// own Emu80 on a free port and stops it at the end.
+//
+// Both sides get the same one-block .rk, the same monitor ROM and the same
+// number of CPU ticks. Programs that read more blocks from the tape won't
+// find them, and there is no key input.
+//
+// Results: the text screens side by side in the console; PNGs, a pixel
+// difference and index.html in tests/emu80.out/<name>/. The exit code is 1
+// when the text differs at any of the times (a picture one frame away counts
+// as the same), 2 on an error. Emu80 trims its
+// text screen, so the text check ignores where the text sits on the screen;
+// the pixels show that.
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
+import { basename, join } from "node:path";
+import { rk86char } from "../src/lib/core/rk86_charmap.js";
+import { DEFAULT_COLOR_MODE, programColorMode } from "../src/lib/core/rk86_colors.js";
+import { emit_rk86_binary } from "../src/lib/core/rk86_file_emit.js";
+import * as FileParser from "../src/lib/core/rk86_file_parser.js";
+import { cell_glyph, decode_screen } from "../src/lib/core/rk86_screen_cells.js";
+import { asm_error_text, asm_file_options } from "../src/lib/terminal/asm_files.js";
+import { asm_to_rk, type AssembledRk } from "../src/lib/terminal/asm_rk.js";
+import { CanvasRenderer } from "../src/lib/web/renderer.js";
+import { installCanvasShim, ShimCanvas } from "./screens/canvas_shim.js";
+import { buildMachine, FILES } from "./screens/machine.js";
+import { decodePng, diffImage, encodePng, type RGBAImage } from "./screens/png.js";
+
+const HOST = process.env.EMU80_HOST ?? "hpz";
+const OUT = join(import.meta.dir, "../tests/emu80.out");
+const MONITOR = join(FILES, "mon32.bin");
+
+// The monitor waits at its prompt by then.
+const LAUNCH_AT_S = 1;
+const START_TIMEOUT_MS = 20_000;
+// The longest single emu_run_for.
+const RUN_FOR_MAX_MS = 60_000;
+// Nominal frame rate, for the captures a frame apart.
+const FRAME_HZ = 50;
+
+interface Program {
+    name: string;
+    start: number;
+    entry: number;
+    image: number[];
+}
+
+interface Capture {
+    ticks: number;
+    // Frames away from the requested time.
+    frames: number;
+    rows: string[];
+    image: RGBAImage;
+}
+
+function loadProgram(file: string): Program {
+    const inCatalog = join(FILES, file);
+    const path = existsSync(inCatalog) ? inCatalog : file;
+    if (!existsSync(path)) throw new Error(`${file}: not in static/files/ and not a path`);
+    const name = basename(path);
+    if (name.toLowerCase().endsWith(".asm")) {
+        let program: AssembledRk;
+        try {
+            program = asm_to_rk(readFileSync(path, "utf-8"), asm_file_options(path));
+        } catch (error) {
+            throw new Error(asm_error_text(path, error));
+        }
+        const { image } = FileParser.parse_rk86_binary("program.rk", [...program.rk]);
+        return { name, start: program.start, entry: program.entry, image };
+    }
+    const content = [...readFileSync(path)];
+    if (FileParser.parse(content).ok) throw new Error(`${name}: snapshots can't be loaded into Emu80`);
+    const parsed = FileParser.parse_rk86_binary(name, content);
+    return { name, start: parsed.start, entry: parsed.entry, image: parsed.image };
+}
+
+// --- Text ---
+
+// Emu80's symbols for codes 00-1F, 24 and 7F, where they differ from ours.
+const EMU80_SYMBOLS: Record<string, string> = Object.fromEntries(
+    Object.entries({ "★": 0x09, "↣": 0x0e, "↓": 0x0f, "┃": 0x1b, "━": 0x1c, "↢": 0x1d, "✿": 0x1e, "¤": 0x24, "▇": 0x7f }).map(
+        ([symbol, code]) => [symbol, rk86char(code)],
+    ),
+);
+
+// Cuts the blank rows and columns around the text, as Emu80 does.
+export function trimScreen(rows: string[]): string[] {
+    const lines = rows.map((row) => row.trimEnd());
+    const first = lines.findIndex((line) => line !== "");
+    if (first < 0) return [];
+    const last = lines.findLastIndex((line) => line !== "");
+    const used = lines.slice(first, last + 1);
+    const indent = Math.min(...used.filter((line) => line !== "").map((line) => line.search(/[^ ]/)));
+    return used.map((line) => line.slice(indent));
+}
+
+export function emu80Rows(text: string): string[] {
+    return trimScreen(text.split("\n").map((row) => [...row].map((c) => EMU80_SYMBOLS[c] ?? c).join("")));
+}
+
+// --- This emulator ---
+
+// Captures after each number of ticks since the program's first instruction,
+// and a frame before and after it: the two emulators are at different points
+// of a frame, so moving pictures can be a frame apart.
+function runHere(program: Program, ticks: number[]): Capture[][] {
+    installCanvasShim();
+    const canvas = new ShimCanvas(0, 0);
+    const machine = buildMachine(canvas);
+    machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
+    const { runner, memory, cpu } = machine;
+    memory.load_file(FileParser.parse_rk86_binary("mon32.bin", [...readFileSync(MONITOR)]));
+    const renderer = new CanvasRenderer();
+    renderer.connect(machine);
+
+    runner.run_until(LAUNCH_AT_S * runner.FREQ);
+    program.image.forEach((byte, i) => memory.write_raw(program.start + i, byte));
+    // Emu80's loader jumps to the program from the monitor's prompt as well.
+    cpu.jump(program.entry);
+
+    const start = runner.total_ticks;
+    const capture = (frames: number): Capture => {
+        renderer.update();
+        return {
+            ticks: runner.total_ticks - start,
+            frames,
+            rows: trimScreen(decode_screen(machine).map((cells) => cells.map((cell) => rk86char(cell_glyph(cell))).join(""))),
+            image: { width: canvas.width, height: canvas.height, data: canvas.data.slice() },
+        };
+    };
+    return ticks.map((count) =>
+        [-1, 0, 1].map((frames) => {
+            runner.run_until(start + count + frames * (runner.FREQ / FRAME_HZ));
+            return capture(frames);
+        }),
+    );
+}
+
+// --- Emu80 ---
+
+function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const server = createServer();
+        server.on("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+            const { port } = server.address() as AddressInfo;
+            server.close(() => resolve(port));
+        });
+    });
+}
+
+// Runs on the Emu80 computer. Takes the program from stdin, prints its path
+// and keeps Emu80 running until stdin closes, so it also stops when the
+// connection is lost. Emu80 gets a session of its own: stopping it there lets
+// xvfb-run remove the virtual display.
+function remoteScript(size: number, port: number): string {
+    return `
+command -v emu80-mcp >/dev/null || { echo "emu80-mcp is not installed" >&2; exit 1; }
+dir=$(mktemp -d) || exit 1
+head -c ${size} > "$dir/program.rk"
+setsid emu80-mcp --mcp-port ${port} > "$dir/log" 2>&1 < /dev/null &
+session=$!
+echo "$dir/program.rk"
+cat > /dev/null
+pkill -TERM -s $session -x Emu80qt || kill $session 2>/dev/null
+wait $session
+rm -r "$dir"
+`;
+}
+
+interface Content {
+    type: string;
+    text?: string;
+    data?: string;
+}
+
+async function callTool(port: number, name: string, args: Record<string, unknown> = {}): Promise<Content> {
+    const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+        signal: AbortSignal.timeout(RUN_FOR_MAX_MS + 30_000),
+    });
+    const { result, error } = (await response.json()) as {
+        result?: { content: Content[]; isError?: boolean };
+        error?: { message: string };
+    };
+    if (!result || result.isError) throw new Error(`Emu80 ${name}: ${error?.message ?? result?.content[0]?.text}`);
+    return result.content.find((c) => c.type === "image") ?? result.content[0];
+}
+
+async function callJson<T>(port: number, name: string, args?: Record<string, unknown>): Promise<T> {
+    return JSON.parse((await callTool(port, name, args)).text!) as T;
+}
+
+async function runInEmu80(program: Program, seconds: number[]): Promise<Capture[]> {
+    const end = program.start + program.image.length - 1;
+    const file = emit_rk86_binary("rk", program.start, end, program.image);
+    const port = await freePort();
+    const ssh = spawn(
+        "ssh",
+        // prettier-ignore
+        ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ExitOnForwardFailure=yes",
+         "-L", `127.0.0.1:${port}:127.0.0.1:${port}`, HOST, remoteScript(file.length, port)],
+        { stdio: ["pipe", "pipe", "pipe"] },
+    );
+    let errors = "";
+    ssh.stderr.on("data", (chunk) => (errors += chunk));
+    ssh.stdin.on("error", () => {});
+    const closed = new Promise<void>((resolve) => ssh.on("close", () => resolve()));
+    try {
+        ssh.stdin.write(Uint8Array.from(file));
+        const path = await new Promise<string>((resolve, reject) => {
+            let output = "";
+            ssh.stdout.on("data", (chunk) => {
+                output += chunk;
+                if (output.includes("\n")) resolve(output.split("\n")[0]);
+            });
+            ssh.on("error", reject);
+            ssh.on("close", () => reject(new Error(`ssh ${HOST}: ${errors.trim() || "closed"}`)));
+        });
+
+        const deadline = performance.now() + START_TIMEOUT_MS;
+        for (;;) {
+            try {
+                await callTool(port, "sys_info");
+                break;
+            } catch (error) {
+                if (ssh.exitCode !== null || performance.now() > deadline) {
+                    throw new Error(`Emu80 didn't start on ${HOST}: ${errors.trim() || error}`);
+                }
+                await Bun.sleep(100);
+            }
+        }
+
+        // Loading resets the machine, which starts our monitor.
+        await callTool(port, "mem_write", { device: "rk86.rom", addr: "0", data: readFileSync(MONITOR).toString("hex") });
+        type State = { registers: { pc: { dec: number } }; cpu_ticks: number };
+        const loaded = await callJson<State>(port, "emu_load", { file: path, autorun: true, break_after_load: true });
+        if (loaded.registers.pc.dec !== program.start) throw new Error("Emu80 didn't stop at the program's start");
+        if (program.entry !== program.start) await callTool(port, "regs_set", { pc: program.entry });
+        const start = (await callJson<State>(port, "cpu_state")).cpu_ticks;
+
+        const captures: Capture[] = [];
+        let now = 0;
+        for (const second of seconds) {
+            const target = Math.round(second * 1000);
+            while (now < target) {
+                const ms = Math.min(target - now, RUN_FOR_MAX_MS);
+                await callTool(port, "emu_run_for", { ms });
+                now += ms;
+            }
+            const { cpu_ticks } = await callJson<State>(port, "cpu_state");
+            const { text } = await callJson<{ text: string }>(port, "text_screen");
+            const png = Buffer.from((await callTool(port, "screen")).data!, "base64");
+            captures.push({ ticks: cpu_ticks - start, frames: 0, rows: emu80Rows(text), image: decodePng(new Uint8Array(png)) });
+        }
+        return captures;
+    } finally {
+        ssh.stdin.end();
+        const killer = setTimeout(() => ssh.kill(), 10_000);
+        await closed;
+        clearTimeout(killer);
+    }
+}
+
+// --- Report ---
+
+function sideBySide(here: string[], there: string[]): string {
+    const width = Math.max(10, ...here.map((row) => row.length));
+    const lines = [`   ${"rk86-js".padEnd(width)} │ Emu80`];
+    for (let i = 0; i < Math.max(here.length, there.length); i++) {
+        const [a, b] = [here[i] ?? "", there[i] ?? ""];
+        lines.push(`${a === b ? " " : "≠"}  ${a.padEnd(width)} │ ${b}`);
+    }
+    return lines.join("\n");
+}
+
+function differentPixels(a: RGBAImage, b: RGBAImage): number | undefined {
+    if (a.width !== b.width || a.height !== b.height) return undefined;
+    let count = 0;
+    for (let i = 0; i < a.data.length; i += 4) {
+        if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) count++;
+    }
+    return count;
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+async function main(): Promise<number> {
+    const [file, ...times] = process.argv.slice(2);
+    const seconds = [...new Set(times.length > 0 ? times.map(Number) : [3])].sort((a, b) => a - b);
+    if (!file || file.startsWith("-") || seconds.some((s) => !(s > 0 && s <= 600))) {
+        console.error("usage: bun tools/emu80_compare.ts FILE [SECONDS...]   (0 < SECONDS <= 600)");
+        return 2;
+    }
+    const program = loadProgram(file);
+    const there = await runInEmu80(program, seconds);
+    const here = runHere(program, there.map((capture) => capture.ticks));
+
+    const dir = join(OUT, program.name);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const sections: string[] = [];
+    let textDiffers = false;
+    seconds.forEach((second, i) => {
+        const b = there[i];
+        const text = b.rows.join("\n");
+        // The requested time, unless only a neighbouring frame has the text.
+        const exact = here[i].find((capture) => capture.frames === 0)!;
+        const matches = here[i].filter((capture) => capture.rows.join("\n") === text);
+        const a = matches.includes(exact) ? exact : (matches[0] ?? exact);
+        const sameText = matches.length > 0;
+        if (!sameText) textDiffers = true;
+        const pixels = differentPixels(a.image, b.image);
+        const pixelText =
+            pixels === undefined
+                ? `sizes differ: ${a.image.width}x${a.image.height} and ${b.image.width}x${b.image.height}`
+                : pixels === 0
+                  ? "pixels same"
+                  : `${pixels} pixels differ (${((100 * pixels) / (a.image.width * a.image.height)).toFixed(1)}%)`;
+        const shift = a.frames === 0 ? "" : ` (rk86-js a frame ${a.frames < 0 ? "earlier" : "later"})`;
+        const summary = `${program.name} ${second}s: text ${sameText ? "same" : "differs"}${shift}, ${pixelText}`;
+        const columns = sideBySide(a.rows, b.rows);
+        console.log(`${summary}\n${columns}\n`);
+
+        const base = `${second}s`;
+        writeFileSync(join(dir, `${base}.rk86-js.png`), encodePng(a.image));
+        writeFileSync(join(dir, `${base}.emu80.png`), encodePng(b.image));
+        const diff = diffImage(a.image, b.image);
+        if (diff) writeFileSync(join(dir, `${base}.diff.png`), encodePng(diff));
+        const figures = ["rk86-js", "emu80", ...(diff ? ["diff"] : [])]
+            .map((kind) => `<figure><img src="${base}.${kind}.png"><figcaption>${kind}</figcaption></figure>`)
+            .join("\n");
+        sections.push(`<h2>${escapeHtml(summary)}</h2>\n<div class="row">\n${figures}\n</div>\n<pre>${escapeHtml(columns)}</pre>`);
+    });
+    const report = join(dir, "index.html");
+    writeFileSync(
+        report,
+        `<!doctype html>
+<meta charset="utf-8">
+<title>${escapeHtml(program.name)}: rk86-js and Emu80</title>
+<style>
+body { background: #111; color: #ddd; font: 14px system-ui, sans-serif; margin: 16px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+figure { margin: 0; }
+img { image-rendering: pixelated; width: 468px; max-width: 100%; border: 1px solid #333; }
+pre { background: #000; padding: 8px; overflow-x: auto; }
+</style>
+${sections.join("\n")}
+`,
+    );
+    console.log(`report: ${report}`);
+    return textDiffers ? 1 : 0;
+}
+
+if (import.meta.main) {
+    const code = await main().catch((error) => {
+        console.error(error instanceof Error ? error.message : error);
+        return 2;
+    });
+    // Nothing the emulator core may have scheduled is needed after this.
+    process.exit(code);
+}

@@ -1,4 +1,4 @@
-// Deterministic PNG encoder and a small decoder for the files it writes.
+// Deterministic PNG encoder and a small decoder.
 // No timestamps or other ancillary chunks: the same pixels always give
 // the same bytes, so golden PNGs can be compared byte for byte.
 //
@@ -104,7 +104,35 @@ export function encodePng(image: RGBAImage): Uint8Array {
     return concat(parts);
 }
 
-// Reads PNGs written by encodePng (8-bit, colour type 2 or 3, filter 0).
+// Undoes the row filters in place; every row keeps its filter byte.
+function unfilter(raw: Uint8Array, height: number, rowBytes: number, bytesPerPixel: number): void {
+    const stride = rowBytes + 1;
+    for (let y = 0; y < height; y++) {
+        const row = y * stride + 1;
+        const filter = raw[row - 1];
+        if (filter === 0) continue;
+        if (filter > 4) throw new Error(`png: unknown filter ${filter}`);
+        for (let i = 0; i < rowBytes; i++) {
+            const left = i >= bytesPerPixel ? raw[row + i - bytesPerPixel] : 0;
+            const up = y > 0 ? raw[row + i - stride] : 0;
+            const corner = y > 0 && i >= bytesPerPixel ? raw[row + i - stride - bytesPerPixel] : 0;
+            let predicted = 0;
+            if (filter === 1) predicted = left;
+            else if (filter === 2) predicted = up;
+            else if (filter === 3) predicted = (left + up) >> 1;
+            else {
+                const p = left + up - corner;
+                const [a, b, c] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - corner)];
+                predicted = a <= b && a <= c ? left : b <= c ? up : corner;
+            }
+            raw[row + i] += predicted;
+        }
+    }
+}
+
+// Reads 8-bit palette, RGB and RGBA PNGs (colour types 3, 2 and 6) without
+// interlacing: the ones encodePng writes and Emu80's screenshots. Alpha is
+// ignored.
 export function decodePng(bytes: Uint8Array): RGBAImage {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let offset = 8;
@@ -121,6 +149,7 @@ export function decodePng(bytes: Uint8Array): RGBAImage {
             width = view.getUint32(offset + 8);
             height = view.getUint32(offset + 12);
             if (data[8] !== 8) throw new Error("png: only 8-bit images are supported");
+            if (data[12] !== 0) throw new Error("png: interlaced images are not supported");
             colorType = data[9];
         } else if (type === "PLTE") {
             palette = data;
@@ -129,23 +158,46 @@ export function decodePng(bytes: Uint8Array): RGBAImage {
         }
         offset += 12 + length;
     }
-    if (colorType !== 2 && colorType !== 3) throw new Error(`png: colour type ${colorType} is not supported`);
-    const bytesPerPixel = colorType === 3 ? 1 : 3;
+    if (colorType !== 2 && colorType !== 3 && colorType !== 6) throw new Error(`png: colour type ${colorType} is not supported`);
+    const bytesPerPixel = colorType === 3 ? 1 : colorType === 2 ? 3 : 4;
     const raw = new Uint8Array(inflateSync(concat(idat)));
+    unfilter(raw, height, width * bytesPerPixel, bytesPerPixel);
     const out = new Uint8ClampedArray(width * height * 4);
     for (let y = 0; y < height; y++) {
         const row = y * (1 + width * bytesPerPixel);
-        if (raw[row] !== 0) throw new Error("png: only filter 0 is supported");
         for (let x = 0; x < width; x++) {
             const o = (y * width + x) * 4;
             if (colorType === 3) {
                 const p = raw[row + 1 + x] * 3;
                 out.set([palette[p], palette[p + 1], palette[p + 2], 255], o);
             } else {
-                const s = row + 1 + x * 3;
+                const s = row + 1 + x * bytesPerPixel;
                 out.set([raw[s], raw[s + 1], raw[s + 2], 255], o);
             }
         }
     }
     return { width, height, data: out };
+}
+
+// Expected pixels dimmed, differing pixels red.
+export function diffImage(expected: RGBAImage, actual: RGBAImage): RGBAImage | null {
+    if (expected.width !== actual.width || expected.height !== actual.height) return null;
+    const data = new Uint8ClampedArray(actual.data.length);
+    for (let i = 0; i < data.length; i += 4) {
+        const same =
+            expected.data[i] === actual.data[i] &&
+            expected.data[i + 1] === actual.data[i + 1] &&
+            expected.data[i + 2] === actual.data[i + 2];
+        if (same) {
+            data[i] = expected.data[i] >> 2;
+            data[i + 1] = expected.data[i + 1] >> 2;
+            data[i + 2] = expected.data[i + 2] >> 2;
+        } else {
+            data[i] = 255;
+            data[i + 1] = 0;
+            data[i + 2] = 0;
+        }
+        data[i + 3] = 255;
+    }
+    return { width: actual.width, height: actual.height, data };
 }
