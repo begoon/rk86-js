@@ -527,4 +527,105 @@ voice1: pop psw
             { address: 0x005d, was: "CD D2 08", now: "C3 boot", note: "стек сбрасывается после попытки" },
         ],
     },
+    {
+        name: "faraon",
+        extra: `
+; The keys of both players, read straight from the matrix of the RK: BC = the step
+; on the screen for the key that is down, or 0
+arrows: mvi a, 0fdh
+        call line
+        rlc             ; down, right, up, left
+        lxi b, 78
+        rnc
+        rlc
+        lxi b, 1
+        rnc
+        rlc
+        lxi b, -78
+        rnc
+        rlc
+        lxi b, -1
+        rnc
+        lxi b, 0
+        ret
+letters: mvi a, 0bfh
+        call line
+        lxi b, -78
+        ani 4           ; R
+        rz
+        mov a, d
+        lxi b, -1
+        rrc             ; P
+        rnc
+        mvi a, 0dfh
+        call line
+        lxi b, 1
+        rlc             ; O
+        rnc
+        mvi a, 7fh
+        call line
+        lxi b, 78
+        rlc             ; space
+        rnc
+        lxi b, 0
+        ret
+line:   sta 8000h
+        lda 8001h
+        mov d, a
+        ret
+; C slides of 31 tones, each a click of the speaker up and then a rest
+slide:  push h
+        push d
+slide1: mvi a, 20h
+slide2: dcr a
+        jz slide3
+        sta period
+        push psw
+        lxi d, 104
+        call tonede
+        mvi a, 10h
+        rst 1
+        pop psw
+        jmp slide2
+slide3: dcr c
+        jnz slide1
+        pop d
+        pop h
+        ret
+; Every new maze left four bytes on the stack, and after some forty of them it
+; reached the variables of the game at 75F4
+start:  lxi sp, 76cfh
+        xra a
+        sta 75fch
+        jmp 1ec5h
+; An explosion at the bottom wall goes two rows below the screen, and the RK has the
+; keyboard there
+blast:  lda 75f9h
+store:  push psw
+        mov a, h
+        cpi 80h
+        jnc store1
+        pop psw
+        mov m, a
+        ret
+store1: pop psw
+        ret
+unblast: pop psw
+        call store
+        inx h
+        dcr e
+        jnz unblast
+        jmp 0a1h
+`,
+        manual: [
+            { address: 0x0030, was: "E5 21 02", now: "C3 slide", note: "звук" },
+            { address: 0x0075, was: "3A F9 75 77", now: "CD blast 00", note: "взрыв не пишет ниже экрана" },
+            { address: 0x009a, was: "F1 77 23", now: "C3 unblast", note: "взрыв не пишет ниже экрана" },
+            { address: 0x00b0, was: "0B 11 00", now: "C3 arrows", note: "клавиши первого игрока" },
+            { address: 0x00f0, was: "0B 11 00", now: "C3 letters", note: "клавиши второго игрока" },
+            { address: 0x1ec0, was: "3E 00 32 FC 75", now: "C3 start 00 00", note: "сброс стека" },
+            { address: 0x1ee2, was: "01 02 C0 0A", now: "CD mods 00", note: "РУС/ЛАТ" },
+            { address: 0x1f40, was: "01 02 C0 0A", now: "CD mods 00", note: "СС" },
+        ],
+    },
 ];

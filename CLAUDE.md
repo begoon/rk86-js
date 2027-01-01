@@ -286,7 +286,9 @@ on every build/dev.
   `tools/partner/originals/` by `bun tools/build_partner.ts`. Games for its
   colour card keep their own screen at 76D0; `shim.asm` shows another one at
   6BDC with every tile replaced by an RK symbol (`bank0`, `bank1`), and
-  `sound.asm` plays the card's notes. Don't edit those `.rk` by hand.
+  `sound.asm` plays the card's notes. Games without the card (`cavecobra.rk`,
+  `spacesaver.rk`) use `text`, `attributes` and `extra` of `PartnerGame`
+  instead. Don't edit those `.rk` by hand.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.

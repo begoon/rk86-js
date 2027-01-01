@@ -1,5 +1,7 @@
 // The Partner 01.01 games that tools/build_partner.ts ports to the Radio-86RK.
 
+import { CAVE } from "./cave.ts";
+
 export interface ManualPatch {
     address: number;
     was: string;
@@ -48,6 +50,12 @@ export interface PartnerGame {
     };
     // i8080 code in the place of a routine the RK doesn't need.
     code?: { from: number; to: number; source: string; note: string };
+    // i8080 code for this game only, placed after the program.
+    extra?: string;
+    // Text in the second character set of the Partner.
+    text?: [number, number][];
+    // Attributes that only choose a character set.
+    attributes?: number[];
     manual: ManualPatch[];
 }
 
@@ -212,6 +220,29 @@ cls2:   lxi h, HOME
         shld cursor
         ret
 cursor: dw HOME
+`;
+
+// The same on the monitor's screen, for a game without the card, and C = 1F or 07.
+const PRINT_TEXT = `${PRINT.replace("mvi m, 8ch", "mvi m, 80h")}
+SHADOW  equ 76d0h
+putc:   mov a, c
+        cpi 1fh
+        jnz 0f809h
+        push h
+        lxi h, HOME
+        shld cursor
+        pop h
+        call 0f809h
+; takes the cursor of the monitor off the screen: nothing moves it there
+hide:   push psw
+        mvi a, 80h
+        sta 0c001h
+        mvi a, 7fh
+        sta 0c000h
+        mvi a, 3fh
+        sta 0c000h
+        pop psw
+        ret
 `;
 
 // Was CALL F809: prints C there. A line has 64 columns.
@@ -2514,6 +2545,141 @@ wave1:  dcr a
             { address: 0x1575, was: "8C", now: "20", note: "атрибут в тексте" },
             { address: 0x1da3, was: "8E", now: "20", note: "атрибут в тексте" },
             { address: 0x1da5, was: "8C", now: "20", note: "атрибут в тексте" },
+        ],
+    },
+    {
+        name: "cavecobra",
+        format: "rkp",
+        text: [[0x017c, 0x01b0]],
+        attributes: [0x0072, 0x0077, 0x007c, 0x0086, 0x008b, 0x0770, 0x0792, 0x079a],
+        extra: `
+; was FA9D in the monitor of the Partner: HL..DE to BC, a byte in the same time
+copy:   mov a, m
+        stax b
+        inx b
+        xthl
+        xthl
+        nop
+        mov a, h
+        cmp d
+        jnz copy1
+        mov a, l
+        cmp e
+        rz
+copy1:  inx h
+        jmp copy
+; Every hit and every new game left something on the stack, and after some twenty
+; games it reached the variables of the monitor
+boot:   lxi sp, 76cfh
+        call hide
+        lxi h, 0c001h
+        jmp 2bh
+flight: lxi sp, 76cfh
+        call 678h
+        jmp 564h
+${PRINT_TEXT}${CAVE}`,
+        manual: [
+            { address: 0x0009, was: "C3 09 F8", now: "C3 putc", note: "вывод на 5 знаков левее" },
+            { address: 0x000c, was: "C3 18 F8", now: "C3 print", note: "вывод на 5 знаков левее" },
+            { address: 0x0015, was: "C3 9D FA", now: "C3 copy", note: "сдвиг строки" },
+            { address: 0x001e, was: "11 50 02", now: "11 69 01", note: "пауза той же длины" },
+            { address: 0x0028, was: "21 01 D8", now: "C3 boot", note: "ВГ75, сброс стека" },
+            { address: 0x0034, was: "36 F9", now: "36 F3", note: "длина строки ТВ" },
+            { address: 0x0040, was: "21 08 DB", now: "21 08 E0", note: "ВТ57" },
+            { address: 0x01cb, was: "6F 6D 70 61 6E 79", now: "4F 4D 50 41 4E 59", note: "латинские буквы" },
+            { address: 0x0561, was: "CD 78 06", now: "C3 flight", note: "сброс стека" },
+            { address: 0x08f4, was: "7E 23 22 0A 75", now: "CD step 00 00", note: "форма пещеры" },
+            { address: 0x0092, was: "36 36", now: "36 14", note: "полоса из символов РК" },
+            { address: 0x00a1, was: "36 36", now: "36 14", note: "полоса из символов РК" },
+        ],
+    },
+    {
+        name: "spacesaver",
+        format: "rkp",
+        text: [
+            [0x0fdd, 0x0fff],
+            [0x1511, 0x1593],
+            [0x1598, 0x15fe],
+            [0x1603, 0x160c],
+            [0x1613, 0x1644],
+            [0x1645, 0x1688],
+            [0x168e, 0x16a5],
+            [0x16ad, 0x16c1],
+            [0x16c9, 0x16f4],
+            [0x16fa, 0x171c],
+            [0x1735, 0x1806],
+            [0x1830, 0x1858],
+            [0x185f, 0x1873],
+            [0x1878, 0x18af],
+        ],
+        attributes: [
+            ...[0x002a, 0x002f, 0x0089, 0x02fa, 0x035a, 0x04e3, 0x04e8, 0x0778, 0x0afc, 0x0b01, 0x0b3d, 0x0b66],
+            ...[0x0e7a, 0x0ed3, 0x0ede, 0x0f07, 0x1011, 0x101a, 0x1028, 0x102d, 0x1086, 0x10a4, 0x10b5, 0x10d8],
+            ...[0x0d86, 0x0d87, 0x0d89, 0x10dd, 0x10e5, 0x1155, 0x115b, 0x1594, 0x1597, 0x15ff, 0x1602, 0x160d, 0x1612],
+        ],
+        extra: `
+; was STA D903: 3 and 2 move the speaker, 1 and 0 the output to the tape
+speaker: push psw
+        cpi 2
+        jc tape
+        jz closed
+        ei
+        pop psw
+        ret
+closed: di
+        pop psw
+        ret
+tape:   sta 8003h
+        pop psw
+        ret
+quit:   call 0f82dh
+        jmp 0f86ch
+; was F82D: the Partner's monitor sets visible attributes, each takes a cell
+video:  call 0f82dh
+        lxi h, 0c001h
+        mvi m, 0
+        dcx h
+        mvi m, 4dh
+        mvi m, 1dh
+        mvi m, 99h
+        mvi m, 0d3h
+        inx h
+        mvi m, 27h
+        ret
+${PRINT_TEXT}`,
+        manual: [
+            ...[0x0196, 0x01aa, 0x117c, 0x1187].map((address) => ({
+                address,
+                was: "32 03 D9",
+                now: "CD speaker",
+                note: "звук",
+            })),
+            ...[0x02f0, 0x05e7, 0x0a5c, 0x0c40, 0x1080, 0x0d88].map((address) => ({
+                address,
+                was: "33",
+                now: "27",
+                note: "точка вместо цифры 3",
+            })),
+            ...[0x00f3, 0x121e, 0x1242, 0x124a, 0x1257, 0x125e, 0x1265].map((address) => ({
+                address,
+                was: "CD 18 F8",
+                now: "CD print",
+                note: "вывод на 5 знаков левее",
+            })),
+            ...[0x0002, 0x1215, 0x1224].map((address) => ({
+                address,
+                was: "CD 09 F8",
+                now: "CD putc",
+                note: "очистка экрана",
+            })),
+            { address: 0x0fd7, was: "CD 2D F8", now: "CD video", note: "видимые атрибуты" },
+            { address: 0x0b0b, was: "CD", now: "C9", note: "без проверки контрольной суммы МОНИТОРом" },
+            { address: 0x0e7e, was: "21 01 D8", now: "21 01 C0", note: "ВГ75" },
+            { address: 0x0e8a, was: "36 58", now: "36 53", note: "длина строки ТВ" },
+            { address: 0x0e98, was: "21 08 DB", now: "21 08 E0", note: "ВТ57" },
+            { address: 0x0fd3, was: "CD 2D F8", now: "C3 quit", note: "выход в МОНИТОР" },
+            { address: 0x1056, was: "36 7F", now: "36 00", note: "пустой экран инструкции" },
+            { address: 0x109f, was: "3C", now: "00", note: "атрибут без набора символов" },
         ],
     },
 ];

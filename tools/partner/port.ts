@@ -71,6 +71,40 @@ export function tile_table(font: Uint8Array, bank: number, tiles: Tiles = {}): U
     return table;
 }
 
+// A byte of text in the Partner's second character set, which the RK doesn't have:
+// letters in alphabetical order from 30 (capitals) and 50, lines and arrows. Bit 7
+// belongs to the program.
+const ALPHABET = "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+const KOI7 = "ЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧ";
+const DRAWN: Record<number, number> = {
+    0x10: 0x2b, // corners
+    0x11: 0x2b,
+    0x12: 0x2b,
+    0x13: 0x2b,
+    0x14: 0x2d, // lines
+    0x15: 0x49,
+    0x1e: 0x21,
+    0x23: 0x22,
+    0x71: 0x65, // Ё
+    0x72: 0x2e,
+    0x73: 0x2d,
+    0x76: 0x0e, // arrows
+    0x77: 0x1d,
+    0x78: 0x0b,
+    0x79: 0x0f,
+    0x7f: 0x20,
+};
+
+export function second_set(byte: number): number {
+    const code = byte & 0x7f;
+    const top = byte & 0x80;
+    if (code in DRAWN) return top | DRAWN[code];
+    if (code < 0x30 || code > 0x6f) return byte;
+    const letter = ALPHABET[(code - 0x30) % 32];
+    // The RK has no Ъ
+    return top | (letter === "Ъ" ? 0x78 : 0x60 + KOI7.indexOf(letter));
+}
+
 // The words with the addresses of the labels go where no program is.
 function assemble_at(
     origin: number,
@@ -154,6 +188,25 @@ export function port(file: Uint8Array, game: PartnerGame): Port {
         }
     }
 
+    for (const [from, to] of game.text ?? []) {
+        const now = [...data.subarray(from - start, to - start + 1)].map(second_set);
+        put(from, now, "текст из второго набора символов");
+    }
+
+    // An attribute chooses the character set on the Partner, and the colour on the RK.
+    for (const address of game.attributes ?? []) {
+        const byte = data[address - start];
+        if ((byte & 0xc0) !== 0x80) throw new Error(`${game.name} ${hex(address, 4)}: ${hex(byte)} is no attribute`);
+        put(address, [byte & 0xf2], "атрибут без набора символов");
+    }
+
+    let appended: number[] = [];
+    if (game.extra) {
+        const assembled = assemble_at(end + 1, game.extra);
+        labels = assembled.labels;
+        appended = assembled.code;
+    }
+
     if (game.code) {
         const { from, to, source, note } = game.code;
         const assembled = assemble_at(from, source);
@@ -181,5 +234,7 @@ export function port(file: Uint8Array, game: PartnerGame): Port {
     }
 
     patches.sort((a, b) => a.address - b.address);
-    return { start, end: game.end ?? end, data: data.slice(0, (game.end ?? end) - start + 1), patches, shim, tables };
+    const last = game.end ?? end;
+    const kept = [...data.subarray(0, last - start + 1), ...appended];
+    return { start, end: last + appended.length, data: Uint8Array.from(kept), patches, shim, tables };
 }

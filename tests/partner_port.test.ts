@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { emit_rk86_binary } from "../src/lib/core/rk86_file_emit.ts";
 import { GAMES } from "../tools/partner/games.ts";
-import { port, quarters, tile_table } from "../tools/partner/port.ts";
+import { port, quarters, second_set, tile_table } from "../tools/partner/port.ts";
 import { ShimCanvas } from "../tools/screens/canvas_shim.ts";
 import { buildMachine } from "../tools/screens/machine.ts";
 
@@ -82,4 +82,9 @@ test.each(CARD_GAMES)("%s shows what it draws", (name) => {
         if (tables![table + tile] !== memory.buf[0x6bdc + i]) wrong.push((0x76d0 + i).toString(16));
     }
     expect(wrong).toEqual([]);
+});
+
+test("text of the second alphabet becomes the letters of the RK", () => {
+    const text = [0x3f, 0x60, 0x5e, 0x53, 0x60, 0x50, 0x5c, 0x5c, 0x50, 0x7f];
+    expect(String.fromCharCode(...text.map(second_set))).toBe("programma ");
 });

@@ -1547,6 +1547,15 @@
         },
         "karate.rk": {
             "input": "*2000,Digit0,*3000,!,*19000,!,*3000,!,ArrowRight:600,*1500,!"
+        },
+        "faraon.rk": {
+            "input": "*2500,!,*6000,!,Enter,*2000,!,ArrowDown:200,*300,ArrowLeft:400,*500,KeyP:300,*500,!"
+        },
+        "cavecobra.rk": {
+            "input": "*2000,!,Enter,*1500,!,Enter,*1500,ArrowRight,*3000,!,Space:100,*60,!,*4000,!"
+        },
+        "spacesaver.rk": {
+            "input": "*2000,!,F2,*70000,!,Enter,*2000,F3,*12000,ArrowRight:200,*300,KeyT:300,*500,!,Space:300,*700,!"
         }
     }
 }
