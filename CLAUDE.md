@@ -270,6 +270,7 @@ on every build/dev.
   `static/catalog/fanat.rk/info.md` and run `just screens-update fanat.rk`.
 - Games ported from the Mikrosha (`boks.rk`, `caches.rk`, … — the list is
   `tools/mikrosha/games.ts`) are built from `tools/mikrosha/originals/*.rkm`
+  (`.rkp` for the four that survive only as Partner versions, `partner: true`)
   by `bun tools/build_mikrosha.ts`; `port.ts` moves the ports and monitor
   calls, `shim.asm` is the appended keyboard, sound and random-number code.
   Don't edit those `.rk` by hand; `--patches` prints the tables for

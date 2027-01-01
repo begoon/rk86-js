@@ -8,10 +8,10 @@ import { ShimCanvas } from "../tools/screens/canvas_shim.ts";
 import { buildMachine } from "../tools/screens/machine.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const original = (name: string) => readFileSync(join(ROOT, `tools/mikrosha/originals/${name}.rkm`));
+const original = (name: string, type = "rkm") => readFileSync(join(ROOT, `tools/mikrosha/originals/${name}.${type}`));
 
 test.each(GAMES.map((game) => [game.name, game] as const))("%s.rk is what the port builds", (name, game) => {
-    const { start, end, data } = port(original(name), game);
+    const { start, end, data } = port(original(name, game.partner ? "rkp" : "rkm"), game);
     const built = emit_rk86_binary("rk", start, end, data);
     expect(Buffer.compare(readFileSync(join(ROOT, `static/files/${name}.rk`)), Buffer.from(built))).toBe(0);
 });

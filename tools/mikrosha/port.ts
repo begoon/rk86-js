@@ -30,6 +30,7 @@ const LXI_H = 0x21;
 const STA = 0x32;
 const LDA = 0x3a;
 const MVI_M = 0x36;
+const MVI_A = 0x3e;
 const RET = 0xc9;
 const EI = 0xfb;
 const DI = 0xf3;
@@ -81,6 +82,9 @@ export function port(file: Uint8Array, game: MikroshaGame): Port {
     };
     const call = (label: string): number[] => [CALL, ...word(labels[label])];
 
+    // On the Partner the same writes open the speaker with a 0 in D902.
+    const is_open = (value: number): boolean => ((value & 2) !== 0) !== (game.partner ?? false);
+
     const uses_random = data.some((byte, i) => byte === LDA && operand(i + 1) === 0xd801);
 
     // MVI M after LXI H, C002 open and close the speaker.
@@ -88,7 +92,7 @@ export function port(file: Uint8Array, game: MikroshaGame): Port {
         const limit = Math.min(data.length, from + MVI_WINDOW);
         for (let i = from; i < limit && data[i] !== LXI_H && data[i] !== RET; i += i8080_length(data[i])) {
             if (data[i] === MVI_M)
-                put(i, [data[i + 1] & 2 ? EI : DI, 0], data[i + 1] & 2 ? "звук включить" : "звук выключить");
+                put(i, [is_open(data[i + 1]) ? EI : DI, 0], is_open(data[i + 1]) ? "звук включить" : "звук выключить");
         }
     };
 
@@ -111,7 +115,19 @@ export function port(file: Uint8Array, game: MikroshaGame): Port {
         const writes = opcode === STA || opcode === LXI_H;
         const moved = (to: number): number[] => [opcode, ...word(to)];
 
-        if (writes || opcode === LDA) {
+        if (game.partner && (writes || opcode === LDA)) {
+            // These were Mikrosha games too: FAFA holds the period that D802 had.
+            if (opcode === STA && address === 0xfafa) put(i, moved(labels.period), "период ноты");
+            else if (opcode === STA && address === 0xd902) {
+                if (data[i - 2] !== MVI_A) throw new Error(`${game.name} ${hex(start + i, 4)}: what goes to D902?`);
+                const open = is_open(data[i - 1]);
+                put(i - 2, [open ? EI : DI, 0, 0, 0, 0], open ? "звук включить" : "звук выключить");
+            } else if (opcode === LXI_H && address === 0xd902) {
+                put(i, moved(labels.timer), "звук: вентиль");
+                patch_gate_writes(i + 3);
+            } else if (address === 0xd900 || address === 0xd901) put(i, moved(address - 0x5900), "клавиатура");
+            else continue;
+        } else if (writes || opcode === LDA) {
             if (address === 0xd000 || address === 0xd001) put(i, moved(address - 0x1000), "ВГ75");
             else if (writes && [0xf804, 0xf805, 0xf808].includes(address))
                 put(i, moved(0xe000 | (address & 15)), "ВТ57");

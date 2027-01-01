@@ -14,6 +14,8 @@ export interface MikroshaGame {
     // the last address of its variables, when they lie past the end of the file.
     end?: number;
     manual?: ManualPatch[];
+    // The original is a version for the Partner 01.01 made from a Mikrosha game (.rkp).
+    partner?: boolean;
     // More i8080 code for this game only, assembled after shim.asm.
     extra?: string;
 }
@@ -56,6 +58,173 @@ rndhl:  call rnd
         db 0, 0
 trail:
 `;
+
+// «Каратэ» plays real notes: both bytes of the timer's counter, the periods in ticks.
+const KARATE = `
+; DE = period in ticks, BC = length in 16 ticks
+CYCLE   equ 131         ; ticks of a period outside its two loops
+note:   push h
+        lxi h, -CYCLE
+        dad d
+        mov a, l        ; what is left of a turn of 32 ticks is added up
+        rlc
+        rlc
+        rlc
+        ani 0f8h
+        sta part
+        mvi a, 5
+        call shift
+        xchg            ; DE = turns in a period
+        mvi a, 4
+        call shift
+        push h          ; period / 16
+        mov h, d
+        mov l, e
+        mvi a, 1
+        call shift
+        shld half1
+        mov a, e
+        sub l
+        mov l, a
+        mov a, d
+        sbb h
+        mov h, a
+        shld half2
+        pop d
+note1:  ei
+        lhld half1
+note2:  dcx h
+        mov a, h
+        ora l
+        nop
+        nop
+        jnz note2
+        di
+        lda sum
+        lxi h, part
+        add m
+        sta sum
+        lhld half2
+        jnc note3
+        inx h
+note3:  dcx h
+        mov a, h
+        ora l
+        nop
+        nop
+        jnz note3
+        mov a, c
+        sub e
+        mov c, a
+        mov a, b
+        sbb d
+        mov b, a
+        jnc note1
+        pop h
+        ret
+; HL >>= A
+shift:  push b
+        mov b, a
+shift1: mov a, h
+        ora a
+        rar
+        mov h, a
+        mov a, l
+        rar
+        mov l, a
+        dcr b
+        jnz shift1
+        pop b
+        ret
+; HL turns of 24 ticks
+silent: dcx h
+        mov a, h
+        ora l
+        jnz silent
+        ret
+; BC * A
+times:  lxi h, 0
+times1: dad b
+        dcr a
+        jnz times1
+        ret
+; the tune of the orders: notes of two bytes, 0 = a rest, FF = the end
+tune1:  lxi h, 08bch
+tune11: mov e, m
+        inx h
+        mov d, m
+        lxi b, 17920
+        call note
+tune12: inx h
+        mov a, m
+        ora a
+        jz tune13
+        inr a
+        rz
+        jmp tune11
+tune13: push h
+        lxi h, 12800
+        call silent
+        pop h
+        jmp tune12
+; the tune of the defeat: every note and rest has a length
+tune2:  lxi h, 09fdh
+tune21: mov e, m
+        inx h
+        mov d, m
+        inx h
+        push h
+        mov a, m
+        lxi b, 448
+        call times
+        mov b, h
+        mov c, l
+        call note
+        pop h
+tune22: inx h
+        mov a, m
+        ora a
+        jz tune23
+        inr a
+        rz
+        jmp tune21
+tune23: inx h
+        push h
+        mov a, m
+        lxi b, 299
+        call times
+        call silent
+        pop h
+        jmp tune22
+; the shot: the period grows from 0A10 to 3E3D
+shot:   push b
+        lxi d, 0a10h
+shot1:  push d
+        lxi b, 1632
+        call note
+        pop d
+        inr d
+        mov e, d
+        inr d
+        mov a, d
+        cpi 40h
+        jc shot1
+        pop b
+        ret
+part:   db 0
+sum:    db 0
+half1:  dw 0
+half2:  dw 0
+`;
+
+// «Голубые береты» start again after every attempt without clearing the stack, and
+// after a few dozen attempts it reached the variables of the monitor.
+const restart = (routine: string, next: string): string => `
+boot:   lxi sp, 76cfh
+        call ${routine}
+        jmp ${next}
+`;
+const RESTART = "стек сбрасывается при каждом запуске, без сдвига текста для Партнёра";
 
 export const GAMES: MikroshaGame[] = [
     {
@@ -299,6 +468,63 @@ voice1: pop psw
                 now: "CD voice",
                 note: "звук победы",
             })),
+        ],
+    },
+    {
+        name: "karate",
+        partner: true,
+        end: 0x0d0f,
+        extra: KARATE,
+        manual: [
+            { address: 0x0043, was: "3E 36 32 03 DE", now: "00 00 00 00 00", note: "режим таймера" },
+            { address: 0x0076, was: "3E 80 32 01 C8", now: "00 00 00 00 00", note: "порт Микроши" },
+            {
+                address: 0x0084,
+                was: "CD 7C 08 3E 03 32 03 D9",
+                now: "CD tune1 00 00 00 00 00",
+                note: "мелодия приказа",
+            },
+            { address: 0x05e9, was: "FB", now: "5D", note: "заставка не пишет дальше экрана, в порты" },
+            { address: 0x05f0, was: "3E 00 32 01 C8", now: "3E 00 00 00 00", note: "порт Микроши" },
+            { address: 0x0818, was: "CD 6F 0A", now: "CD shot", note: "звук выстрела" },
+            {
+                address: 0x0b74,
+                was: "CD BD 09 3E 03 32 03 D9",
+                now: "CD tune2 00 00 00 00 00",
+                note: "мелодия поражения",
+            },
+        ],
+    },
+    {
+        name: "perelet",
+        partner: true,
+        end: 0x1600,
+        extra: restart("10aah", "0003h"),
+        manual: [{ address: 0x0000, was: "CD 01 16", now: "C3 boot", note: RESTART }],
+    },
+    {
+        name: "shahta",
+        partner: true,
+        end: 0x39ff,
+        extra: restart("0686h", "0003h"),
+        manual: [
+            { address: 0x0000, was: "CD 3D 3A", now: "C3 boot", note: RESTART },
+            { address: 0x0005, was: "CD 32 3A", now: "CD 09 F8", note: "вывод символа" },
+            { address: 0x05b8, was: "CD 32 3A", now: "CD 09 F8", note: "вывод символа" },
+            { address: 0x0692, was: "CD 32 3A", now: "CD 09 F8", note: "вывод символа" },
+            { address: 0x0b32, was: "CD 32 3A", now: "CD 09 F8", note: "вывод символа" },
+            { address: 0x1277, was: "CD 32 3A", now: "CD 09 F8", note: "вывод символа" },
+            { address: 0x17ac, was: "CD 32 3A", now: "CD 09 F8", note: "вывод символа" },
+        ],
+    },
+    {
+        name: "shtab",
+        partner: true,
+        end: 0x2cd0,
+        extra: restart("08d2h", "0060h"),
+        manual: [
+            { address: 0x0000, was: "C3 D1 2C", now: "C3 boot", note: RESTART },
+            { address: 0x005d, was: "CD D2 08", now: "C3 boot", note: "стек сбрасывается после попытки" },
         ],
     },
 ];

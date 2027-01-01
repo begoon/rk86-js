@@ -90,6 +90,10 @@ MARS.RKR mars3-lpe.rkr
 # Посадка / Landing
 POSADKA.RK LANDING.RK
 
+# «Голубые береты», series 1 to 5, and the two «Десантник» games
+perelet.rk gonka.rk samolet.rk shahta.rk shtab.rk
+SOS1.GAM karate.rk
+
 # ПинПин
 penpen2.rkr spenpen-rus.rkr spenpen-eng.rkr
 

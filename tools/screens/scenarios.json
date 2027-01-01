@@ -1535,6 +1535,18 @@
         },
         "sad2.rk": {
             "input": "*600,!,*600,Space:200,*5500,!,ArrowRight:200,*600,ArrowDown:200,*2500,!"
+        },
+        "perelet.rk": {
+            "input": "*13000,!,Enter,*3000,!,KeyQ:200,*300,!,ArrowUp:400,*2500,KeyQ:200,*400,!"
+        },
+        "shahta.rk": {
+            "input": "*13000,!,Enter,*4000,!,ArrowRight:600,*2000,ArrowRight:600,*2000,ArrowRight:600,*2000,ArrowRight:600,*2000,!,ArrowDown:600,*2500,!"
+        },
+        "shtab.rk": {
+            "input": "*9000,!,Enter,*4000,ArrowRight:4000,*1000,ArrowRight:4000,*1000,ArrowRight:4000,*1000,!,ArrowDown:500,*300,!,ArrowUp:800,*300,!"
+        },
+        "karate.rk": {
+            "input": "*2000,Digit0,*3000,!,*19000,!,*3000,!,ArrowRight:600,*1500,!"
         }
     }
 }
