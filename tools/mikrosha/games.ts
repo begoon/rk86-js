@@ -10,12 +10,52 @@ export interface ManualPatch {
 
 export interface MikroshaGame {
     name: string;
-    // Last address to keep, when the file's tail is not part of the program.
+    // Last address to keep, when the file's tail is not part of the program, or
+    // the last address of its variables, when they lie past the end of the file.
     end?: number;
     manual?: ManualPatch[];
     // More i8080 code for this game only, assembled after shim.asm.
     extra?: string;
 }
+
+// Both «Сапёр» games time their notes with a 28-tick loop counting BC.
+const SAPER = `
+; was DCX B / NOP / MOV A, C / ORA B / JNZ: 28 ticks a turn, 24 in tonebc
+tonebs: push h
+        mov h, b
+        mov l, c
+        mov a, b        ; BC += BC / 8 + BC / 32
+        rrc
+        rrc
+        rrc
+        ani 1fh
+        mov b, a
+        mvi c, 0
+        dad b
+        rrc
+        rrc
+        ani 7
+        mov b, a
+        dad b
+        mov b, h
+        mov c, l
+        pop h
+        jmp tonebc
+; the same loop with the speaker off
+rest:   dcx b
+        nop
+        mov a, c
+        ora b
+        jnz rest
+        ret
+; was LHLD D800
+rndhl:  call rnd
+        lhld seed
+        ret
+; the trail of the player, two bytes a step, was right after the variables
+        db 0, 0
+trail:
+`;
 
 export const GAMES: MikroshaGame[] = [
     {
@@ -171,6 +211,40 @@ keyup1: call 0f812h
     {
         name: "tank",
         manual: [{ address: 0x0643, was: "CD 4B 06", now: "CD tonebc", note: "задержка со звуком" }],
+    },
+    {
+        name: "saper1",
+        end: 0x0b7f,
+        extra: SAPER,
+        manual: [
+            { address: 0x0073, was: "21 7D 0B", now: "21 trail", note: "след сапёра" },
+            { address: 0x01c1, was: "0B 00 79 B0 C2 C1 01", now: "CD tonebs 00 00 00 00", note: "нота" },
+            { address: 0x02cf, was: "0B 00 79 B0 C2 CF 02", now: "CD tonebs 00 00 00 00", note: "нота" },
+            { address: 0x0a0c, was: "0B 00 79 B0 C2 0C 0A", now: "CD tonebs 00 00 00 00", note: "нота" },
+            { address: 0x01d0, was: "CD C1 01", now: "CD rest", note: "пауза без звука" },
+            { address: 0x02df, was: "CD CF 02", now: "CD rest", note: "пауза без звука" },
+            { address: 0x0a1b, was: "CD 0C 0A", now: "CD rest", note: "пауза без звука" },
+            { address: 0x03ab, was: "1B 7B B2 C2 AB 03", now: "CD tonede 00 00 00", note: "задержка со звуком" },
+            { address: 0x0376, was: "2A 00 D8", now: "CD rndhl", note: "случайное число" },
+        ],
+    },
+    {
+        name: "saper2",
+        end: 0x0d7f,
+        extra: SAPER,
+        manual: [
+            { address: 0x007d, was: "21 7A 0D", now: "21 trail", note: "след сапёра" },
+            { address: 0x0005, was: "CA 1C 00", now: "00 00 00", note: "не отключать звук на РК" },
+            { address: 0x020c, was: "0B 00 79 B0 C2 0C 02", now: "CD tonebs 00 00 00 00", note: "нота" },
+            { address: 0x031a, was: "0B 00 79 B0 C2 1A 03", now: "CD tonebs 00 00 00 00", note: "нота" },
+            { address: 0x0bd3, was: "0B 00 79 B0 C2 D3 0B", now: "CD tonebs 00 00 00 00", note: "нота" },
+            { address: 0x021b, was: "CD 0C 02", now: "CD rest", note: "пауза без звука" },
+            { address: 0x032a, was: "CD 1A 03", now: "CD rest", note: "пауза без звука" },
+            { address: 0x0be2, was: "CD D3 0B", now: "CD rest", note: "пауза без звука" },
+            { address: 0x0409, was: "1B 7B B2 C2 09 04", now: "CD tonede 00 00 00", note: "задержка со звуком" },
+            { address: 0x0481, was: "1B 7B B2 C2 81 04", now: "CD tonede 00 00 00", note: "задержка со звуком" },
+            { address: 0x03d4, was: "2A 00 D8", now: "CD rndhl", note: "случайное число" },
+        ],
     },
     {
         name: "richi",

@@ -110,6 +110,8 @@ The two layers tell changes apart:
     which holds every key for a fixed 50 ms;
   - `Shift+` before a key, as in `Shift+Minus`, holds the shift key
     around it;
+  - `:N` after a key, as in `Space:200`, holds it N ms after the program
+    saw it, instead of 50 (for programs that check the key twice);
   - `*N` waits N ms. Use it where the program needs time after a key,
     for example to draw the next screen before a shot;
   - `!` takes a shot at that moment. In `*12000,!,ArrowRight,*3000,!`

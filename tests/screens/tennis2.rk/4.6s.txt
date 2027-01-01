@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,4 color color1 ready 1
+
+
+
+
+             ВЕРСИЯ: 01                                      1987
+
+
+
+
+
+                OOOOOOOO   OOOO   OO  OO  OO  OO  OO  OO   OOO
+                OOOOOOOO  OOOOOO  OO  OO  OO  OO  OO  OO  OOOOO
+                OO OO OO  OO  OO  OO  OO  OO  OO  OO OOO  OO OO
+                OO OO OO  OOOOOO  OOOOOO  OOOOOO  OOOOOO  OO
+                OO OO OO  OOOOOO  OOOOOO  OOOOOO  OOO OO  OO
+                OO OO OO  OO      OO  OO  OO  OO  OO  OO  OO OO
+                OO OO OO  OOOOOO  OO  OO  OO  OO  OO  OO  OOOOO
+                OO OO OO   OOOO   OO  OO  OO  OO  OO  OO   OOO
+
+
+
+
+
+
+
+
+             АВТОР: ЧЕРНЕЦКИЙ С.П. (Г. ПОЛТАВА)
+
+
+

@@ -61,8 +61,11 @@ const word = (value: number): number[] => [value & 0xff, value >> 8];
 
 export function port(file: Uint8Array, game: MikroshaGame): Port {
     const start = (file[0] << 8) | file[1];
-    const end = game.end ?? (file[2] << 8) | file[3];
-    const data = Uint8Array.from(file.subarray(4, 4 + end - start + 1));
+    const file_end = (file[2] << 8) | file[3];
+    const end = game.end ?? file_end;
+    // Past the file's own end are the variables of the program, as zeros.
+    const data = new Uint8Array(end - start + 1);
+    data.set(file.subarray(4, 4 + Math.min(end, file_end) - start + 1));
     const { code, labels } = assemble_shim(end + 1, game.extra);
     const patches: Patch[] = [];
 

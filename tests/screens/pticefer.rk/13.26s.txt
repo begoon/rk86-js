@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,27 color color1 ready 1
+
+
+
+
+                 /\                                   /\
+                /UU\                       \I/       /UU\
+               /UUUU\                      -█-      /UUUU\
+              /UUUUUU\                     /I\     /UUUUUU\
+             /UUU██UUU\                           /UUU██UUU\
+            /UUUUUUUUUU\                         /UUUUUUUUUU\
+             ЖЖЖЖЖЖЖЖЖЖ                           ЖЖЖЖЖЖЖЖЖЖ
+             ЖЖЖ  I  ЖЖ                           ЖЖ  I  ЖЖЖ
+             ЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖ         ЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖ
+             ЖЖЖЖЖЖЖЖЖЖ                           ЖЖЖЖЖЖЖЖЖЖ
+             ЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖ         ЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖ
+             ЖЖЖЖЖЖЖЖЖЖ                           ЖЖЖЖЖЖЖЖЖЖ
+             ЖЖЖЖЖЖЖЖЖЖ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ЖЖЖЖЖЖЖЖЖЖ
+                   -- - -- - -- - - - ---- - - - -- --
+                  ----- - - ---- ---- -- -- -- - - - - -
+                --- - - -- - - --- -  - - - - - - - - - - -
+               --- - - - - ------ - - - - ------ ------------
+         XXXXX XXXXX X   X X   X  XXXXX  XXX  XXXXX XXXX  X   X    XX
+         X   X   X   X   X X   X  X     X X X X     X   X XX XX   X X
+         X   X   X   X  XX X   X  X     X X X X     X   X X X X  X  X
+         X   X   X   X X X X   X  XXX   X X X XXX   XXXX  X   X X   X
+         X   X   X   XX  X XXXXXX X      XXX  X     X     X   X XXXXX
+         X   X   X   X   X      X XXXXX   X   XXXXX X     X   X X   X
+
+
+

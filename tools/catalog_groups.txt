@@ -32,7 +32,7 @@ CHESS.GAM CHESS2.RKR chess2026.rkr chess2026a.rkr SHAHMATY.RK
 TETRIS.RK TETRIS1.RKR TETRIS2.RK TETR1.GAM GLASS1.GAM GLASS2.GAM E_STAKAN.RKR PENTIS.RK
 
 # Snakes: Питон, Удав, Червяк, Змея
-PITON.GAM PITON2.RK PITON_X.RKR SPITON.GAM piton.rkr UDAV.GAM UDAW.GAM CHERV.RKR ZMEYA.RK
+PITON.GAM PITON2.RK PITON_X.RKR SPITON.GAM piton.rkr UDAV.GAM UDAW.GAM CHERV.RKR ZMEYA.RK snake.rk
 
 # Xonix
 XONIX.GAM XONIX2.RKR XON.GAM XONIX1.GAM XONIX-S.RKR XONIXZM.GAM
@@ -66,6 +66,23 @@ LIFE.RKR TOCHKI.GAM lifepro.rk
 
 # Squash
 SKVOTCH.GAM squash.rkr
+
+# Сапёр
+SAPPER.RK saper1.rk saper2.rk
+
+# Морской бой
+morboy.rk morskoi.rk
+
+# Орегонская тропа
+OREGON.RK oregon2.rk
+
+# Machine code game, then the BASIC one
+KALAH.RKR kalah_b.rk
+SKALOED.RK skaloed_b.rk
+sokoban.bin sokoban_b.rk
+
+# Теннис
+TENNIS.RK TENNIS.GAM TENNIS_X.RKR tennis2.rk
 
 # Марс
 MARS.RKR mars3-lpe.rkr

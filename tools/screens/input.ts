@@ -18,6 +18,17 @@ const RELEASE_WAIT_MS = 1000;
 // Port C bits of the modifier keys (rk86_keyboard.ts).
 const MODIFIER_BITS: Record<string, number> = { ShiftLeft: 0x20, ShiftRight: 0x20, ControlLeft: 0x40, F10: 0x80 };
 
+// "Space:200" holds the key for 200 ms instead of the usual time.
+function parseKey(token: string): { code: string; shift: boolean; hold: number } {
+    const [key, hold] = token.split(":");
+    const shift = key.startsWith(SHIFT);
+    return {
+        code: shift ? key.slice(SHIFT.length) : key,
+        shift,
+        hold: hold === undefined ? KEY_HOLD_MS : Number(hold || NaN),
+    };
+}
+
 export class InputDriver {
     private index = 0;
     private phase: "next" | "wait" | "press" | "release" = "next";
@@ -26,6 +37,7 @@ export class InputDriver {
     private seen = false;
     private code = "";
     private shift = false;
+    private hold = KEY_HOLD_MS;
     done: boolean;
 
     constructor(
@@ -35,10 +47,11 @@ export class InputDriver {
     ) {
         for (const token of tokens) {
             if (token === SHOT_MARK || token.startsWith("*")) continue;
-            const code = token.startsWith(SHIFT) ? token.slice(SHIFT.length) : token;
+            const { code, hold } = parseKey(token);
             if (!Keyboard.key_table[code] && MODIFIER_BITS[code] === undefined) {
                 throw new Error(`unknown key in input: ${token}`);
             }
+            if (!Number.isFinite(hold) || hold < 0) throw new Error(`bad hold time in input: ${token}`);
         }
         this.done = tokens.length === 0;
     }
@@ -67,7 +80,7 @@ export class InputDriver {
                 if (now < this.until) return;
             } else if (this.phase === "press") {
                 if (!this.seen) return this.checkTimeout(now, ticksPerMs, "key");
-                if (this.until === 0) this.until = now + KEY_HOLD_MS * ticksPerMs;
+                if (this.until === 0) this.until = now + this.hold * ticksPerMs;
                 if (now < this.until) return;
                 this.machine.keyboard.onkeyup(this.code);
                 if (this.shift) this.machine.keyboard.onkeyup("ShiftLeft");
@@ -94,8 +107,7 @@ export class InputDriver {
                 this.phase = "wait";
                 this.until = now + ms * ticksPerMs;
             } else {
-                this.shift = token.startsWith(SHIFT);
-                this.code = this.shift ? token.slice(SHIFT.length) : token;
+                ({ code: this.code, shift: this.shift, hold: this.hold } = parseKey(token));
                 if (this.shift) this.machine.keyboard.onkeydown("ShiftLeft");
                 this.machine.keyboard.onkeydown(this.code);
                 this.phase = "press";
@@ -109,7 +121,9 @@ export class InputDriver {
 
     private checkTimeout(now: number, ticksPerMs: number, what: string): void {
         if (now - this.since <= KEY_TIMEOUT_MS * ticksPerMs) return;
-        throw new Error(`${what} ${this.code} (input token ${this.index}) not read by the program in ${KEY_TIMEOUT_MS} ms`);
+        throw new Error(
+            `${what} ${this.code} (input token ${this.index}) not read by the program in ${KEY_TIMEOUT_MS} ms`,
+        );
     }
 }
 
