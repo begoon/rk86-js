@@ -280,6 +280,24 @@
         "xtro.rk": {
             "input": "*3000,!,*1500,Space,*4500,*1500,!,Space,*400,!,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,ArrowRight,*250,Space,*250,!"
         },
+        "aeroplan.rk": {
+            "input": "*4000,!,Space,*5000,!,Space,*600,!,*3000,Space,*3000,Space,*3000,!"
+        },
+        "exolon.rk": {
+            "input": "*4000,!,F1,*3500,ArrowRight,*300,ArrowRight,*300,Space,*400,!,ArrowUp,*700,!,ArrowRight,*300,Space,*2500,!"
+        },
+        "hakker.rk": {
+            "input": "*4000,!,Space,*2500,!,*3000,ArrowRight,*300,ArrowRight,*300,Space,*600,!,*5000,ArrowLeft,*300,Space,*800,!"
+        },
+        "leter.rk": {
+            "input": "*5000,!,ArrowRight,*400,ArrowRight,*400,!,ArrowRight,*400,Space,*400,!"
+        },
+        "lifepro.rk": {
+            "input": "*3500,!,Digit2,*1500,!,Enter,*700,Enter,*1500,Space,*200,ArrowLeft,*200,Space,*200,ArrowRight,*200,ArrowUp,*200,Space,*200,ArrowRight,*200,Space,*200,ArrowLeft,*200,ArrowDown,*200,ArrowDown,*200,Space,*400,!,Digit2,*1500,F2,*12000,F4,*1500,!,Digit3,*2000,!"
+        },
+        "nrally.rk": {
+            "input": "*4000,!,Digit3,*1500,ArrowUp,*600,ArrowUp,*600,!,ArrowUp,*900,!"
+        },
         "intro3d.rk": {
             "shots": [
                 3,

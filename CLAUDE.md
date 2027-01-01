@@ -252,6 +252,12 @@ on every build/dev.
   walks the code from the entry and moves addresses only in instructions it
   reaches; screen addresses in data go in `words`, code it can't reach in
   `entries`. Don't edit those `.rk` by hand.
+- Games ported from the Partner 01.01 (`aeroplan.rk`, `exolon.rk`, … — the
+  list is `tools/partner/games.ts`) are built the same way from
+  `tools/partner/originals/` by `bun tools/build_partner.ts`. Games for its
+  colour card keep their own screen at 76D0; `shim.asm` shows another one at
+  6BDC with every tile replaced by an RK symbol (`bank0`, `bank1`), and
+  `sound.asm` plays the card's notes. Don't edit those `.rk` by hand.
 - Every byte patch of a file in `static/files/` is recorded in
   [`PATCHES.md`](PATCHES.md): symptom, cause, changed bytes, new
   trailer checksum and how it was verified.
