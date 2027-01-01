@@ -193,6 +193,27 @@
         "superalx.rk": {
             "input": "*3000,!,Enter,*3000,!,ArrowUp,*60,ArrowUp,*60,ArrowUp,*200,!,Space,*300,ArrowUp,*60,ArrowUp,*60,ArrowUp,*60,ArrowUp,*2000,!"
         },
+        "blackwork.rk": {
+            "input": "*3000,!,Space,*2000,KeyN,*2000,KeyN,*2000,Enter,*100,Enter,*100,Enter,*6000,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*300,!,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*3000,!"
+        },
+        "gold.rk": {
+            "input": "*14000,!,KeyZ,*100,KeyZ,*1500,!,ArrowDown,*700,!,ArrowRight,*400,ArrowUp,*300,!"
+        },
+        "jump-fk.rk": {
+            "input": "*3000,!,Digit1,*1500,!,ArrowLeft,*400,!"
+        },
+        "peshera.rk": {
+            "input": "*12000,!,KeyP,*100,KeyP,*3000,!,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*100,ArrowRight,*300,!,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*100,ArrowDown,*300,!"
+        },
+        "pit.rk": {
+            "input": "*3000,KeyN,*3000,!,KeyP,*100,KeyP,*100,KeyP,*100,KeyP,*2000,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*300,!,ArrowUp,*100,ArrowUp,*100,ArrowUp,*300,!"
+        },
+        "planeta.rk": {
+            "input": "*8000,!,KeyP,*150,KeyP,*6000,!,KeyP,*6000,!,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*100,ArrowLeft,*300,!,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*100,ArrowUp,*300,!"
+        },
+        "tank.rk": {
+            "input": "*3000,!,Space,*3000,!,Space,*3000,Space,*3000,!,Enter,*100,Enter,*100,Enter,*2500,!,ArrowLeft,*600,!"
+        },
         "intro3d.rk": {
             "shots": [
                 3,

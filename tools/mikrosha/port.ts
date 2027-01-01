@@ -10,19 +10,19 @@ import { i8080_length } from "../../src/lib/core/i8080_disasm.js";
 import type { MikroshaGame } from "./games.ts";
 
 export interface Patch {
-  address: number;
-  was: number[];
-  now: number[];
-  note: string;
+    address: number;
+    was: number[];
+    now: number[];
+    note: string;
 }
 
 export interface Port {
-  start: number;
-  end: number;
-  data: Uint8Array;
-  // Where shim.asm was appended, undefined when the program does not use it.
-  shim?: number;
-  patches: Patch[];
+    start: number;
+    end: number;
+    data: Uint8Array;
+    // Where shim.asm was appended, undefined when the program does not use it.
+    shim?: number;
+    patches: Patch[];
 }
 
 const CALL = 0xcd;
@@ -41,186 +41,131 @@ const DELAY_WINDOW = 48;
 const MVI_WINDOW = 64;
 
 const shim_source = readFileSync(join(import.meta.dir, "shim.asm"), "utf-8");
-const shim_labels = [...shim_source.matchAll(/^([a-z_0-9]+):/gm)].map(
-  (match) => match[1],
-);
 
-function assemble_shim(origin: number): {
-  code: number[];
-  labels: Record<string, number>;
-} {
-  // The labels come back as a table of words at address 0.
-  const table = shim_labels.map((label) => `        dw ${label}`).join("\n");
-  const sections = asm(
-    `        org ${origin}\n${shim_source}\n        org 0\n${table}\n`,
-  );
-  const code = sections.find((section) => section.start === origin)!
-    .data as number[];
-  const words = sections.find((section) => section.start === 0)!
-    .data as number[];
-  const labels: Record<string, number> = {};
-  shim_labels.forEach(
-    (label, i) => (labels[label] = words[i * 2] | (words[i * 2 + 1] << 8)),
-  );
-  return { code: [...code], labels };
+function assemble_shim(origin: number, extra = ""): { code: number[]; labels: Record<string, number> } {
+    const source = `${shim_source}\n${extra}\n`;
+    const names = [...source.matchAll(/^([a-z_0-9]+):/gm)].map((match) => match[1]);
+    // The labels come back as a table of words at address 0.
+    const table = names.map((label) => `        dw ${label}`).join("\n");
+    const sections = asm(`        org ${origin}\n${source}\n        org 0\n${table}\n`);
+    const code = sections.find((section) => section.start === origin)!.data as number[];
+    const words = sections.find((section) => section.start === 0)!.data as number[];
+    const labels: Record<string, number> = {};
+    names.forEach((label, i) => (labels[label] = words[i * 2] | (words[i * 2 + 1] << 8)));
+    return { code: [...code], labels };
 }
 
-export const hex = (value: number, digits = 2): string =>
-  value.toString(16).toUpperCase().padStart(digits, "0");
+export const hex = (value: number, digits = 2): string => value.toString(16).toUpperCase().padStart(digits, "0");
 
 const word = (value: number): number[] => [value & 0xff, value >> 8];
 
 export function port(file: Uint8Array, game: MikroshaGame): Port {
-  const start = (file[0] << 8) | file[1];
-  const end = game.end ?? (file[2] << 8) | file[3];
-  const data = Uint8Array.from(file.subarray(4, 4 + end - start + 1));
-  const { code, labels } = assemble_shim(end + 1);
-  const patches: Patch[] = [];
+    const start = (file[0] << 8) | file[1];
+    const end = game.end ?? (file[2] << 8) | file[3];
+    const data = Uint8Array.from(file.subarray(4, 4 + end - start + 1));
+    const { code, labels } = assemble_shim(end + 1, game.extra);
+    const patches: Patch[] = [];
 
-  const operand = (i: number): number => data[i] | (data[i + 1] << 8);
-  const put = (i: number, now: number[], note: string): void => {
-    patches.push({
-      address: start + i,
-      was: [...data.subarray(i, i + now.length)],
-      now,
-      note,
+    const operand = (i: number): number => data[i] | (data[i + 1] << 8);
+    const put = (i: number, now: number[], note: string): void => {
+        patches.push({
+            address: start + i,
+            was: [...data.subarray(i, i + now.length)],
+            now,
+            note,
+        });
+        data.set(now, i);
+    };
+    const call = (label: string): number[] => [CALL, ...word(labels[label])];
+
+    const uses_random = data.some((byte, i) => byte === LDA && operand(i + 1) === 0xd801);
+
+    // MVI M after LXI H, C002 open and close the speaker.
+    const patch_gate_writes = (from: number): void => {
+        const limit = Math.min(data.length, from + MVI_WINDOW);
+        for (let i = from; i < limit && data[i] !== LXI_H && data[i] !== RET; i += i8080_length(data[i])) {
+            if (data[i] === MVI_M)
+                put(i, [data[i + 1] & 2 ? EI : DI, 0], data[i + 1] & 2 ? "звук включить" : "звук выключить");
+        }
+    };
+
+    // By hand first, so the rules below don't see what it replaces.
+    for (const { address, was, now, note } of game.manual ?? []) {
+        const found = [...data.subarray(address - start, address - start + was.split(" ").length)]
+            .map((byte) => hex(byte))
+            .join(" ");
+        if (found !== was) throw new Error(`${game.name} ${hex(address, 4)}: expected ${was}, found ${found}`);
+        put(
+            address - start,
+            now.split(" ").flatMap((token) => (token in labels ? word(labels[token]) : [parseInt(token, 16)])),
+            note,
+        );
+    }
+
+    for (let i = 0; i < data.length - 2; i++) {
+        const opcode = data[i];
+        const address = operand(i + 1);
+        const writes = opcode === STA || opcode === LXI_H;
+        const moved = (to: number): number[] => [opcode, ...word(to)];
+
+        if (writes || opcode === LDA) {
+            if (address === 0xd000 || address === 0xd001) put(i, moved(address - 0x1000), "ВГ75");
+            else if (writes && [0xf804, 0xf805, 0xf808].includes(address))
+                put(i, moved(0xe000 | (address & 15)), "ВТ57");
+            else if (address >= 0xc800 && address <= 0xc803) {
+                put(i, moved([0xa001, 0xa000, 0xa002, 0xa003][address & 3]), "второй ВВ55");
+            } else if (opcode === STA && address === 0xc002) put(i, call("gate"), "звук: вентиль");
+            else if (opcode === LDA && address === 0xc002) put(i, call("mods"), "СС, УС, РУС/ЛАТ");
+            else if (opcode === STA && address === 0xc001) put(i, moved(labels.kbout), "клавиатура: выбор линий");
+            else if (opcode === LDA && address === 0xc000) put(i, call("kbin"), "клавиатура: чтение");
+            else if (opcode === LDA && address === 0xd801) put(i, call("rnd"), "случайное число");
+            else if (writes && address === 0xd802) put(i, moved(labels.period), "период ноты");
+            else if (writes && address >= 0xd800 && address <= 0xd803) put(i, moved(labels.timer), "режим таймера");
+            else if (opcode === LXI_H && address === 0xc002) {
+                put(i, moved(labels.timer), "звук: вентиль");
+                patch_gate_writes(i + 3);
+            } else continue;
+        } else if (BRANCHES.includes(opcode) && address === 0xfeea) {
+            put(i, moved(uses_random ? labels.key : 0xf81b), "код клавиши");
+        } else if (BRANCHES.includes(opcode) && address === 0xf89d) {
+            put(i, moved(0xf86c), "выход в МОНИТОР");
+        } else continue;
+        i += 2;
+    }
+
+    // A delay between «speaker on» and «speaker off» becomes a tone.
+    const is_gate_call = (i: number): boolean => data[i] === CALL && operand(i + 1) === labels.gate;
+    const gates = patches.filter(
+        (patch) => patch.now[0] === EI || (patch.now[0] === CALL && operand(patch.address - start + 1) === labels.gate),
+    );
+    for (const gate of gates) {
+        const from = gate.address - start + 1;
+        const limit = Math.min(data.length - 7, from + DELAY_WINDOW);
+        for (let i = from; i < limit; i++) {
+            const starts = (...bytes: number[]): boolean =>
+                [...bytes, ...word(start + i)].every((byte, k) => data[i + k] === byte);
+            // DCX D / MOV A, D / ORA E / JNZ
+            if (starts(0x1b, 0x7a, 0xb3, 0xc2)) put(i, [...call("tonede"), 0, 0, 0], "задержка со звуком");
+            // DCX D / MOV A, D / CPI 0 / JNZ
+            else if (starts(0x1b, 0x7a, 0xfe, 0, 0xc2)) put(i, [...call("tonede"), 0, 0, 0, 0], "задержка со звуком");
+            // DCR A / JNZ
+            else if (starts(0x3d, 0xc2)) put(i, [...call("tonea"), 0], "задержка со звуком");
+            else if (data[i] === RET || data[i] === DI || is_gate_call(i)) break;
+        }
+    }
+
+    const shim_end = end + code.length;
+    const needs_shim = patches.some(({ now }) => {
+        const target = now.length >= 3 ? now[1] | (now[2] << 8) : 0;
+        return [CALL, LXI_H, STA, 0xc3, 0xca, 0xc2].includes(now[0]) && target > end && target <= shim_end;
     });
-    data.set(now, i);
-  };
-  const call = (label: string): number[] => [CALL, ...word(labels[label])];
-
-  const uses_random = data.some(
-    (byte, i) => byte === LDA && operand(i + 1) === 0xd801,
-  );
-
-  // MVI M after LXI H, C002 open and close the speaker.
-  const patch_gate_writes = (from: number): void => {
-    const limit = Math.min(data.length, from + MVI_WINDOW);
-    for (
-      let i = from;
-      i < limit && data[i] !== LXI_H && data[i] !== RET;
-      i += i8080_length(data[i])
-    ) {
-      if (data[i] === MVI_M)
-        put(
-          i,
-          [data[i + 1] & 2 ? EI : DI, 0],
-          data[i + 1] & 2 ? "звук включить" : "звук выключить",
-        );
-    }
-  };
-
-  for (let i = 0; i < data.length - 2; i++) {
-    const opcode = data[i];
-    const address = operand(i + 1);
-    const writes = opcode === STA || opcode === LXI_H;
-    const moved = (to: number): number[] => [opcode, ...word(to)];
-
-    if (writes || opcode === LDA) {
-      if (address === 0xd000 || address === 0xd001)
-        put(i, moved(address - 0x1000), "ВГ75");
-      else if (writes && [0xf804, 0xf805, 0xf808].includes(address))
-        put(i, moved(0xe000 | (address & 15)), "ВТ57");
-      else if (address >= 0xc800 && address <= 0xc803) {
-        put(
-          i,
-          moved([0xa001, 0xa000, 0xa002, 0xa003][address & 3]),
-          "второй ВВ55",
-        );
-      } else if (opcode === STA && address === 0xc002)
-        put(i, call("gate"), "звук: вентиль");
-      else if (opcode === LDA && address === 0xc002)
-        put(i, call("mods"), "СС, УС, РУС/ЛАТ");
-      else if (opcode === STA && address === 0xc001)
-        put(i, moved(labels.kbout), "клавиатура: выбор линий");
-      else if (opcode === LDA && address === 0xc000)
-        put(i, call("kbin"), "клавиатура: чтение");
-      else if (opcode === LDA && address === 0xd801)
-        put(i, call("rnd"), "случайное число");
-      else if (writes && address === 0xd802)
-        put(i, moved(labels.period), "период ноты");
-      else if (writes && address >= 0xd800 && address <= 0xd803)
-        put(i, moved(labels.timer), "режим таймера");
-      else if (opcode === LXI_H && address === 0xc002) {
-        put(i, moved(labels.timer), "звук: вентиль");
-        patch_gate_writes(i + 3);
-      } else continue;
-    } else if (BRANCHES.includes(opcode) && address === 0xfeea) {
-      put(i, moved(uses_random ? labels.key : 0xf81b), "код клавиши");
-    } else if (BRANCHES.includes(opcode) && address === 0xf89d) {
-      put(i, moved(0xf86c), "выход в МОНИТОР");
-    } else continue;
-    i += 2;
-  }
-
-  // A delay between «speaker on» and «speaker off» becomes a tone.
-  const is_gate_call = (i: number): boolean =>
-    data[i] === CALL && operand(i + 1) === labels.gate;
-  const gates = patches.filter(
-    (patch) =>
-      patch.now[0] === EI ||
-      (patch.now[0] === CALL &&
-        operand(patch.address - start + 1) === labels.gate),
-  );
-  for (const gate of gates) {
-    const from = gate.address - start + 1;
-    const limit = Math.min(data.length - 7, from + DELAY_WINDOW);
-    for (let i = from; i < limit; i++) {
-      const starts = (...bytes: number[]): boolean =>
-        [...bytes, ...word(start + i)].every((byte, k) => data[i + k] === byte);
-      // DCX D / MOV A, D / ORA E / JNZ
-      if (starts(0x1b, 0x7a, 0xb3, 0xc2))
-        put(i, [...call("tonede"), 0, 0, 0], "задержка со звуком");
-      // DCX D / MOV A, D / CPI 0 / JNZ
-      else if (starts(0x1b, 0x7a, 0xfe, 0, 0xc2))
-        put(i, [...call("tonede"), 0, 0, 0, 0], "задержка со звуком");
-      // DCR A / JNZ
-      else if (starts(0x3d, 0xc2))
-        put(i, [...call("tonea"), 0], "задержка со звуком");
-      else if (data[i] === RET || data[i] === DI || is_gate_call(i)) break;
-    }
-  }
-
-  for (const { address, was, now, note } of game.manual ?? []) {
-    const found = [
-      ...data.subarray(
-        address - start,
-        address - start + was.split(" ").length,
-      ),
-    ]
-      .map((byte) => hex(byte))
-      .join(" ");
-    if (found !== was)
-      throw new Error(
-        `${game.name} ${hex(address, 4)}: expected ${was}, found ${found}`,
-      );
-    put(
-      address - start,
-      now
-        .split(" ")
-        .flatMap((token) =>
-          token in labels ? word(labels[token]) : [parseInt(token, 16)],
-        ),
-      note,
-    );
-  }
-
-  const shim_end = end + code.length;
-  const needs_shim = patches.some(({ now }) => {
-    const target = now.length >= 3 ? now[1] | (now[2] << 8) : 0;
-    return (
-      [CALL, LXI_H, STA, 0xc3, 0xca, 0xc2].includes(now[0]) &&
-      target > end &&
-      target <= shim_end
-    );
-  });
-  patches.sort((a, b) => a.address - b.address);
-  if (!needs_shim) return { start, end, data, patches };
-  return {
-    start,
-    end: shim_end,
-    data: Uint8Array.from([...data, ...code]),
-    shim: end + 1,
-    patches,
-  };
+    patches.sort((a, b) => a.address - b.address);
+    if (!needs_shim) return { start, end, data, patches };
+    return {
+        start,
+        end: shim_end,
+        data: Uint8Array.from([...data, ...code]),
+        shim: end + 1,
+        patches,
+    };
 }
