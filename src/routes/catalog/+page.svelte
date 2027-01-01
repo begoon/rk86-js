@@ -36,7 +36,7 @@
     const searchIndex = $derived(
         new Map(
             catalog.map((e) => {
-                const text = normalize(`${e.name} ${stripTags(e.title)} ${stripTags(e.description)}`);
+                const text = normalize(`${e.name} ${stripTags(e.title)} ${stripTags(e.description)} ${e.origin?.computer ?? ""}`);
                 return [e.name, { text, latin: translit(text) }];
             }),
         ),
@@ -57,29 +57,52 @@
 
     let filter = $state("");
     let category = $state("");
-    let sort = $state<"catalog" | "title">("catalog");
+    // The computer a program was written for; ANY_ORIGIN is every ported one.
+    const ANY_ORIGIN = "*";
+    let origin = $state("");
+    let sort = $state<"catalog" | "title" | "year">("catalog");
     let view = $state<"full" | "compact">("compact");
 
     const words = $derived(normalize(filter).split(/\s+/).filter(Boolean));
     const searched = $derived(words.length === 0 ? catalog : catalog.filter((e) => matches(e, words)));
+    const inCategory = (e: CatalogEntry) => !category || e.category === category;
+    const inOrigin = (e: CatalogEntry) =>
+        !origin || (origin === ANY_ORIGIN ? e.origin !== undefined : e.origin?.computer === origin);
     const filtered = $derived.by(() => {
-        const list = category ? searched.filter((e) => e.category === category) : searched;
+        const list = searched.filter((e) => inCategory(e) && inOrigin(e));
         if (sort === "catalog") return list;
+        // The programs without a year come last.
+        if (sort === "year") return [...list].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
         return [...list].sort((a, b) => titleKey(a).localeCompare(titleKey(b), "ru"));
     });
     const countByCategory = $derived.by(() => {
         const counts = new Map<string, number>();
-        for (const e of searched) counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
+        for (const e of searched) if (inOrigin(e)) counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
+        return counts;
+    });
+    // The computers, those with the most programs first.
+    const origins = $derived.by(() => {
+        const counts = new Map<string, number>();
+        for (const { origin } of catalog) if (origin) counts.set(origin.computer, (counts.get(origin.computer) ?? 0) + 1);
+        return [...counts].sort((a, b) => b[1] - a[1]).map(([computer]) => computer);
+    });
+    const countByOrigin = $derived.by(() => {
+        const counts = new Map<string, number>([[ANY_ORIGIN, 0]]);
+        for (const e of searched) {
+            if (!e.origin || !inCategory(e)) continue;
+            for (const key of [ANY_ORIGIN, e.origin.computer]) counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
         return counts;
     });
 
     function resetFilters() {
         filter = "";
         category = "";
+        origin = "";
         searchElement?.focus();
     }
 
-    // The search, category and sort live in the URL (?q=, ?cat=, ?sort=),
+    // The search, category, computer and sort live in the URL (?q=, ?cat=, ?from=, ?sort=),
     // so a filtered list can be reloaded, bookmarked and shared. Read after
     // mount: the page is prerendered, so the URL is not known at build time.
     let mounted = $state(false);
@@ -92,7 +115,10 @@
         filter = params.get("q") ?? "";
         const cat = params.get("cat") ?? "";
         category = catalogCategories.includes(cat) ? cat : "";
-        sort = params.get("sort") === "title" ? "title" : "catalog";
+        const from = params.get("from") ?? "";
+        origin = from === ANY_ORIGIN || origins.includes(from) ? from : "";
+        const order = params.get("sort");
+        sort = order === "title" || order === "year" ? order : "catalog";
         try {
             if (localStorage.getItem(VIEW_KEY) === "full") view = "full";
         } catch {}
@@ -120,7 +146,8 @@
         const set = (key: string, value: string) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
         set("q", filter.trim());
         set("cat", category);
-        set("sort", sort === "title" ? "title" : "");
+        set("from", origin);
+        set("sort", sort === "catalog" ? "" : sort);
         if (linkRead && !targetName) url.hash = "";
         if (url.href !== location.href) replaceState(url, {});
     });
@@ -131,6 +158,7 @@
     $effect(() => {
         filter;
         category;
+        origin;
         if (!linkRead) return;
         targetName = "";
     });
@@ -315,6 +343,17 @@
 {#snippet metaTable(entry: CatalogEntry)}
     <table>
         <tbody>
+            {#if entry.year}
+                <tr><td>Год:</td><td>{entry.year}</td></tr>
+            {/if}
+            {#if entry.origin}
+                <tr><td>Написана для:</td><td>{entry.origin.computer}</td></tr>
+                {#if entry.origin.by || entry.origin.year}
+                    <tr
+                        ><td>Перенос на РК:</td><td>{[entry.origin.by, entry.origin.year].filter(Boolean).join(", ")}</td></tr
+                    >
+                {/if}
+            {/if}
             <tr><td>Адреса и длина:</td><td>{hex4(entry.start)}—{hex4(entry.end)}, {hex4(entry.size)}</td></tr>
             <tr><td>Стартовый адрес:</td><td>{hex4(entry.entry)} (в Мониторе: G{hex4(entry.entry)})</td></tr>
             <tr><td>Контрольная сумма:</td><td>{hex4(entry.checkSum)}</td></tr>
@@ -360,7 +399,7 @@
                 </span>
                 <p class="found">
                     Найдено: {filtered.length} из {catalog.length}
-                    {#if filter || category}
+                    {#if filter || category || origin}
                         · <button type="button" class="link-button" onclick={resetFilters}>сбросить</button>
                     {/if}
                 </p>
@@ -369,9 +408,19 @@
                 <label class="category-select">
                     <span class="visually-hidden">Раздел</span>
                     <select bind:value={category} title="Раздел">
-                        <option value="">Все ({searched.length})</option>
+                        <option value="">Все ({searched.filter(inOrigin).length})</option>
                         {#each catalogCategories as cat (cat)}
                             <option value={cat}>{cat} ({countByCategory.get(cat) ?? 0})</option>
+                        {/each}
+                    </select>
+                </label>
+                <label>
+                    <span class="visually-hidden">Компьютер</span>
+                    <select bind:value={origin} title="Для какого компьютера написана программа">
+                        <option value="">Любой компьютер</option>
+                        <option value={ANY_ORIGIN}>Перенесённые на РК ({countByOrigin.get(ANY_ORIGIN)})</option>
+                        {#each origins as computer (computer)}
+                            <option value={computer}>{computer} ({countByOrigin.get(computer) ?? 0})</option>
                         {/each}
                     </select>
                 </label>
@@ -380,6 +429,7 @@
                     <select bind:value={sort} title="Порядок">
                         <option value="catalog">Похожие рядом</option>
                         <option value="title">По названию</option>
+                        <option value="year">По году</option>
                     </select>
                 </label>
                 <span class="segmented" role="group" aria-label="Вид">
@@ -400,12 +450,19 @@
     {#if filtered.length === 0}
         <div class="empty-state">
             <p>
-                Ничего не найдено{#if filter}&nbsp;по запросу «{filter}»{/if}{#if category}&nbsp;в разделе «{category}»{/if}.
+                Ничего не найдено{#if filter}&nbsp;по запросу «{filter}»{/if}{#if category}&nbsp;в разделе «{category}»{/if}{#if origin}&nbsp;для выбранного компьютера{/if}.
             </p>
-            {#if category && searched.length > 0}
+            {#if (category || origin) && searched.length > 0}
                 <p>
-                    Во всех разделах найдено: {searched.length}.
-                    <button type="button" class="link-button" onclick={() => (category = "")}>Показать</button>
+                    Без отбора по разделу и компьютеру найдено: {searched.length}.
+                    <button
+                        type="button"
+                        class="link-button"
+                        onclick={() => {
+                            category = "";
+                            origin = "";
+                        }}>Показать</button
+                    >
                 </p>
             {/if}
             <p>Попробуйте часть слова или другое написание: поиск понимает и кириллицу, и латиницу.</p>
@@ -429,7 +486,7 @@
                     <div class="actions">{@render actions(entry)}</div>
                     <div class="meta">
                         <div>
-                            {@render fileLink(entry)} · {entry.category} · {entry.size} байт ·
+                            {@render fileLink(entry)} · {entry.category}{#if entry.origin}&nbsp;· {entry.origin.computer}{/if} · {entry.size} байт ·
                             <button
                                 type="button"
                                 class="link-button meta-toggle"
@@ -473,6 +530,9 @@
                         <div class="shot placeholder">Нет скриншота</div>
                     {/if}
                     <h2>{@html entry.title}</h2>
+                    {#if entry.origin}
+                        <p class="tile-origin" title="Написана для другого компьютера">{entry.origin.computer}</p>
+                    {/if}
                     <div class="actions">
                         {@render actions(entry, false)}
                         <button
@@ -683,6 +743,7 @@
     }
     .view-controls {
         display: flex;
+        flex-wrap: wrap;
         gap: 0.5em;
         align-items: center;
     }
@@ -731,6 +792,11 @@
         text-decoration: underline;
         cursor: pointer;
         font: inherit;
+    }
+    .tile-origin {
+        margin: 0;
+        color: #666;
+        font-size: 0.75em;
     }
     .empty-state {
         padding: 2em 0;

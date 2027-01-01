@@ -1,0 +1,15 @@
+# Programs that came from another computer, for the catalog fields «Написана для»
+# and «Перенос на РК» and the filter by computer:
+#
+#   <computer> | <year of the port> | <who ported it>: <files>
+#
+# The year and the name can be left out when they aren't known. The games of
+# tools/mikrosha, tools/apogey and tools/partner are added by
+# tools/build_catalog.ts on their own; a line here replaces that.
+Партнёр 01.01 | 2027 | А. Дёмин: SAPPER.RK
+Партнёр 01.01: FORMULA.RK MARS.RKR mars3-lpe.rkr SPYSDEM.RK STOPKR.RK
+# Runs as it is
+Апогей БК-01: buckrog.rk
+Микро-80 | | журнал «Радио»: BASIC_BF.RK
+Apple II | 2026 | А. Дёмин: bolo.rk
+Агат-7 | 2026 | А. Дёмин: wayinhell.rk
