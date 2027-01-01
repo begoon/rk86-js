@@ -25,18 +25,23 @@ for line in (HERE / "games.txt").read_text().splitlines():
         sections[-1][2].append(dict(name=f[0], author=f[1], year=f[2], stars=int(f[3]), shot=f[4], files=files, text=""))
     else: sections[-1][2][-1]["text"] = line
 
-games = [g for s in sections for g in s[2]]
+is_demo = lambda section: section[1].endswith("демо")
+games = [g for s in sections if not is_demo(s) for g in s[2]]
+demos = [g for s in sections if is_demo(s) for g in s[2]]
 image = lambda g: f"{g['files'][0][0]}/{g['files'][0][0]}-{g['shot']}.png"
 catalog = json.loads((ROOT / "static/catalog.json").read_text())
 entries = catalog if isinstance(catalog, list) else list(catalog.values())
 known = {e.get("name") or e.get("file") for e in entries if e.get("category") == "Игры"}
 used = [f[0] for g in games for f in g["files"]]
+known_demos = {e.get("name") or e.get("file") for e in entries if e.get("category") == "Демо"}
+errors += [f"нет среди демо каталога: {f[0]}" for g in demos for f in g["files"] if f[0] not in known_demos]
 errors += [f"нет в посте: {n}" for n in sorted(known - set(used))]
 errors += [f"нет среди игр каталога: {n}" for n in sorted(set(used) - known)]
 errors += [f"повтор: {n}" for n in set(used) if used.count(n) > 1]
-errors += [f"нет файла: {n}" for n in used if not (ROOT / "docs/files" / n).exists()]
-errors += [f"нет снимка: {image(g)}" for g in games if not (ROOT / "docs/catalog" / image(g)).exists()]
-for post, name, items in sections[:-1]:
+errors += [f"нет файла: {n}" for n in used + [f[0] for g in demos for f in g["files"]] if not (ROOT / "docs/files" / n).exists()]
+errors += [f"нет снимка: {image(g)}" for g in games + demos if not (ROOT / "docs/catalog" / image(g)).exists()]
+for post, name, items in sections:
+    if post == 6: continue  # новая волна и демо — в порядке файла
     items.sort(key=lambda g: int(g["year"] or 9999))  # без года — в конец
 
 T = {
@@ -52,13 +57,13 @@ def link(t, f):
     return t["a"](f"{SITE}/?{'load' if load else 'run'}={file}", file) + (f" ({label})" if label else "")
 def entry(t, g):
     about = ", ".join(x for x in (g["author"], g["year"]) if x)
-    head = t["b"](g["name"]) + (f" ({about})" if about else "") + " " + "★" * g["stars"]
+    head = t["b"](g["name"]) + (f" ({about})" if about else "") + (" " + "★" * g["stars"] if g["stars"] else "")
     verb = "Загрузить" if g["files"][0][2] else "Запустить"
     return "\n".join([head, g["text"], f"{verb}: " + " · ".join(link(t, f) for f in g["files"]), t["img"](f"{SITE}/catalog/{image(g)}")])
 def body(t, post): return [x for p, n, items in sections if p == post for x in [t["h"](n)] + [entry(t, g) for g in items]]
 
 def posts(t):
-    intro = f"""Здесь собраны все игры для Радио-86РК, которые сейчас есть в {t['a'](SITE + '/catalog', 'каталоге эмулятора rk86.ru')}: {len(used)} файла, от змеек 1986 года до игр, написанных в 2026 году. Подробные описания, управление и остальные снимки есть в каталоге, а тут краткий обзор: что вообще существует, кто и когда это сделал и с чего начать.
+    intro = f"""Здесь собраны все игры для Радио-86РК, которые сейчас есть в {t['a'](SITE + '/catalog', 'каталоге эмулятора rk86.ru')}: {len(used)} файлов, от змеек 1986 года до игр, написанных в 2027 году. Подробные описания, управление и остальные снимки есть в каталоге, а тут краткий обзор: что вообще существует, кто и когда это сделал и с чего начать.
 
 Название файла под каждой игрой — ссылка: она сразу запускает игру в браузере. Если у игры несколько версий, даны ссылки на все.
 
@@ -66,7 +71,7 @@ def posts(t):
 
 Годы и авторы взяты из самих программ и из каталога. Где их нет, там они неизвестны.
 
-Начинаем с классики, по жанрам и от старых игр к новым: лабиринты и платформы; стрелялки и полёты; змейки, тетрисы и Xonix; спорт, настольные и прочие; сборники и хронология. Игры, написанные после 2000 года, — в самом конце."""
+Начинаем с классики, по жанрам и от старых игр к новым: лабиринты и платформы; стрелялки и полёты; змейки, тетрисы и Xonix; спорт, настольные и прочие; сборники и хронология. Игры, написанные после 2000 года, — в самом конце, а после них одно демо."""
     years = defaultdict(list)
     for g in games:
         if g["year"]: years[g["year"]].append(g["name"])
