@@ -1606,6 +1606,42 @@
                 8,
                 16
             ]
+        },
+        "castle.rk": {
+            "input": "*16200,!,Space:150,*6100,!,ArrowLeft:250,*400,!,ArrowRight:300,*400,!"
+        },
+        "wayhell.rk": {
+            "input": "*4100,!,*10800,!,Space:150,*5400,!,ArrowLeft:500,*300,ArrowDown:500,*300,!"
+        },
+        "mirage91.rk": {
+            "input": "*4100,!,Space:150,*3400,Space:150,*4100,!,Space:150,*400,!,ArrowRight:300,*300,Space:150,*500,!"
+        },
+        "ambush.rk": {
+            "input": "*4100,!,Space:150,*4100,!,Space:120,*700,ArrowLeft:400,*100,Space:120,*500,!,ArrowRight:600,*100,Space:120,*400,!"
+        },
+        "cybernoid.rk": {
+            "input": "*17600,!,Space:150,*5400,!,Space:150,*5400,!,ArrowLeft:700,*300,ArrowUp:400,*100,Space:120,*300,!"
+        },
+        "robo.rk": {
+            "input": "*4100,!,Space:150,*4100,!,Enter:150,*4100,!,ArrowRight:800,*400,ArrowDown:600,*400,!,KeyK:150,*1400,!"
+        },
+        "rojer.rk": {
+            "input": "*4100,!,Space:150,*5400,!,ArrowUp:150,*400,!,ArrowRight:400,*2700,!"
+        },
+        "buble.rk": {
+            "input": "*4100,!,Space:150,*2700,!,ArrowRight:500,*100,ShiftLeft:1500,*0,!"
+        },
+        "looksharp.rk": {
+            "input": "*4100,!,Space:150,*4100,!,KeyQ:300,*100,Period:300,*100,!,Quote:600,*100,Slash:600,*100,!"
+        },
+        "starrysky.rk": {
+            "input": "*4100,!,*12200,!,Space:150,*2700,!,ArrowRight:400,*300,Space:100,*50,!"
+        },
+        "jokey.rk": {
+            "input": "*4100,!,Space:150,*3400,!,ArrowUp:200,*300,!,*4700,!"
+        },
+        "kubiki.rk": {
+            "input": "*4100,!,Enter:150,*4100,!,Digit1:150,*900,Digit2:150,*900,KeyW:150,*900,!"
         }
     }
 }

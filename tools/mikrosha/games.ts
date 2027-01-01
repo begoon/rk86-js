@@ -16,6 +16,8 @@ export interface MikroshaGame {
     manual?: ManualPatch[];
     // The original is a version for the Partner 01.01 made from a Mikrosha game (.rkp).
     partner?: boolean;
+    // The speaker is switched on and off to make the sound: leave the delays between as they are.
+    gated?: boolean;
     // More i8080 code for this game only, assembled after shim.asm.
     extra?: string;
 }
@@ -225,6 +227,98 @@ boot:   lxi sp, 76cfh
         jmp ${next}
 `;
 const RESTART = "стек сбрасывается при каждом запуске, без сдвига текста для Партнёра";
+
+// A sound that the timer played while the game went on is a short tone here.
+const BLIP = `
+; period in A
+blipa:  sta period
+; period * 16 + 256 turns of 24 ticks: two or three waves
+blip:   push h
+        push d
+        lda period
+        mov l, a
+        mvi h, 0
+        dad h
+        dad h
+        dad h
+        dad h
+        xchg
+        inr d
+        call tonede
+        pop d
+        pop h
+        ret
+`;
+
+// The timer got a new period many times a second: the pitch slides up.
+const SWEEP = `
+; HL = period in ticks, below 3100h; was 1 tick less every 54 ticks, down to 0
+sweep:  push b
+        mvi b, 0
+sweep1: mov a, b
+        xri 1
+        mov b, a
+        jz sweep2
+        ei
+        jmp sweep3
+sweep2: di
+sweep3: mov a, h        ; half a wave is H * 5 + L / 64 turns of 25 ticks
+        add a
+        add a
+        add h
+        mov c, a
+        mov a, l
+        rlc
+        rlc
+        ani 3
+        add c
+        sui 10          ; the rest of the loop
+        jz sweep4
+        jnc sweep5
+sweep4: mvi a, 1
+sweep5: mov c, c
+        mov c, c
+        dcr a
+        jnz sweep5
+        mov a, l        ; HL -= HL / 128 + HL / 1024 + 1
+        ral
+        mov a, h
+        ral
+        mov c, a
+        rrc
+        rrc
+        rrc
+        ani 1fh
+        add c
+        inr a
+        mov c, a
+        mov a, l
+        sub c
+        mov l, a
+        jnc sweep6
+        dcr h
+        jm sweep7
+sweep6: mov a, h
+        ora a
+        jnz sweep1
+sweep7: di
+        pop b
+        ret
+`;
+
+const GATE_ON = "звук включить";
+const GATE_OFF = "звук выключить";
+const NO_TIMER = "таймер не нужен";
+const TONE = "задержка со звуком";
+const SHORT = "короткий звук";
+const RESET = "стек сбрасывается";
+
+// The S-Pat games write to the timer and to the speaker port with OUT: DA is D802, C2 is C002.
+const out = (on: number[], off: number[], timer: number[]): ManualPatch[] => [
+    ...on.map((address) => ({ address, was: "D3 C2", now: "FB 00", note: GATE_ON })),
+    ...off.map((address) => ({ address, was: "D3 C2", now: "F3 00", note: GATE_OFF })),
+    ...timer.map((address) => ({ address, was: "D3 DA", now: "00 00", note: NO_TIMER })),
+];
 
 export const GAMES: MikroshaGame[] = [
     {
@@ -628,4 +722,291 @@ unblast: pop psw
             { address: 0x1f40, was: "01 02 C0 0A", now: "CD mods 00", note: "СС" },
         ],
     },
+    {
+        name: "castle",
+        gated: true,
+        extra: `${BLIP}
+pitch:  adi 1eh
+        sta period
+        ret
+; every death left a return address on the stack
+boot:   lxi sp, 76cfh
+        lxi h, 2150h
+        jmp 1103h
+`,
+        manual: [
+            ...out(
+                [0x0cb7, 0x1220, 0x1243, 0x1815],
+                [0x0dc3, 0x0de1, 0x115b, 0x11b0, 0x1229, 0x124c, 0x163a, 0x1644, 0x1821],
+                [0x0cb0, 0x0cb3, 0x1219, 0x121c, 0x123c, 0x123f],
+            ),
+            {
+                address: 0x1287,
+                was: "D3 DA D3 DA 3E 06 D3 C2",
+                now: "CD blipa 00 00 00 00 00",
+                note: "звук выстрела",
+            },
+            {
+                address: 0x1348,
+                was: "3E 06 D3 C2 3E 02 D3 DA D3 DA",
+                now: "3E 02 CD blipa 00 00 00 00 00",
+                note: "звук попадания",
+            },
+            { address: 0x1100, was: "21 50 21", now: "C3 boot", note: RESET },
+            { address: 0x172b, was: "3E 06 D3 C2", now: "CD blip 00", note: "звук падения" },
+            { address: 0x178c, was: "C6 1E D3 DA C9", now: "C3 pitch 00 00", note: "высота звука падения" },
+        ],
+    },
+    {
+        name: "wayhell",
+        gated: true,
+        extra: `${BLIP}${SWEEP}
+; the period B000 -> 3000 in steps of 16, 72 ticks each: five waves, lower by 1/8
+rumble: push b
+        push d
+        lxi b, 0b000h
+rumb1:  mov a, c
+        xri 1
+        mov c, a
+        jz rumb2
+        ei
+        jmp rumb3
+rumb2:  di
+rumb3:  mov l, b
+        mvi h, 0
+        mov d, h
+        mov e, l
+        dad h
+        dad h
+        dad d
+rumb4:  dcx h
+        mov a, h
+        ora l
+        jnz rumb4
+        mov a, b
+        rrc
+        rrc
+        rrc
+        ani 1fh
+        mov e, a
+        mov a, b
+        sub e
+        mov b, a
+        cpi 30h
+        jnc rumb1
+        di
+        pop d
+        pop b
+        ret
+; was LHLD D800
+rndhl:  call rnd
+        lhld seed
+        ret
+; every death and every new maze left a return address on the stack
+boot:   lxi sp, 76cfh
+        lxi h, 0ae0h
+        jmp 0301h
+`,
+        manual: [
+            ...out(
+                [0x0991, 0x09dc, 0x09ff],
+                [0x0129, 0x0357, 0x0997, 0x09ea, 0x0a0d],
+                [0x09df, 0x09e2, 0x0a02, 0x0a05],
+            ),
+            {
+                address: 0x0118,
+                was: "3E FF D3 C2 7E D3 DA 7E D3 DA 01 00 06 CD 84 00",
+                now: "7E 32 period 01 00 06 CD tonebc 00 00 00 00 00 00",
+                note: "нота",
+            },
+            { address: 0x02fe, was: "21 E0 0A", now: "C3 boot", note: RESET },
+            { address: 0x0304, was: "2A 00 D8", now: "CD rndhl", note: "случайное число" },
+            { address: 0x0346, was: "CD EA FE", now: "CD key", note: "код клавиши" },
+            { address: 0x04b2, was: "CD EA FE", now: "CD key", note: "код клавиши" },
+            {
+                address: 0x04d6,
+                was: "D3 DA D3 DA 3E FF D3 C2 C9",
+                now: "C3 blipa 00 00 00 00 00 00",
+                note: "звук шага",
+            },
+            { address: 0x09a8, was: "3E 06 D3 C2", now: "C3 sweep 00", note: "звук меняет высоту" },
+            { address: 0x09bf, was: "3E FF D3 C2", now: "C3 rumble 00", note: "звук меняет высоту" },
+        ],
+    },
+    {
+        name: "mirage91",
+        gated: true,
+        extra: `${BLIP}${SWEEP}
+; H is random: half a wave of H * 128 ticks, counted in calls 200 ticks apart
+noise:  lda wait
+        dcr a
+        sta wait
+        rnz
+        mov a, h
+        rrc
+        ani 7fh
+        inr a
+        sta wait
+        rrc
+        jc noise1
+        di
+        ret
+noise1: ei
+        ret
+wait:   db 1
+`,
+        manual: [
+            ...out([0x13e4], [0x11fa, 0x13ec, 0x15b5], []),
+            { address: 0x11e7, was: "3E 06 D3 C2", now: "00 00 00 00", note: NO_TIMER },
+            { address: 0x11ef, was: "D3 DA D3 DA", now: "CD noise 00", note: "шум взрыва" },
+            { address: 0x1200, was: "3E 06 D3 C2", now: "C3 sweep 00", note: "звук меняет высоту" },
+            {
+                address: 0x1340,
+                was: "D3 DA D3 DA 3E 06 D3 C2",
+                now: "CD blipa 00 00 00 00 00",
+                note: SHORT,
+            },
+            { address: 0x152c, was: "3E 06 D3 C2", now: "00 00 00 00", note: NO_TIMER },
+            { address: 0x1538, was: "D3 DA D3 DA", now: "CD blipa 00", note: SHORT },
+        ],
+    },
+    {
+        name: "ambush",
+        // The title is erased where it was drawn; the tape has two wrong bytes here.
+        manual: [
+            { address: 0x0c70, was: "2A DF D5", now: "2A D0 15", note: "испорченный адрес: где стирать название" },
+        ],
+    },
+    {
+        name: "cybernoid",
+        extra: `
+; was DCX H / MOV A, H / CPI 0 / JZ / JMP: 37 ticks a turn
+tone37: push h
+        call tonehl
+        pop h
+        mov a, h
+        ora a
+        rar
+        mov h, a
+        mov a, l
+        rar
+        mov l, a
+        jmp tonehl
+shot:   lxi h, 60
+        jmp tonehl
+; The pictures run past the screen to 8000 and up: the Mikrosha has nothing
+; there, the RK86 has the keyboard port.
+plot:   jz 020bh
+        call store
+        jmp 01f7h
+store:  push psw
+        mov a, h
+        ora a
+        jm store1
+        pop psw
+        mov m, a
+        inx h
+        ret
+store1: pop psw
+        inx h
+        ret
+put:    call store
+        xchg
+        inx h
+        ret
+fill:   push psw
+        mov a, b
+        call store
+        pop psw
+        cpi 1
+        ret
+; every step left a return address on the stack
+loop:   lxi sp, 76cfh
+        lda 7ff5h
+        jmp 0ff8h
+`,
+        manual: [
+            { address: 0x0184, was: "77 23 EB 23", now: "CD put 00", note: "не писать выше 7FFF" },
+            { address: 0x0193, was: "70 23 FE 01", now: "CD fill 00", note: "не писать выше 7FFF" },
+            { address: 0x01f2, was: "CA 0B 02 77 23", now: "C3 plot 00 00", note: "не писать выше 7FFF" },
+            { address: 0x0214, was: "32 03 C0", now: "00 00 00", note: "ВВ55 «Микроши»" },
+            { address: 0x0ff5, was: "3A F5 7F", now: "C3 loop", note: RESET },
+            { address: 0x147e, was: "CD 6B 10", now: "CD shot", note: TONE },
+            {
+                address: 0x205d,
+                was: "2B 7C FE 00 CA 67 20 C3 5D 20",
+                now: "CD tone37 00 00 00 00 00 00 00",
+                note: "нота",
+            },
+        ],
+    },
+    { name: "robo" },
+    {
+        name: "rojer",
+        extra: `
+; was CALL 128C: 768 turns of 32 ticks
+buzz:   lxi b, 1024
+        jmp tonebc
+`,
+        manual: [
+            { address: 0x13db, was: "0B 78 FE 00 C2 DB 13", now: "CD tonebc 00 00 00 00", note: "нота" },
+            { address: 0x150b, was: "CD 8C 12", now: "CD buzz", note: TONE },
+            { address: 0x1a5c, was: "2B 7C FE 00 C2 5C 1A", now: "CD tonehl 00 00 00 00", note: TONE },
+        ],
+    },
+    {
+        name: "buble",
+        extra: `
+; was CALL 02EF: 31 ticks a turn
+tone31: push h
+        mov h, b
+        mov l, c
+        mov a, b        ; BC += BC / 4
+        rrc
+        rrc
+        ani 3fh
+        mov b, a
+        mov a, h
+        rrc
+        rrc
+        ani 0c0h
+        mov c, a
+        dad b
+        mov b, h
+        mov c, l
+        pop h
+        jmp tonebc
+`,
+        manual: [{ address: 0x0492, was: "CD EF 02", now: "CD tone31", note: TONE }],
+    },
+    {
+        name: "looksharp",
+        extra: `${BLIP}
+; was CALL 061B: 25245 ticks
+step:   push d
+        lxi d, 1052
+        call tonede
+        pop d
+        ret
+`,
+        manual: [
+            { address: 0x03bb, was: "CD 1B 06", now: "CD step", note: TONE },
+            { address: 0x0402, was: "CD 1B 06", now: "CD step", note: TONE },
+            { address: 0x05cc, was: "32 02 C0", now: "CD blip", note: SHORT },
+            // The right man ran with «/» and «Ъ», a key the RK doesn't have: now «.» and «/».
+            { address: 0x04dc, was: "3E 80", now: "3E 40", note: "правый человечек влево: «.» вместо «/»" },
+            { address: 0x04e7, was: "06 80", now: "06 08", note: "правый человечек вправо: «/» вместо «Ъ»" },
+            { address: 0x0200, was: "2F", now: "2E", note: "текст: «.»" },
+            { address: 0x0208, was: "7F", now: "2F", note: "текст: «/»" },
+        ],
+    },
+    {
+        name: "starrysky",
+        extra: BLIP,
+        manual: [
+            { address: 0x0ad1, was: "32 02 C0", now: "CD blip", note: SHORT },
+            { address: 0x0b03, was: "32 02 C0", now: "CD blip", note: SHORT },
+        ],
+    },
+    { name: "jokey" },
 ];

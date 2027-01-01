@@ -159,7 +159,7 @@ export function port(file: Uint8Array, game: MikroshaGame): Port {
     const gates = patches.filter(
         (patch) => patch.now[0] === EI || (patch.now[0] === CALL && operand(patch.address - start + 1) === labels.gate),
     );
-    for (const gate of gates) {
+    for (const gate of game.gated ? [] : gates) {
         const from = gate.address - start + 1;
         const limit = Math.min(data.length - 7, from + DELAY_WINDOW);
         for (let i = from; i < limit; i++) {

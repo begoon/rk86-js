@@ -10,6 +10,7 @@
 Партнёр 01.01: FORMULA.RK MARS.RKR mars3-lpe.rkr SPYSDEM.RK STOPKR.RK
 # Runs as it is
 Апогей БК-01: buckrog.rk
+Микроша: kubiki.rk
 Микро-80 | | журнал «Радио»: BASIC_BF.RK
 Apple II | 2026 | А. Дёмин: bolo.rk
 Агат-7 | 2026 | А. Дёмин: wayinhell.rk

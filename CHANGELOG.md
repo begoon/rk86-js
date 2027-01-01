@@ -1,5 +1,18 @@
 # Журнал изменений
 
+## 2027-01-01 — ещё 12 игр с «Микроши»
+
+В каталоге появились двенадцать игр. Одиннадцать перенесены с «Микроши»: «Castle»
+(`castle.rk`), «Way to Hell» (`wayhell.rk`), «Mirage» (`mirage91.rk`), «Alien Ambush»
+(`ambush.rk`), «Cybernoid» (`cybernoid.rk`), «Robo» (`robo.rk`), «Rojer» (`rojer.rk`),
+«Buble» (`buble.rk`), «Look Sharp» (`looksharp.rk`), «Starry Sky» (`starrysky.rk`) и
+«Жокей» (`jokey.rk`). Двенадцатая, «Кубики с картинками» (`kubiki.rk`), работает на РК
+без изменений.
+
+В «Castle», «Way to Hell», «Cybernoid» и «Alien Ambush» исправлены ошибки самих игр, а
+в «Look Sharp» правый человечек теперь бегает клавишами «.» и «/». Правки записаны в
+PATCHES.md.
+
 ## 2027-01-01 — Пробная сборка «Полночи»
 
 В каталог временно добавлена пробная сборка «Полночи» (`polnoch-test.rk`) с более
