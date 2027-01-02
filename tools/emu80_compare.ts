@@ -4,9 +4,9 @@
 //   just emu80-compare hwscroll.rk 3 6
 //   just emu80-compare gold.rkm 5 9 --machine mikrosha --keys 4:Space,6:ArrowLeft
 //
-// --machine mikrosha runs the program on the Mikrosha of both emulators, with its
-// own monitor; FILE may be a name in
-// tools/mikrosha/originals/. --keys presses keys: seconds, a colon and a
+// --machine mikrosha (or apogey) runs the program on that computer in both
+// emulators, with its own monitor; FILE may be a name in
+// tools/<machine>/originals/. --keys presses keys: seconds, a colon and a
 // KeyboardEvent.code.
 //
 // FILE is a name in static/files/, or a path to any file the emulator loads
@@ -35,7 +35,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { rk86char, second_set_char } from "../src/lib/core/rk86_charmap.js";
-import { computerById, MIKROSHA, RK86, type Computer } from "../src/lib/core/rk86_computers.js";
+import { APOGEY, computerById, RK86, type Computer } from "../src/lib/core/rk86_computers.js";
 import { DEFAULT_COLOR_MODE, programColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
 import { emit_rk86_binary } from "../src/lib/core/rk86_file_emit.js";
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
@@ -62,7 +62,6 @@ const FRAME_HZ = 50;
 // How long --keys holds a key.
 export const KEY_MS = 100;
 
-const ORIGINALS = join(import.meta.dir, "mikrosha/originals");
 
 export interface Program {
     name: string;
@@ -87,7 +86,7 @@ export interface Capture {
 }
 
 export function loadProgram(file: string, computer: Computer = RK86, keys: Program["keys"] = []): Program {
-    const inCatalog = join(computer === MIKROSHA ? ORIGINALS : FILES, file);
+    const inCatalog = join(computer === RK86 ? FILES : join(import.meta.dir, computer.id, "originals"), file);
     const path = existsSync(inCatalog) ? inCatalog : file;
     if (!existsSync(path)) throw new Error(`${file}: not in static/files/ and not a path`);
     const name = basename(path);
@@ -148,6 +147,8 @@ export function emu80Rows(text: string): string[] {
 // Our text in the symbols of emu80Rows().
 function screenRows(machine: Machine): string[] {
     const second = (code: number): string => {
+        // The second set of the Apogey is for pictures: Emu80 doesn't tell them apart.
+        if (machine.memory.computer === APOGEY) return code ? "·" : " ";
         const symbol = second_set_char(code);
         return EMU80_SYMBOLS[symbol] ?? symbol;
     };
@@ -392,7 +393,7 @@ async function main(reference: Reference): Promise<number> {
     if (keys.some(({ ms }, i) => i > 0 && ms < keys[i - 1].ms + KEY_MS)) throw new Error("keys overlap");
     const seconds = [...new Set(times.length > 0 ? times.map(Number) : [3])].sort((a, b) => a - b);
     if (!file || seconds.some((s) => !(s > 0 && s <= 600))) {
-        console.error(`usage: bun ${reference.command} FILE [SECONDS...] [--machine mikrosha] [--keys 4:Space,6:Enter]   (0 < SECONDS <= 600)`);
+        console.error(`usage: bun ${reference.command} FILE [SECONDS...] [--machine mikrosha|apogey] [--keys 4:Space,6:Enter]   (0 < SECONDS <= 600)`);
         return 2;
     }
     const program = loadProgram(file, computer, keys);

@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Machine } from "#lib/core/rk86_machine";
     import { untrack } from "svelte";
-    import { debuggerState } from "./state.svelte";
+    import { debuggerState, ui } from "./state.svelte";
 
     let { machine, paused, ongotodata }: { machine: Machine; paused: boolean; ongotodata: (addr: number) => void } =
         $props();
@@ -20,6 +20,9 @@
         const timer = setInterval(() => tick++, 500);
         return () => clearInterval(timer);
     });
+
+    // All the counters are heard, not only the last one.
+    const mixed = $derived(ui.computerId === "apogey");
 
     const view = $derived.by(() => {
         tick; // dependency
@@ -96,7 +99,7 @@
                     {#if counter.mode < 0}
                         не запрограммирован
                     {:else}
-                        режим {counter.mode}, {hex(counter.count, 4)}{number === 2 && counter.count
+                        режим {counter.mode}, {hex(counter.count, 4)}{(number === 2 || mixed) && counter.count
                             ? ` (${Math.round(machine.runner.FREQ / counter.count)} Гц)`
                             : ""}, выход {counter.out ? 1 : 0}, разрешение {counter.gate ? 1 : 0}
                     {/if}

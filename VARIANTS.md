@@ -12,7 +12,8 @@ work and is postponed.
 - [x] 1. Route memory accesses to the chips by page; speed benchmark
 - [x] 2. Mikrosha: VI53 timer, keyboard, second PPI, second character set
       (`?machine=mikrosha`)
-- [ ] 3. Apogey: three-channel sound, second character set, colour
+- [x] 3. Apogey: three-channel sound, second character set, colour
+      (`?machine=apogey`, only on the dev server: its ROM isn't published)
 - [ ] 4. Choice of the computer: on the page and `?machine=` done; the catalog, the
       terminal and the web component not
 - [ ] 5. Decide on the Partner
@@ -26,7 +27,7 @@ The original monitor ROMs were booted on the unchanged core with only another
 | | Boots to its prompt | Programs that draw their own screen |
 |---|---|---|
 | Mikrosha | yes | 43 of 43 |
-| Apogey BK-01 | yes | 21 of 22 (`spbattle.rka` stays at the boot screen, not investigated) |
+| Apogey BK-01 | yes | 21 of 22 (`spbattle.rka` waits for a key at the boot screen) |
 
 So the CPU, the VG75, the DMA and the address decoding carry over. The screens
 were only compared with the boot screen after 3 and 8 seconds: sound, keys,
@@ -159,17 +160,26 @@ not been measured.
 - **Emu80** has `mikrosha`, `apogey` and `partner`, with ROMs and fonts:
   `just emu80-compare gold.rkm 5 9 --machine mikrosha --keys 4:Space`.
 - **86rk.ru**: `just emu86rk-compare` takes the same options. Its copy in
-  `tools/86rk/vendor/` can be the Radio-86RK and the Mikrosha.
+  `tools/86rk/vendor/` can be the Radio-86RK, the Mikrosha and the Apogey
+  (`--machine apogey`, after `just apogey-rom`).
 - **Our ports.** 86 originals (47 Mikrosha, 22 Apogey, 17 Partner) have a version for
   the RK in the catalog, so an original and its port can run side by side.
+- **Apogey, results.** All 22 originals make the same CPU writes in the same order as
+  on 86rk.ru for 5 s without keys, leaving out E10A (a counter of the monitor's
+  keyboard routine, which depends on how long Enter was held) and the first write of
+  `mars-bk.rka` (what A held at the start). With keys, most screens are the same
+  there and in Emu80 after 4 and 7 s; `digger`, `froggi15`, `liqsky`, `marafon` and
+  `spbattle` differ in moving pictures and weren't followed up. Pitches agree in the
+  six games compared. None of them plays two counters at once, so the mix is only
+  checked by a unit test. The loudness of the mix is a guess.
 - **Sound**: `SiteRk86.tones` has the frequencies 86rk.ru sets, to compare with the
   edges `runner.sound` gets; the rest needs listening.
 
 ## Open questions
 
 - Is the monitor ROM and font of the Apogey fine to publish on rk86.ru? They aren't
-  in the repository. Those of the Mikrosha are (`static/computers/mikrosha/`),
+  in the repository, and the built site doesn't offer the Apogey (`unpublished` in
+  `rk86_computers.ts`). Those of the Mikrosha are (`static/computers/mikrosha/`),
   agreed on 2027-01-02.
-- Why does `spbattle.rka` stay at the boot screen?
 - Is the Partner worth it? Its 17 games already have RK versions, so the gain is
   mostly the original colours and music.

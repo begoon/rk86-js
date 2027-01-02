@@ -1,4 +1,4 @@
-// The Radio-86RK or the Mikrosha of 86rk.ru without a browser. The site's own scripts, copied to
+// The Radio-86RK, the Mikrosha or the Apogey of 86rk.ru without a browser. The site's own scripts, copied to
 // vendor/, run unmodified in a separate JavaScript context; only what the browser gives
 // them is replaced:
 //   - performance.now() is a virtual clock, and the interval behind
@@ -43,7 +43,7 @@ interface SiteKeyboard {
     onkeyup(event: { keyCode: number; stop(): void }): void;
 }
 
-export type SiteComputer = "radio_86rk" | "mikrosha";
+export type SiteComputer = "radio_86rk" | "mikrosha" | "apogey";
 
 interface SiteMachine {
     cpu(): { Regs: { PC: number }; Halted: number };

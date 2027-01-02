@@ -17,11 +17,11 @@
 // of the Apogey, so this emulator is switched to it.
 
 import { readFileSync } from "node:fs";
-import { MIKROSHA } from "../src/lib/core/rk86_computers.js";
+import { APOGEY, RK86 } from "../src/lib/core/rk86_computers.js";
 import { rk86char } from "../src/lib/core/rk86_charmap.js";
 import { SiteRk86 } from "./86rk/machine.js";
 import { compareWith, KEY_MS, LAUNCH_AT_S, MONITOR, trimScreen, type Capture, type Program } from "./emu80_compare.js";
-import { mikroshaRom } from "./mikrosha/rom.js";
+import { computerRom } from "./computer_rom.js";
 
 const CLOCK_HZ = 1_777_777;
 
@@ -37,9 +37,10 @@ function keyCode(code: string): number {
 }
 
 async function create(program: Program): Promise<SiteRk86> {
-    if (program.computer !== MIKROSHA) return SiteRk86.create(new Uint8Array(readFileSync(MONITOR)));
-    const { monitor, font } = mikroshaRom();
-    return SiteRk86.create(monitor, "mikrosha", font);
+    const { computer } = program;
+    if (computer === RK86) return SiteRk86.create(new Uint8Array(readFileSync(MONITOR)));
+    const { monitor, font } = computerRom(computer.id);
+    return SiteRk86.create(monitor, computer === APOGEY ? "apogey" : "mikrosha", font);
 }
 
 export async function runIn86rk(program: Program, seconds: number[]): Promise<Capture[]> {

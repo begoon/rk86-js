@@ -368,6 +368,9 @@ async function load_computer_font(computer: Computer): Promise<string | undefine
     return font;
 }
 
+// The computers this copy of the site can be.
+export const isAvailable = (computer: Computer): boolean => import.meta.env.DEV || !computer.unpublished;
+
 // Keeps the address of the page true after a switch, for a reload or a link. The
 // program named there was for the other computer.
 function updateComputerURL(computer: Computer): void {
@@ -512,8 +515,9 @@ export async function main(host: HostCallbacks) {
     const params = new URLSearchParams(window.location.search);
     const computerName = params.get("machine");
     const programURL = params.get("run") ?? params.get("file") ?? params.get("load") ?? "";
-    const computer = computerName ? computerById(computerName) : (computerOfFile(programURL.split(/[?#]/)[0]) ?? RK86);
-    if (!computer) console.warn(`неизвестный компьютер: ${computerName}`);
+    const named = computerName ? computerById(computerName) : (computerOfFile(programURL.split(/[?#]/)[0]) ?? RK86);
+    const computer = named && isAvailable(named) ? named : undefined;
+    if (!computer) console.warn(`нет такого компьютера: ${computerName ?? named?.id}`);
     if (computer && computer !== RK86) machine.memory.set_computer(computer);
 
     const monitorName = (window.location.href.match(/monitor=([^&]+)/) || [, "mon32.bin"])[1];
@@ -616,6 +620,7 @@ export async function main(host: HostCallbacks) {
     function reset() {
         keyboard_injector.cancel();
         machine.keyboard.reset();
+        machine.runner.reset_inte();
         machine.cpu.jump(machine.memory.profile.boot_address);
     }
 
@@ -648,6 +653,8 @@ export async function main(host: HostCallbacks) {
             return false;
         }
         machine.stopTape();
+        // The other computer's ROM may lie where this one has nothing.
+        for (let address = 0; address < 0x10000; address++) machine.memory.write_raw(address, 0);
         machine.memory.set_computer(computer);
         if (computer === RK86) machine.memory.set_profile(loadActiveProfile());
         machine.memory.load_file(rom);
@@ -685,7 +692,7 @@ export async function main(host: HostCallbacks) {
         const binary = Array.from(new Uint8Array(data));
         console.log(`загружен внешний файл [${file.name}], размер ${binary.length} байт`);
         const computer = computerOfFile(file.name);
-        if (computer && !(await machine.useComputer(computer))) return;
+        if (computer && isAvailable(computer) && !(await machine.useComputer(computer))) return;
         parseAndPlaceFile(machine, simulate_keyboard, file.name, binary);
     };
 

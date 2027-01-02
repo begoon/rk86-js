@@ -73,6 +73,11 @@ export class Runner {
     }
 
     interrupt(iff: number) {
+        if (this.machine.memory.computer.charset_inte) {
+            // A retrace that has started by now still sees the old one.
+            this.machine.screen.tick_frame(this.total_ticks);
+            this.machine.screen.inte = iff;
+        }
         // With a timer the speaker isn't on the INTE line.
         if (!this.sound || this.turbo || this.machine.memory.timer_sound) return;
         if (this.last_iff == iff) return;
@@ -283,7 +288,16 @@ export class Runner {
         this.paused = false;
     }
 
+    // RESET also turns INTE off. Only done where that is seen: on the RK it would be
+    // a click of the speaker.
+    reset_inte(): void {
+        if (!this.machine.memory.computer.charset_inte) return;
+        this.machine.cpu.iff = 0;
+        this.interrupt(0);
+    }
+
     reset() {
+        this.reset_inte();
         this.machine.cpu.jump(this.machine.memory.profile.boot_address);
         this.machine.keyboard.reset();
     }

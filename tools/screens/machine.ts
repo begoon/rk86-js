@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { I8080 } from "../../src/lib/core/i8080.js";
 import * as FileParser from "../../src/lib/core/rk86_file_parser.js";
-import { MIKROSHA, RK86, type Computer } from "../../src/lib/core/rk86_computers.js";
+import { RK86, type Computer } from "../../src/lib/core/rk86_computers.js";
 import { font_image_from_rom, rk86_font_image } from "../../src/lib/core/rk86_font.js";
 import { Keyboard } from "../../src/lib/core/rk86_keyboard.js";
 import type { Machine, MachineBuilder } from "../../src/lib/core/rk86_machine.js";
@@ -13,13 +13,13 @@ import { Memory } from "../../src/lib/core/rk86_memory.js";
 import { Runner } from "../../src/lib/core/rk86_runner.js";
 import { Screen } from "../../src/lib/core/rk86_screen.js";
 import { rk86_snapshot_restore } from "../../src/lib/core/rk86_snapshot.js";
-import { mikroshaRom } from "../mikrosha/rom.js";
+import { computerRom } from "../computer_rom.js";
 import type { ShimCanvas } from "./canvas_shim.js";
 
 export const FILES = join(import.meta.dir, "../../static/files");
 export const CARDS = join(import.meta.dir, "cards");
 
-// The Mikrosha comes with its monitor; for the RK the caller loads one.
+// Other computers come with their monitor; for the RK the caller loads one.
 export function buildMachine(canvas: ShimCanvas, computer: Computer = RK86): Machine {
     const keyboard = new Keyboard();
     const io = {
@@ -50,8 +50,8 @@ export function buildMachine(canvas: ShimCanvas, computer: Computer = RK86): Mac
     machine.tape = { write_bit: () => {} };
     machine.runner = new Runner(machine);
     machine.memory.update_ruslat = () => {};
-    if (computer === MIKROSHA) {
-        const { monitor, font } = mikroshaRom();
+    if (computer !== RK86) {
+        const { monitor, font } = computerRom(computer.id);
         machine.memory.set_computer(computer);
         monitor.forEach((byte, i) => machine.memory.write_raw(0x10000 - monitor.length + i, byte));
         machine.font = font_image_from_rom(font);

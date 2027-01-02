@@ -7,7 +7,7 @@
 // i8080 .asm source (labels and source lines, assembled with asm8080) or a
 // plain symbol list.
 
-import { MIKROSHA, RK86, type Computer } from "./rk86_computers.js";
+import { APOGEY, RK86, type Computer } from "./rk86_computers.js";
 import { lineInfo, lineJson, symbolTable, type AsmOptions } from "asm8080";
 import monitor from "../hexview/8080-monitor.json";
 import type { MachineProfile } from "./rk86_profile.js";
@@ -83,9 +83,15 @@ const MONITOR_EXTRA: [number, string, string?][] = [
     [0x76d0, "video_ram", "видеопамять 78×30"],
 ];
 
-function mikroshaMonitorSymbols(): DebugSymbol[] {
-    const jumps = JUMP_TABLE.filter(([address]) => address <= 0xf818);
-    return [...jumps, ...MIKROSHA_MONITOR].map(([address, name, comment]) => ({
+// The monitor of the Apogey has the RK's jumps and its own insides.
+const APOGEY_MONITOR: [number, string, string?][] = [[0xe1d0, "video_ram", "видеопамять 78×30"]];
+
+function otherMonitorSymbols(computer: Computer): DebugSymbol[] {
+    const names: [number, string, string?][] =
+        computer === APOGEY
+            ? [...JUMP_TABLE, ...APOGEY_MONITOR]
+            : [...JUMP_TABLE.filter(([address]) => address <= 0xf818), ...MIKROSHA_MONITOR];
+    return names.map(([address, name, comment]) => ({
         address,
         name,
         comment,
@@ -143,7 +149,7 @@ function hardwareSymbols(profile: MachineProfile, computer: Computer): DebugSymb
         ...(timer === undefined ? [] : [
             s(timer, "vi53_0", "ВИ53, счётчик 0"),
             s(timer + 1, "vi53_1", "ВИ53, счётчик 1"),
-            s(timer + 2, "vi53_2", "ВИ53, счётчик 2 (звук)"),
+            s(timer + 2, "vi53_2", "ВИ53, счётчик 2"),
             s(timer + 3, "vi53_ctl", "ВИ53, управляющий регистр"),
         ]),
     ];
@@ -244,7 +250,7 @@ export class Symbols {
     }
 
     setProfile(profile: MachineProfile, computer: Computer = RK86): void {
-        const names = computer === MIKROSHA ? mikroshaMonitorSymbols() : monitorSymbols();
+        const names = computer === RK86 ? monitorSymbols() : otherMonitorSymbols(computer);
         this.builtin = [...hardwareSymbols(profile, computer), ...names];
         this.rebuild();
     }

@@ -10,7 +10,7 @@
     import { COLOR_MODES, COLOR_MODE_LABELS, type ColorMode } from "#lib/core/rk86_colors";
     import { version } from "#lib/rk86_version";
     import { icons } from "#lib/icons";
-    import { main as boot, type HostCallbacks } from "#lib/web/boot";
+    import { isAvailable, main as boot, type HostCallbacks } from "#lib/web/boot";
     import Debugger from "#lib/core/rk86_debugger";
     import { Symbols } from "#lib/core/rk86_symbols";
     import type { BreakpointType } from "#lib/core/rk86_debugger";
@@ -1080,7 +1080,7 @@
         { id: "fullscreen", group: "machine", label: "Полноэкранный режим", icon: icons["fullscreen"], key: "f", quick: true, keywords: "fullscreen", run: toggleFullscreen },
         { id: "turbo", group: "machine", label: "Турбо-режим", icon: icons["turbo"], key: "t", chip: "ТУРБО", active: turboMode, keywords: "turbo speed скорость", run: toggleTurbo },
         { id: "sound", group: "machine", label: soundEnabled && soundBlocked ? "Звук включится после первого щелчка или нажатия клавиши" : "Звук", icon: soundEnabled && !soundBlocked ? icons["sound"] : icons["sound-muted"], key: "s", chip: soundEnabled && soundBlocked ? "🔇 ЗВУК" : "ЗВУК", active: soundEnabled, keywords: "sound audio", run: toggleSound },
-        ...COMPUTERS.map(
+        ...COMPUTERS.filter(isAvailable).map(
             (computer): Command => ({
                 id: `computer-${computer.id}`,
                 group: "machine",
@@ -1365,7 +1365,7 @@
                 aria-label="Компьютер"
                 title="Какой компьютер включён. Выбор другого перезапускает эмулятор"
             >
-                {#each COMPUTERS as computer (computer.id)}
+                {#each COMPUTERS.filter(isAvailable) as computer (computer.id)}
                     <option value={computer.id}>{computer.name.toUpperCase()}</option>
                 {/each}
             </select>

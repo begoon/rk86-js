@@ -52,6 +52,8 @@ for other platforms.
   Emu80, and compare the screens (see "Comparing with Emu80")
 - `just emu86rk-compare <file> [seconds…]` — the same with the emulator
   of 86rk.ru, without a browser (see "Comparing with 86rk.ru")
+- `just apogey-rom` — download the ROM and font of the Apogey BK-01 (needed for
+  `?machine=apogey` on the dev server and `--machine apogey` in the comparisons)
 - `just record <story.json> <out.mp4>` — demo video of a program with
   sound and captions, played headless from a story file; the format is
   at the top of `tools/record.ts`, `tools/record/tally.json` is an
@@ -660,7 +662,7 @@ on every build/dev.
   [`VARIANTS.md`](VARIANTS.md). `Memory` picks the chip for an access from
   a table of 256-byte pages (`map_pages()`, rebuilt by `set_profile()`);
   each chip has its own read and write methods.
-- Computers (`src/lib/core/rk86_computers.ts`): `RK86` and `MIKROSHA`, fixed;
+- Computers (`src/lib/core/rk86_computers.ts`): `RK86`, `MIKROSHA` and `APOGEY`, fixed;
   `Memory.set_computer()` sets the addresses, the keyboard layout and wiring, the
   VI53 (`rk86_timer.ts`, worked out from `total_ticks` only when somebody reads or
   listens), its speaker (`rk86_timer_sound.ts`) and the character set
@@ -668,10 +670,17 @@ on every build/dev.
   timer EI and DI make no sound and the sound runs on `total_ticks`, not on
   `SoundClock`. `?machine=mikrosha` starts it; its ROM and font are in
   `static/computers/mikrosha/`. `machine.useComputer()` (`boot.ts`) switches on the page:
-  the КОМПЬЮТЕР gauge, the «Машина» menu, a `.rkm` file (Mikrosha) or a catalog file
-  (RK). The choice is kept only in the URL, not in localStorage, so that links to
+  the КОМПЬЮТЕР gauge, the «Машина» menu, a `.rkm` file (Mikrosha), a `.rka` file
+  (Apogey) or a catalog file (RK). The choice is kept only in the URL, not in localStorage, so that links to
   programs always open on the RK. Snapshots of other computers are format "3" with
   `computer`; the RK's stay "2".
+- Apogey BK-01: the speaker is the three VI53 counters mixed (`TimerMix`); INTE (EI
+  and DI, `charset_inte`) chooses the character set, taken at each retrace
+  (`screen.inte` → `screen.charset`). Its ROM and font are not in the repository and
+  must not get into the build: `just apogey-rom` (`tools/computer_rom.ts`) downloads
+  them to `tools/apogey/rom/` (gitignored), and a dev middleware in `vite.config.ts`
+  serves them. `unpublished` hides the computer on the built site (`isAvailable()` in
+  `boot.ts`). The test that needs the ROM is skipped without it.
 - Hardware profiles (`src/lib/core/rk86_profile.ts`): `MachineProfile`
   = `{name, ram_end, rom_start, boot_address, keyboard_ppi_base,
   crtc_base, dma_base, peripheral_window}`. `RK86_CLASSIC` (ram_end

@@ -5,7 +5,7 @@ import type { RK86File } from "./rk86_file_parser.js";
 import type { Machine } from "./rk86_machine.js";
 import { RK86_CLASSIC, peripheralWindowMask, type MachineProfile } from "./rk86_profile.js";
 import { Timer, type TimerCounterSnapshot } from "./rk86_timer.js";
-import { TimerSound } from "./rk86_timer_sound.js";
+import { TimerMix, TimerSound, type TimerSpeaker } from "./rk86_timer_sound.js";
 
 interface MemorySnapshot {
     vg75_c001_00_cmd: number;
@@ -99,7 +99,7 @@ export class Memory {
     // What computer this is (set_computer), and the chips only some have.
     computer: Computer = RK86;
     timer: Timer | null = null;
-    timer_sound: TimerSound | null = null;
+    timer_sound: TimerSpeaker | null = null;
     // The last byte written to port C of the keyboard PPI, or built there bit
     // by bit through its control register. Kept for timer_sound.
     private port_c = 0;
@@ -157,10 +157,12 @@ export class Memory {
     set_computer(computer: Computer) {
         this.computer = computer;
         this.timer = computer.timer_base === undefined ? null : new Timer();
-        this.timer_sound = this.timer && new TimerSound(this.timer);
+        const Speaker = computer.timer_speaker === "mixed" ? TimerMix : TimerSound;
+        this.timer_sound = this.timer && new Speaker(this.timer);
         this.port_c = 0;
         if (this.machine.screen) {
-            this.machine.screen.charset = 0;
+            this.machine.screen.charset = this.machine.screen.inte = 0;
+            this.machine.screen.charset_inte = computer.charset_inte ?? false;
             this.machine.screen.color_mode = computer.color_mode;
         }
         if (this.machine.keyboard) {
@@ -205,9 +207,9 @@ export class Memory {
         const { keyboard_ppi_base, crtc_base, dma_base, peripheral_window } = this.profile;
         this.read_pages.fill(PLAIN);
         this.write_pages.fill(PLAIN);
-        const map = (pages: Uint8Array, base: number, chip: number) =>
-            pages.fill(chip, base >> 8, (base + peripheral_window) >> 8);
-        const { timer_base, charset_ppi_base } = this.computer;
+        const map = (pages: Uint8Array, base: number, chip: number, window = peripheral_window) =>
+            pages.fill(chip, base >> 8, (base + window) >> 8);
+        const { timer_base, charset_ppi_base, dma_window } = this.computer;
         // On the RK this stays readable memory: programs and the debugger have
         // always been able to put things there.
         if (this.computer !== RK86) {
@@ -218,7 +220,7 @@ export class Memory {
             map(this.read_pages, timer_base, VI53);
             map(this.write_pages, timer_base, VI53);
         }
-        map(this.write_pages, dma_base, VT57);
+        map(this.write_pages, dma_base, VT57, dma_window);
         for (const pages of [this.read_pages, this.write_pages]) {
             map(pages, crtc_base, VG75);
             map(pages, keyboard_ppi_base, PPI);
@@ -327,6 +329,7 @@ export class Memory {
             this.port_c = snapshot.port_c ?? 0;
             this.timer_sound?.restore(this.port_c);
             this.machine.screen.charset = snapshot.charset ?? 0;
+            this.machine.screen.inte = this.machine.cpu.iff;
         }
     };
 

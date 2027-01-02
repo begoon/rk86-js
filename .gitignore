@@ -20,3 +20,4 @@ tests/screens.out/
 tests/emu80.out/
 tests/86rk.out/
 tests/screens-check.json
+tools/apogey/rom/

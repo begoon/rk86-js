@@ -29,6 +29,10 @@ screens *names='':
 screens-update *names='':
     bun tools/screens.ts --update {{ names }}
 
+# Download the ROMs of the Apogey, which aren't in the repository.
+apogey-rom:
+    bun tools/computer_rom.ts
+
 # Speed of the emulator core without a browser (tools/bench.ts).
 bench *names='':
     bun tools/bench.ts {{ names }}
