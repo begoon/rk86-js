@@ -24,6 +24,9 @@
 ;     10h | 04h
 ; Точка ставится одной командой ORA M. Весь экран: 156x72 точки.
 ;
+; По краям строки по 6 символов всегда чёрные (margin): начало строки
+; телевизор принимает за уровень чёрного, и от света там темнеет вся строка.
+;
 ; Монитор выводит строки по 10 линий, и между символами высотой 8 линий
 ; остаются щели. Здесь ВГ75 перепрограммирован на 36 строк по 8 линий и 3
 ; строки обратного хода: 312 линий, те же 50 кадров в секунду.
@@ -53,6 +56,9 @@ screen_rows equ 36
 screen_len  equ screen_rows * row_len
 dots_x      equ row_len * 2
 dots_y      equ screen_rows * 2
+margin      equ 6                       ; чёрные символы по краям строки
+view_len    equ row_len - 2 * margin    ; между ними рисуют все сцены
+view_x      equ view_len * 2
 guard       equ 160                     ; запас по краям буфера для тряски
 buf_b       equ 7600h - guard - screen_len
 buf_a       equ buf_b - guard - screen_len
@@ -68,6 +74,8 @@ words       equ 2800h   ; 4 слова по 1024 байта
 particles   equ 3800h   ; по 8 байт: -vx, x, -vy, y (всё 8.8)
 scratch     equ 3A00h   ; 8 Кбайт, каждая сцена занимает их по-своему
 sin_tab     equ 5C00h   ; sin(i * 2pi / 256) * 127
+sign_src    equ 5D00h   ; sign_h байт: какая точка шрифта в каждой строке
+points      equ sign_src + sign_h       ; 24 байта: вершины фигуры на экране
 
 ; Вывеска: 64x14 клеток, 128x28 точек.
 sign_col    equ 7
@@ -174,6 +182,8 @@ scene_build:
             ; вспышка на два кадра
             lxi h, 1717h
             call fill_back
+            mvi c, screen_rows + 1
+            call clear_margins
             call present
             xra a
             sta reverse
@@ -468,6 +478,8 @@ scene_splash:
             ; вспышка и взрыв
             lxi d, 1717h
             call splash_clear
+            mvi c, 30 + 1
+            call clear_margins
             call present
             mvi b, 150
             call noise
@@ -605,8 +617,10 @@ splash_gravity: lxi d, 0
             inx sp
             inx sp
             pop b                   ; два символа
-            cpi row_len - 1
+            sui margin
+            cpi view_len - 1
             jnc shard_loop
+            adi margin
             mov e, a
             mov a, h
             cpi 30
@@ -1001,9 +1015,10 @@ star_loop:
             inx sp
             inx sp
             mov a, h
-            adi dots_x / 2
-            cpi dots_x
+            adi view_x / 2
+            cpi view_x
             jnc star_lost_x
+            adi 2 * margin
             sta star_x
             pop h
             mov e, h
@@ -1998,14 +2013,14 @@ scene_wave:
             jnz @table
 
             lxi h, wave_text
-            mvi b, row_len
+            mvi b, view_len
             call zero_b
             xchg
             lxi h, letters_wave
             call text_columns
             push d
             xchg
-            mvi b, row_len
+            mvi b, view_len
             call zero_b
             pop d
             lxi h, -(wave_text) & 0FFFFh
@@ -2021,7 +2036,7 @@ wave_loop:
             lda plot_page + 1
             sta wave_page + 1
             lhld wave_ptr
-            mvi c, 0                ; колонка экрана
+            mvi c, margin           ; колонка экрана
 wave_column:
             lda wave_phase
             adi 5
@@ -2083,11 +2098,11 @@ wave_odd:
 wave_next:
             inr c
             mov a, c
-            cpi row_len
+            cpi row_len - margin
             jnz wave_column
             ; волна бежит навстречу тексту
             lda wave_phase
-            sui (row_len * 5 - 4) & 0FFh
+            sui (view_len * 5 - 4) & 0FFh
             sta wave_phase
             call beat
             call present
@@ -2137,9 +2152,9 @@ scene_roto:
             lxi d, roto_left + 9 * 16 + 9
             call roto_letter
 
-            ; 39 копий вывода двух клеток
+            ; 33 копии вывода двух клеток
             lxi h, roto_code
-            mvi c, row_len / 2
+            mvi c, view_len / 2
 @copy:
             lxi d, roto_piece
             mvi b, roto_piece_end - roto_piece
@@ -2309,7 +2324,7 @@ roto_vectors:
 roto_offsets:
             lhld roto_dv
             call @start
-            mvi a, row_len / 2
+            mvi a, view_len / 2
 @v_pair:
             push psw
             dad d
@@ -2342,7 +2357,7 @@ roto_offsets:
             jnz @v_pair
             lhld roto_du
             call @start
-            mvi a, row_len / 2
+            mvi a, view_len / 2
 @u_pair:
             push psw
             dad d
@@ -2368,16 +2383,14 @@ roto_offsets:
             dcr a
             jnz @u_pair
             ret
-; HL = шаг * 38, DE = -шаг, BC = первый операнд в roto_code
+; HL = шаг * 32, DE = -шаг, BC = первый операнд в roto_code
 @start:
             mov d, h
             mov e, l
             dad h
             dad h
             dad h
-            dad d
             dad h
-            dad d
             dad h
             push h
             xchg
@@ -2456,7 +2469,7 @@ draw_roto:
             dad sp
             shld saved_sp
             lhld back
-            lxi d, 2 * row_len      ; без первой и последней строки экрана
+            lxi d, 2 * row_len - margin ; без первой и последней строки экрана
             dad d
             shld roto_dest
             mvi a, roto_height
@@ -2558,7 +2571,7 @@ build_fire:
             jmp @sum
 @code:
             lxi h, fire_code
-            mvi c, row_len + fire_shift
+            mvi c, view_len + fire_shift
 @copy:
             mvi m, 06h              ; mvi b, случайная таблица
             inx h
@@ -2641,9 +2654,9 @@ fire_sums:
 draw_fire:
             ; угли в нижней строке: очаги ползут по синусоиде, края случайные
             lhld back
-            lxi d, (screen_rows - 1) * row_len
+            lxi d, (screen_rows - 1) * row_len + margin
             dad d
-            mvi b, row_len / 2
+            mvi b, view_len / 2
             lda step
             mov c, a
             add a
@@ -2675,17 +2688,17 @@ draw_fire:
             jnz @coal
 
             lhld front
-            lxi d, (fire_top + 1) * row_len - 1
+            lxi d, (fire_top + 1) * row_len + margin - 1
             dad d
             shld fire_src
             lhld back
-            lxi d, fire_top * row_len
+            lxi d, fire_top * row_len + margin
             dad d
             shld fire_dest
             mvi a, fire_height - 1
             sta fire_rows
 fire_line:
-            ; вход в цикл со случайной клетки, выход через 78 клеток
+            ; вход в цикл со случайной клетки, выход через 66 клеток
             call random
             mov a, h
             ani fire_shift - 1
@@ -2701,7 +2714,7 @@ fire_line:
             lxi d, fire_code
             dad d
             push h
-            lxi d, row_len * fire_cell
+            lxi d, view_len * fire_cell
             dad d
             shld fire_patch
             mov a, m
@@ -2721,8 +2734,11 @@ fire_line:
             lhld fire_src
             ret
 fire_next:
+            lxi b, 2 * margin       ; через края к следующей строке
+            dad b
             shld fire_src_end + 1
             xchg
+            dad b
             shld fire_dest
 fire_src_end: lxi h, 0
             shld fire_src
@@ -3349,8 +3365,10 @@ plot_gravity: lxi d, 0
             push h
             inx sp
             inx sp
-            cpi dots_x
+            sui 2 * margin
+            cpi view_x
             jnc plot_loop
+            adi 2 * margin
             mov e, a
             mov a, h
             cpi dots_y
@@ -3407,6 +3425,21 @@ fill_end:   lxi sp, 0
             jnz @loop
             lhld saved_sp
             sphl
+            ret
+
+; Гасит края строк невидимого буфера. Правый край строки и левый следующей
+; лежат подряд, поэтому C = число строк + 1.
+clear_margins:
+            lhld back
+            lxi d, -margin & 0FFFFh
+            dad d
+            lxi d, view_len
+@row:
+            mvi b, 2 * margin
+            call zero_b
+            dad d
+            dcr c
+            jnz @row
             ret
 
 ; Показывает невидимый буфер, не чаще раза в два кадра, и меняет буферы
@@ -4174,7 +4207,6 @@ reverse:    db 0
 sign_dest:  dw 0
 sign_ptr:   dw 0
 sign_count: db 0
-sign_src:   ds sign_h
 part_ptr:   dw 0
 letter_ptr: dw 0
 glyph_ptr:  dw 0
@@ -4209,7 +4241,6 @@ ring_s:     db 0
 shape:      ds 6
 target:     ds 6
 point_ptr:  dw 0
-points:     ds 24
 wave_ptr:   dw 0
 wave_phase: db 0
 roto_du:    dw 0
