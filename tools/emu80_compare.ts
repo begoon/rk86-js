@@ -5,7 +5,7 @@
 //   just emu80-compare gold.rkm 5 9 --machine mikrosha --keys 4:Space,6:ArrowLeft
 //
 // --machine mikrosha runs the program on the Mikrosha of both emulators, with its
-// own monitor (`just mikrosha-rom`); FILE may be a name in
+// own monitor; FILE may be a name in
 // tools/mikrosha/originals/. --keys presses keys: seconds, a colon and a
 // KeyboardEvent.code.
 //

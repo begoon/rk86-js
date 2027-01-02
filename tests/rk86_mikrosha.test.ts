@@ -9,7 +9,6 @@ import { Screen } from "../src/lib/core/rk86_screen.js";
 import { rk86_snapshot, rk86_snapshot_restore } from "../src/lib/core/rk86_snapshot.js";
 import { loadProgram, runHere } from "../tools/emu80_compare.js";
 import { runIn86rk } from "../tools/86rk_compare.js";
-import { hasMikroshaRom } from "../tools/mikrosha/rom.js";
 
 function build(computer = MIKROSHA): Machine {
     const io = { input: () => 0, output: () => {}, interrupt: () => {} };
@@ -119,8 +118,7 @@ test("a snapshot says which computer it is, and the RK's hasn't changed", () => 
     expect(rk86_snapshot_restore({ ...rk, computer: "unknown" }, to)).toBe(false);
 });
 
-// Needs `just mikrosha-rom`.
-test.skipIf(!hasMikroshaRom)("an original game looks as in the 86rk.ru emulator", async () => {
+test("an original game looks as in the 86rk.ru emulator", async () => {
     const program = loadProgram("almaz.rkm", MIKROSHA);
     const [there] = await runIn86rk(program, [3]);
     const same = runHere(program, [there.ticks]).flat().some(({ rows }) => rows.join("\n") === there.rows.join("\n"));

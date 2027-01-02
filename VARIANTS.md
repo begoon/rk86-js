@@ -11,7 +11,7 @@ work and is postponed.
 
 - [x] 1. Route memory accesses to the chips by page; speed benchmark
 - [x] 2. Mikrosha: VI53 timer, keyboard, second PPI, second character set
-      (`?machine=mikrosha` on the dev server; the ROMs aren't published)
+      (`?machine=mikrosha`)
 - [ ] 3. Apogey: three-channel sound, second character set, colour
 - [ ] 4. Choice of the computer in the UI, `?machine=`, catalog, terminal and
       web component
@@ -167,8 +167,9 @@ not been measured.
 
 ## Open questions
 
-- Are the monitor ROMs and fonts of the Mikrosha and the Apogey fine to publish on
-  rk86.ru? None of them is in the repository now.
+- Is the monitor ROM and font of the Apogey fine to publish on rk86.ru? They aren't
+  in the repository. Those of the Mikrosha are (`static/computers/mikrosha/`),
+  agreed on 2027-01-02.
 - Why does `spbattle.rka` stay at the boot screen?
 - Is the Partner worth it? Its 17 games already have RK versions, so the gain is
   mostly the original colours and music.

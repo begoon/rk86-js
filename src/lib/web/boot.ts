@@ -158,7 +158,7 @@ export class UI {
 }
 
 function filenameURL(name: string): string {
-    if (name.startsWith("http") || name.startsWith("$lib/")) return name;
+    if (name.startsWith("http") || name.startsWith("$lib/") || name.startsWith("computers/")) return name;
     return "files/" + name;
 }
 
@@ -343,10 +343,9 @@ function setColorMode(machine: Machine, mode: ColorMode): void {
     ui.colorMode = mode;
 }
 
-// The ROMs of the other computers aren't published (see tools/mikrosha/rom.ts):
-// only the dev server has them.
+// The ROMs of the other computers are in static/computers/<id>/.
 async function load_computer_rom(computer: Computer, name: string): Promise<number[] | undefined> {
-    return fetch_file(`${computer.id}/${name}`);
+    return fetch_file(`computers/${computer.id}/${name}`);
 }
 
 async function load_computer_monitor(computer: Computer): Promise<RK86File | undefined> {

@@ -4,7 +4,6 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
 import { checkPage } from './tools/check_page';
 
 // Generated inputs: the catalog, embedded monitors, the speaker worklet and
@@ -29,21 +28,6 @@ const staticIndexFallback = {
 			if (req.url === '/web' || req.url === '/web/') req.url = '/web/index.html';
 			if (req.url === '/i8080asm' || req.url === '/i8080asm/') req.url = '/i8080asm/index.html';
 			next();
-		});
-	},
-};
-
-// The ROMs of the Mikrosha for `?machine=mikrosha`, which aren't in the repository
-// or in the build: `just mikrosha-rom` downloads them.
-const mikroshaRoms = {
-	name: 'mikrosha-roms',
-	configureServer(server: { middlewares: { use: (fn: any) => void } }) {
-		server.middlewares.use((req: any, res: any, next: any) => {
-			const name = /\/files\/mikrosha\/(monitor\.rom|font\.rom)$/.exec(req.url ?? '')?.[1];
-			const path = name && `tools/mikrosha/rom/${name}`;
-			if (!path || !existsSync(path)) return next();
-			res.setHeader('Content-Type', 'application/octet-stream');
-			res.end(readFileSync(path));
 		});
 	},
 };
@@ -74,7 +58,6 @@ const asm8080BrowserBuild: Plugin = {
 export default defineConfig({
 	plugins: [
 		staticIndexFallback,
-		mikroshaRoms,
 		checkPage,
 		asm8080BrowserBuild,
 		tailwindcss(),
