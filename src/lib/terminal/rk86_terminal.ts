@@ -19,7 +19,8 @@ import {
 import { hex16 } from "../core/hex.js";
 import { I8080 } from "../core/i8080.js";
 import * as FileParser from "../core/rk86_file_parser.js";
-import { rk86char } from "../core/rk86_charmap.js";
+import { screen_char } from "../core/rk86_charmap.js";
+import { COMPUTERS, computerById, computerOfFile, RK86, type Computer } from "../core/rk86_computers.js";
 import { rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
 import type { Machine, MachineBuilder } from "../core/rk86_machine.js";
@@ -31,6 +32,8 @@ import { cell_glyph, cell_underlined, decode_screen, vg75_ends_screen } from "..
 import { rk86_snapshot, rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { tape_file_problem } from "../core/rk86_tape_player.js";
 import { Tape } from "../web/tape.js";
+import { follow_computer_font, install_computer } from "../component/install_computer.js";
+import { monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
 import { asm_error_text, asm_file_options } from "./asm_files.js";
 import { asm_to_rk } from "./asm_rk.js";
 import { setupTerminalDebug, terminalDebugWanted, type TerminalDebugOptions } from "./terminal_debug.js";
@@ -96,6 +99,7 @@ class TerminalRenderer implements Renderer {
         const offset = hasCellOffset(mode) && !transparent;
         const blinkOff = screen.blink_off;
         const rows = decode_screen(this.machine);
+        const char = screen_char(this.machine);
 
         for (let y = 0; y < screen.height; y++) {
             let line = `${dim}│${reset}`;
@@ -107,7 +111,7 @@ class TerminalRenderer implements Renderer {
             for (let x = 0; x < w; x++) {
                 const cell = cells[x];
                 const ch = cell.blink && blinkOff ? 0 : cell_glyph(cell);
-                const glyph = rk86char(ch);
+                const glyph = char(ch);
                 let colorAttrs = cell.attrs;
                 if (offset && x + 1 < w) {
                     colorAttrs = cells[x + 1].attrs;
@@ -381,6 +385,9 @@ function printHelp() {
   -v                       версия
   -h                       справка
   -m <файл>                монитор (по умолчанию: встроенный mon32.bin)
+  --machine <имя>          компьютер: rk86 (по умолчанию), mikrosha (Микроша),
+                           apogey (Апогей БК-01); файлы .rkm и .rka сами
+                           включают Микрошу и Апогей
   -p                       загрузить файл без запуска
   -g <адрес>               адрес запуска (несовместим с -p)
   -G <адрес>               запуск через команду G монитора (инъекция клавиш)
@@ -409,12 +416,14 @@ function printHelp() {
                            (запись на ленту сохраняется в rk86-tape-N.bin
                            в текущем каталоге)
   --color <0|1|2|3>        режим цвета: 0=ч/б (по умолчанию), 1=Толкалин,
-                           2=Акименко, 3=Апогей
+                           2=Акименко, 3=Апогей (по умолчанию для Апогея)
   --online                 открыть в онлайн-эмуляторе rk86.ru (.asm собирается в .rk)
 
 Примеры:
   bunx rk86                          запуск монитора
   bunx rk86 CHESS.GAM                загрузить и запустить файл
+  bunx rk86 kolobok.rka              игра Апогея БК-01
+  bunx rk86 --machine mikrosha       монитор Микроши
   bunx rk86 -p CHESS.GAM             загрузить файл (без запуска)
   bunx rk86 -m mon16.bin             запуск с другим монитором
   bunx rk86 --exit-halt prog.bin     выход при HLT
@@ -456,7 +465,19 @@ function arg<T>(
     return convert(value);
 }
 
-async function runOnline(file: string | undefined): Promise<void> {
+// `--machine` names the computer; without it the program's name may tell.
+function takeComputer(args: string[]): Computer | undefined {
+    if (!args.includes("--machine")) return undefined;
+    const name = arg(args, "--machine") as string | undefined;
+    const computer = name === undefined ? undefined : computerById(name);
+    if (!computer) {
+        console.error(`ошибка: --machine: нужно одно из: ${COMPUTERS.map(({ id }) => id).join(", ")}`);
+        process.exit(1);
+    }
+    return computer;
+}
+
+async function runOnline(file: string | undefined, computer: Computer | undefined): Promise<void> {
     if (!file) {
         console.error("--online требует имя файла");
         process.exit(1);
@@ -501,7 +522,8 @@ async function runOnline(file: string | undefined): Promise<void> {
     const { id } = (await response.json()) as { id: string };
 
     const fileUrl = `${UPLOAD_SERVER}/file/${encodeURIComponent(name)}?${id}`;
-    const url = `https://rk86.ru/index.html?run=${encodeURIComponent(fileUrl)}`;
+    const machine = computer ? `machine=${computer.id}&` : "";
+    const url = `https://rk86.ru/index.html?${machine}run=${encodeURIComponent(fileUrl)}`;
     console.log(url);
 
     const opener =
@@ -527,8 +549,10 @@ async function main() {
         process.exit(0);
     }
 
+    const chosenComputer = takeComputer(args);
+
     if (flag(args, "--online")) {
-        await runOnline(args[0]);
+        await runOnline(args[0], chosenComputer);
         process.exit(0);
     }
 
@@ -556,8 +580,8 @@ async function main() {
     const screenFile = arg(args, "--screen") as string | undefined;
     const snapshotFile = arg(args, "--snapshot") as string | undefined;
     const goViaMonitor = arg(args, "-G", undefined, addrRe, parseAddr) as number | undefined;
-    const colorIdx = (arg(args, "--color", "0", /^[0-3]$/, (v) => parseInt(v, 10)) as number | undefined) ?? 0;
-    const colorMode: ColorMode = COLOR_MODES[colorIdx];
+    const colorIdx = arg(args, "--color", "0", /^[0-3]$/, (v) => parseInt(v, 10)) as number | undefined;
+    const chosenColor: ColorMode | undefined = colorIdx === undefined ? undefined : COLOR_MODES[colorIdx];
     const tapeWanted = args.includes("--tape");
     const tapeFile = arg(args, "--tape") as string | undefined;
     if (tapeWanted && tapeFile === undefined) {
@@ -581,6 +605,7 @@ async function main() {
     };
 
     const programFile = args[0];
+    const computer = chosenComputer ?? computerOfFile(programFile ?? "") ?? RK86;
 
     const keyboard = new Keyboard();
     const io = new IO();
@@ -599,7 +624,7 @@ async function main() {
     io.output = (port, w8) => machine.memory.write(port | (port << 8), w8);
     machine.cpu = new I8080(machine);
     machine.screen = new Screen(machine);
-    machine.screen.color_mode = colorMode;
+    machine.screen.color_mode = chosenColor ?? COLOR_MODES[0];
     const tape = new Tape(machine);
     machine.tape = tape;
     const savedTapes: string[] = [];
@@ -623,13 +648,19 @@ async function main() {
     machine.memory.update_ruslat = machine.ui.update_ruslat;
 
     // Load monitor ROM (external or embedded)
-    const monitorContent = monitorFile_ ? await fetchFile(monitorFile_) : decodeMon32();
-    const monitorFile = FileParser.parse_rk86_binary(monitorFile_ || "mon32.bin", monitorContent);
-    machine.memory.load_file(monitorFile);
+    follow_computer_font(machine);
+    if (computer === RK86) {
+        const monitorContent = monitorFile_ ? await fetchFile(monitorFile_) : decodeMon32();
+        const monitorFile = FileParser.parse_rk86_binary(monitorFile_ || "mon32.bin", monitorContent);
+        machine.memory.load_file(monitorFile);
+    } else {
+        install_computer(machine, computer, monitorFile_ ? await fetchFile(monitorFile_) : undefined);
+    }
 
     // Load program if specified
     let entryPoint: number | undefined;
     let loadInfo = "";
+    let fromSnapshot = false;
     if (programFile) {
         const ext = FileParser.file_ext(programFile).toLowerCase();
         if (ext === "asm") {
@@ -664,6 +695,7 @@ async function main() {
             const { ok, json } = FileParser.parse(content);
             if (ok) {
                 rk86_snapshot_restore(json, machine);
+                fromSnapshot = true;
                 entryPoint = parseInt(json.cpu.pc);
                 loadInfo = `загружен: ${programFile} (PC=${hex16(entryPoint)})`;
             } else {
@@ -676,6 +708,8 @@ async function main() {
         }
         if (goAddr !== undefined) entryPoint = goAddr;
     }
+    // The computer, also a snapshot's, has set its own.
+    if (chosenColor) machine.screen.color_mode = chosenColor;
 
     // Setup terminal (skip in headless mode)
     if (!headless) {
@@ -719,7 +753,12 @@ async function main() {
 
     // Autorun loaded file after monitor initializes
     const armDelayMs = 500;
-    if (entryPoint !== undefined && !loadOnly) {
+    // A snapshot goes on from where it was: a jump to its PC half a second later
+    // would break the program, which is somewhere else by then.
+    const autorun = entryPoint !== undefined && !loadOnly && (!fromSnapshot || goAddr !== undefined);
+    // Other computers start programs with the monitor's G command, as the page does.
+    const goByKeys = autorun && computer !== RK86 && !fromSnapshot;
+    if (autorun && !goByKeys) {
         setTimeout(() => {
             machine.cpu.jump(entryPoint!);
         }, armDelayMs);
@@ -729,11 +768,12 @@ async function main() {
     // (independent of wall-clock jitter). Milliseconds map to ticks via
     // FREQ/1000, so existing --input timings remain intuitive.
     const tickEvents: { at_ticks: number; action: () => void }[] = [];
-    if (inputSeq) {
-        const keys = inputSeq
+    if (inputSeq || goByKeys) {
+        const keys = (inputSeq ?? "")
             .split(",")
             .map((s) => s.trim())
             .filter((s) => s.length > 0);
+        if (goByKeys) keys.unshift(...monitor_go_sequence(entryPoint!).map((action) => action.keys as string));
         const TICKS_PER_MS = machine.runner.FREQ / 1000;
         const settleMs = armDelayMs + 1000;
         const keyDownMs = 50;
@@ -797,6 +837,7 @@ async function main() {
 
 function dumpScreen(machine: Machine): string {
     const { memory, screen } = machine;
+    const char = screen_char(machine);
     const lines: string[] = [];
     let addr = screen.video_memory_base;
     let frameStopped = false;
@@ -827,7 +868,7 @@ function dumpScreen(machine: Machine): string {
             if (byte === 0x00 || byte === 0x09 || byte === 0x0a || byte === 0x0d) {
                 line += ".";
             } else {
-                line += rk86char(byte);
+                line += char(byte);
             }
         }
         lines.push(line);

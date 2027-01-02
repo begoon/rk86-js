@@ -296,8 +296,7 @@ on every build/dev.
   `build_catalog.ts` links them (`versions`), puts the others after the RK's file and
   gives them the year listed for it. A file with the same name that is another
   program must not be linked: rename it (`gonki1.rka`, `shmel2.rka`). `computer` of an entry is where the file runs (absent for the
-  RK), `origin` is where an RK program came from. They have no live view (the web
-  component is always an RK) and aren't converted to RK tape formats.
+  RK), `origin` is where an RK program came from. They aren't converted to RK tape formats.
 - Games ported from the Mikrosha (`boks.rk`, `caches.rk`, … — the list is
   `tools/mikrosha/games.ts`) are built from `static/files/*.rkm`
   (`tools/mikrosha/originals/*.rkp` for the four that survive only as Partner versions, `partner: true`)
@@ -686,6 +685,13 @@ on every build/dev.
   (Apogey) or a catalog file (RK). The choice is kept only in the URL, not in localStorage, so that links to
   programs always open on the RK. Snapshots of other computers are format "3" with
   `computer`; the RK's stay "2".
+- The terminal (`--machine`) and the web component (`machine` attribute) run the other
+  computers too; the file's extension wins in the component, `--machine` in the
+  terminal. Their ROMs are in the committed `src/lib/component/embedded_computers.ts`
+  (rebuild with `bun tools/build_embedded_computers.ts` when `static/computers/` changes;
+  a test compares them) and are installed by `install_computer()`. Don't import either
+  from page code: pages fetch the ROMs. `screen_char()` in `rk86_charmap.ts` gives the text
+  symbols of the character set on screen.
 - Apogey BK-01: the speaker is the three VI53 counters mixed (`TimerMix`); INTE (EI
   and DI, `charset_inte`) chooses the character set, taken at each retrace
   (`screen.inte` → `screen.charset`).
@@ -710,8 +716,8 @@ on every build/dev.
   profiles}` custom only) + `rk86:profile:active` (name; absent =
   classic). Editor: `ProfileEditor.svelte`, toolbar button /
   `Cmd/Ctrl+K, M`; "Применить" calls `memory.set_profile()` then
-  `machine.restart()`. Terminal and web component always use
-  `RK86_CLASSIC`. Snapshot format "2" carries `profile` (hex-string
+  `machine.restart()`. Terminal and web component don't use
+  custom profiles. Snapshot format "2" carries `profile` (hex-string
   addresses via `exportProfile`); `rk86_snapshot_restore` applies it
   (`memory.set_profile`) before `memory.import`, treats format-1
   snapshots (no `profile`) as classic, and ignores an invalid profile

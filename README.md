@@ -238,6 +238,8 @@ PC всегда центрируется на ~½ высоты code-пейна �
 bunx rk86                                  # монитор
 bunx rk86 CHESS.GAM                        # загрузить и запустить
 bunx rk86 -p CHESS.GAM                     # загрузить без запуска
+bunx rk86 kolobok.rka                      # игра Апогея БК-01 (.rkm — Микроши)
+bunx rk86 --machine mikrosha               # монитор Микроши
 bunx rk86 --exit-halt prog.bin             # выход при HLT
 bunx rk86 -l                               # список файлов
 bunx rk86 --online CHESS.GAM               # открыть в онлайн-эмуляторе rk86.ru

@@ -1,5 +1,4 @@
 <script module lang="ts">
-    import { computerOfFile } from "#lib/core/rk86_computers.js";
     import { staticUrl } from "#lib/static_url";
 
     // The <radio86-emulator> bundle (static/radio86-emulator.js, built by
@@ -24,9 +23,8 @@
         return componentLoaded;
     }
 
-    // Monitor ROMs and font/character data load but don't run; the component is
-    // always a Radio-86RK.
-    export const canRunLive = (name: string) => !computerOfFile(name) && !/^(mon.*|chars|rk_font)\.bin$/i.test(name);
+    // Monitor ROMs and font/character data load but don't run.
+    export const canRunLive = (name: string) => !/^(mon.*|chars|rk_font)\.bin$/i.test(name);
 </script>
 
 <script lang="ts">

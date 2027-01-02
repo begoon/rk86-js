@@ -3,7 +3,8 @@
 // Default: 1:1 pixel scale. Use scale="auto" for browser-scaled rendering.
 
 import { I8080 } from "../core/i8080.js";
-import { DEFAULT_COLOR_MODE, programColorMode } from "../core/rk86_colors.js";
+import { programColorMode } from "../core/rk86_colors.js";
+import { computerById, computerOfFile, RK86, type Computer } from "../core/rk86_computers.js";
 import * as FileParser from "../core/rk86_file_parser.js";
 import { rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
@@ -16,6 +17,7 @@ import { rk86_snapshot_restore } from "../core/rk86_snapshot.js";
 import { CanvasRenderer, type LightPenCell } from "../web/renderer.js";
 import { Tape } from "../web/tape.js";
 import { EMBEDDED_MONITORS } from "./embedded_monitors.js";
+import { follow_computer_font, install_computer } from "./install_computer.js";
 
 class MinimalUI {
     canvas: HTMLCanvasElement;
@@ -109,7 +111,7 @@ export class Radio86Emulator extends HTMLElement {
     };
 
     static get observedAttributes() {
-        return ["monitor", "file", "scale", "files-path", "focusable"];
+        return ["machine", "monitor", "file", "scale", "files-path", "focusable"];
     }
 
     connectedCallback() {
@@ -140,7 +142,8 @@ export class Radio86Emulator extends HTMLElement {
         const target = this._focusable ? this : document;
         target.addEventListener("keydown", this.keydown as EventListener);
         target.addEventListener("keyup", this.keyup as EventListener);
-        this.bootPromise = this.boot(this.canvas, this.getAttribute("file"));
+        const file = this.getAttribute("file");
+        this.bootPromise = this.boot(this.canvas, this.computerFor(file), file);
         void this.bootPromise.catch((error) => console.error("radio86-emulator:", error));
     }
 
@@ -158,14 +161,33 @@ export class Radio86Emulator extends HTMLElement {
         this.lightPenMarker = undefined;
     }
 
+    // The name of a program tells its computer (.rkm, .rka); for the others it is
+    // the `machine` attribute, and the RK without one.
+    private computerFor(filename?: string | null): Computer {
+        const byName = filename ? computerOfFile(filename.split(/[?#]/)[0]) : undefined;
+        if (byName) return byName;
+        const id = this.getAttribute("machine");
+        const computer = id ? computerById(id) : RK86;
+        if (!computer) console.error(`radio86-emulator: unknown machine "${id}"`);
+        return computer ?? RK86;
+    }
+
     async loadProgram({ bytes, filename, mode }: Radio86Program): Promise<void> {
         const request = ++this.programRequest;
-        const machine = await this.bootPromise;
+        let machine = await this.bootPromise;
         if (!machine || machine !== this.machine) throw new Error("Emulator is disconnected");
         if (request !== this.programRequest) return;
 
         const program = FileParser.parse_rk86_binary(filename, Array.from(bytes));
         if (program.size <= 0 || program.image.length !== program.size) throw new Error("Invalid program file");
+        const computer = this.computerFor(filename);
+        if (computer !== machine.memory.computer && this.canvas) {
+            this.stopMachine();
+            this.bootPromise = this.boot(this.canvas, computer);
+            machine = await this.bootPromise;
+            if (request !== this.programRequest) return;
+            if (!machine || machine !== this.machine) throw new Error("Emulator is disconnected");
+        }
         this.lastProgram = program;
         this.placeProgram(machine, program, mode);
     }
@@ -192,7 +214,7 @@ export class Radio86Emulator extends HTMLElement {
 
         const request = ++this.programRequest;
         this.stopMachine();
-        this.bootPromise = this.boot(canvas);
+        this.bootPromise = this.boot(canvas, this.computerFor(program.name));
         const machine = await this.bootPromise;
         if (request === this.programRequest && machine === this.machine && machine) {
             this.placeProgram(machine, program, "run");
@@ -235,7 +257,7 @@ export class Radio86Emulator extends HTMLElement {
 
     private placeProgram(machine: Machine, program: FileParser.RK86File, mode: Radio86Program["mode"]): void {
         this.injector?.cancel();
-        machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
+        machine.screen.color_mode = programColorMode(program.name) ?? machine.memory.computer.color_mode;
         machine.memory.load_file(program);
         // Return to the monitor so Load can safely replace a running program.
         machine.reset();
@@ -249,7 +271,11 @@ export class Radio86Emulator extends HTMLElement {
         }
     }
 
-    private async boot(canvas: HTMLCanvasElement, file?: string | null): Promise<Machine | undefined> {
+    private async boot(
+        canvas: HTMLCanvasElement,
+        computer: Computer,
+        file?: string | null,
+    ): Promise<Machine | undefined> {
         const monitor = this.getAttribute("monitor") || "mon32.bin";
         const scale = this.getAttribute("scale");
         const filesPath = this.getAttribute("files-path") || "files/";
@@ -277,8 +303,7 @@ export class Radio86Emulator extends HTMLElement {
         const injector = new KeyboardInjector(keyboard, machine.runner);
         this.injector = injector;
         machine.reset = () => {
-            keyboard.reset();
-            machine.cpu.jump(machine.memory.profile.boot_address);
+            machine.runner.reset();
         };
         machine.restart = () => {
             machine.memory.zero_ram();
@@ -291,11 +316,17 @@ export class Radio86Emulator extends HTMLElement {
         machine.memory.update_ruslat = machine.ui.update_ruslat;
 
         // Load monitor ROM (inlined for known names, fetched otherwise)
-        const monitorContent = await loadMonitor(filesPath, monitor);
-        if (machine !== this.machine) return;
-        if (!monitorContent) throw new Error("Failed to load monitor ROM");
-        const monitorFile = FileParser.parse_rk86_binary(monitor, monitorContent);
-        machine.memory.load_file(monitorFile);
+        // The other computers have one monitor, always inlined.
+        follow_computer_font(machine);
+        if (computer === RK86) {
+            const monitorContent = await loadMonitor(filesPath, monitor);
+            if (machine !== this.machine) return;
+            if (!monitorContent) throw new Error("Failed to load monitor ROM");
+            const monitorFile = FileParser.parse_rk86_binary(monitor, monitorContent);
+            machine.memory.load_file(monitorFile);
+        } else {
+            install_computer(machine, computer);
+        }
 
         // 1:1 pixel mapping unless scale="auto"
         if (scale !== "auto") {
@@ -313,7 +344,7 @@ export class Radio86Emulator extends HTMLElement {
                     rk86_snapshot_restore(json, machine, (commands) => injector.inject(commands));
                 } else {
                     program = FileParser.parse_rk86_binary(file, content);
-                    machine.screen.color_mode = programColorMode(program.name) ?? DEFAULT_COLOR_MODE;
+                    machine.screen.color_mode = programColorMode(program.name) ?? computer.color_mode;
                     machine.memory.load_file(program);
                     this.lastProgram = program;
                 }

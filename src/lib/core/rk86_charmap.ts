@@ -1,3 +1,5 @@
+import type { Machine } from "./rk86_machine.js";
+
 // --- RK86 byte → Unicode character mapping ---
 // Built from rk86_font.bmp analysis.
 // 0x00-0x1F: pseudo-graphics (block elements)
@@ -156,6 +158,25 @@ const SECOND_SET = [
 
 export function second_set_char(byte: number): string {
     return SECOND_SET[byte & 0x7f];
+}
+
+// The second character set of the Apogey, for rows of 4 scan lines: 00-3F are blocks of
+// 3x2 dots, the rest are lines and patterns. The nearest quarters of a character.
+const APOGEY_SECOND_SET = [
+    " ▘▀▀▝▀▀▀▖▌▛▛▞▛▛▛▄▙██▟███▄▙██▟███",
+    "▗▚▜▜▐▜▜▜▄▙██▟███▄▙██▟███▄▙██▟███",
+    "▘▘▌▛▞▟▐▗▗▖▖▌▙▚▜▐▝▝▌▌▌▐▐▐────▚▞▛▙",
+    "▜▟█▙▟▛▜██▌▐▌▐██▘▖▝▗███████████▒▒",
+].join("");
+
+export function apogey_second_set_char(byte: number): string {
+    return APOGEY_SECOND_SET[byte & 0x7f];
+}
+
+// The symbols of the character set the machine shows now.
+export function screen_char({ memory, screen }: Machine): (byte: number) => string {
+    if (!screen.charset) return rk86char;
+    return memory.computer.charset_inte ? apogey_second_set_char : second_set_char;
 }
 
 export function rk86char(byte: number): string {
