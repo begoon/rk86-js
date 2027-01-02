@@ -1406,6 +1406,7 @@
 
 {#if keyboardVisible}
     <Keyboard
+        computerId={ui.computerId}
         rusLat={ui.rusLat}
         onclose={() => (keyboardVisible = false)}
         onkeydown={(code) => emulatorKeyDown?.(code)}

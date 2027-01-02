@@ -3,9 +3,9 @@ screen 78x64 char_height 4 underline 3 transparent 0 base C000 cursor 8,27 color
 
 
 
-        + * * * ' *               * * ' * * *             * ' / / / '
-        ✿ - - - ↓ *               ━ - " - - -             &я↓ = = = "
-        ━ ♦ ♦ ♦ 9 ♦               ♦ ♦ = ♦ ♦ ♦             ♦ 9 < < < =
+        █ █ █ █ ▜ █               █ █ ▜ █ █ █             █ ▜ █ █ █ ▜
+        █ █ █ █ ▛ █               ▌ █ ▜ █ █ █             ▜▝▛ █ █ █ ▜
+        ▌ █ █ █ ▙ █               █ █ █ █ █ █             █ ▙ ▟ ▟ ▟ █
 
 
 
@@ -13,41 +13,22 @@ screen 78x64 char_height 4 underline 3 transparent 0 base C000 cursor 8,27 color
 
 
 
-                                                      Г
-                                      я              ЛАИ
-                                                      Х
+                                                      █
+                                      ▝              ▐▟▌
+                                                      █
 
 
 
 
 
-                                            Г
-                                           ЛАИ
-                 Г                          Х        я
-                ЛАИ
-                 Х
+                                            █
+                                           ▐▟▌
+                 █                          █        ▝
+                ▐▟▌
+                 █
 
 
-                       я
-
-
-
-
-
-
-
-
-
-           я
-
-
-
-
-
-                                              я
-
-
-                                я
+                       ▝
 
 
 
@@ -56,10 +37,29 @@ screen 78x64 char_height 4 underline 3 transparent 0 base C000 cursor 8,27 color
 
 
 
-                                     Г
-                                    ЛБИ
-                                   $щБэ━
-                я                  ЖДБЦУ
-                                    фХк
 
-                                                                    я
+           ▝
+
+
+
+
+
+                                              ▝
+
+
+                                ▝
+
+
+
+
+
+
+
+
+                                     █
+                                    ▐█▌
+                                   ▐▞█▚▌
+                ▝                  █▟█▙█
+                                    ▐█▌
+
+                                                                    ▝

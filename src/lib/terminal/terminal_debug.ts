@@ -16,7 +16,6 @@ import { callStack } from "../core/rk86_callstack.js";
 import Debugger, { type StopInfo } from "../core/rk86_debugger.js";
 import { evaluate, machineContext } from "../core/rk86_expr.js";
 import type { Machine } from "../core/rk86_machine.js";
-import { RK86_CLASSIC } from "../core/rk86_profile.js";
 import { Symbols } from "../core/rk86_symbols.js";
 
 export interface TerminalDebugOptions {
@@ -70,7 +69,8 @@ export function setupTerminalDebug(machine: Machine, o: TerminalDebugOptions, on
     machine.pause ??= (value: boolean) => {
         machine.runner.paused = value;
     };
-    const symbols = new Symbols(RK86_CLASSIC);
+    const symbols = new Symbols(machine.memory.profile);
+    symbols.setProfile(machine.memory.profile, machine.memory.computer);
     if (o.asmSource) symbols.load(o.asmSource.name, o.asmSource.text, o.asmSource.options);
     const dbg = new Debugger(machine);
     dbg.symbolLookup = (n) => symbols.lookup(n);

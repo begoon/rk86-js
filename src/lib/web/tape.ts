@@ -32,7 +32,8 @@ export class Tape implements TapeInterface {
 
     play(content: ArrayLike<number>): TapePlayer {
         this.inserted = null;
-        this.player = new TapePlayer(content, this.machine.runner.total_ticks);
+        const { memory, runner } = this.machine;
+        this.player = new TapePlayer(content, runner.total_ticks, memory.computer.tape_half_bit_ticks);
         return this.player;
     }
 

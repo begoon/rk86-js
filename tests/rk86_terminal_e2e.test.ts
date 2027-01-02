@@ -288,3 +288,43 @@ test("tape output goes to new rk86-tape-N.bin files, which --tape loads back", a
         expect(readFileSync(join(dir, "mem.bin")).equals(one.subarray(5, 21))).toBe(true);
     });
 }, 45000);
+
+const PROGRAMS = join(import.meta.dir, "../static/files");
+
+for (const [machine, prompt] of [
+    ["mikrosha", "- МИКРОША -"],
+    ["apogey", "АПОГЕЙ БК-01"],
+]) {
+    test.concurrent(`--machine ${machine} starts its monitor`, async () => {
+        await withTmpDir(async (dir) => {
+            const screen = join(dir, "screen.txt");
+            const { code } = await runTerminal(
+                ["--headless", "--timeout", "2", "--machine", machine, "--screen", screen],
+                15000,
+            );
+            expect(code).toBe(0);
+            expect(readFileSync(screen, "utf-8")).toContain(prompt);
+        });
+    });
+}
+
+test.concurrent("a .rka file starts on the Apogey, and its snapshot keeps the computer", async () => {
+    await withTmpDir(async (dir) => {
+        const screen = join(dir, "screen.txt");
+        const snapshot = join(dir, "snapshot.json");
+        const args = ["--headless", "--turbo", "--timeout", "2", "--screen", screen, "--snapshot", snapshot];
+        expect((await runTerminal([...args, join(PROGRAMS, "kolobok.rka")], 15000)).code).toBe(0);
+        expect(readFileSync(screen, "utf-8")).toContain("ЦЕЛЬ ИГРЫ - ДОЙТИ ДО ПРИЗОВОЙ ИГРЫ");
+        expect(JSON.parse(readFileSync(snapshot, "utf-8")).computer).toBe("apogey");
+
+        const again = join(dir, "again.json");
+        const restored = ["--headless", "--timeout", "1", "--snapshot", again, "--screen", screen, snapshot];
+        expect((await runTerminal(restored, 15000)).code).toBe(0);
+        expect(readFileSync(screen, "utf-8")).toContain("ЦЕЛЬ ИГРЫ - ДОЙТИ ДО ПРИЗОВОЙ ИГРЫ");
+        expect(JSON.parse(readFileSync(again, "utf-8")).computer).toBe("apogey");
+    });
+});
+
+test.concurrent("--machine refuses an unknown computer", async () => {
+    expect((await runTerminal(["--headless", "--machine", "zx"], 15000)).code).toBe(1);
+});

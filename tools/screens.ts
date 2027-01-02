@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { hex16 } from "../src/lib/core/hex.js";
-import { rk86char, second_set_char } from "../src/lib/core/rk86_charmap.js";
+import { screen_char } from "../src/lib/core/rk86_charmap.js";
 import { computerOfFile, RK86 } from "../src/lib/core/rk86_computers.js";
 import { isColorMode, programColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
@@ -132,7 +132,7 @@ function screenText(machine: Machine, color: ColorMode): string {
         ` underline ${screen.underline_scanline} transparent ${screen.transparent_attr ? 1 : 0}` +
         ` base ${hex16(screen.video_memory_base)} cursor ${screen.cursor_x},${screen.cursor_y}` +
         ` color ${color} ready ${screen.ready ? 1 : 0}`;
-    const char = screen.charset ? second_set_char : rk86char;
+    const char = screen_char(machine);
     const chars = rows.map((cells) => cells.map((cell) => char(cell_glyph(cell))).join("").trimEnd());
     const lines = [header, ...chars];
     // Attribute layer, only when the frame has field attributes: one
