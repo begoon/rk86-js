@@ -59,7 +59,12 @@ export const MIKROSHA: Computer = Object.freeze({
     charset_ppi_base: 0xc800,
 });
 
-const COMPUTERS: readonly Computer[] = [RK86, MIKROSHA];
+export const COMPUTERS: readonly Computer[] = [RK86, MIKROSHA];
+
+// The computer a file was made for, when its name tells: .rkm is the Mikrosha's.
+export function computerOfFile(name: string): Computer | undefined {
+    return /\.rkm$/i.test(name) ? MIKROSHA : undefined;
+}
 
 export function computerById(id: string): Computer | undefined {
     return COMPUTERS.find((computer) => computer.id === id);

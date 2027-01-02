@@ -1,6 +1,6 @@
 import { ui } from "../../routes/state.svelte.js";
 import { DEFAULT_COLOR_MODE, isColorMode, parseColorMode, programColorMode, type ColorMode } from "../core/rk86_colors.js";
-import { computerById, RK86, type Computer } from "../core/rk86_computers.js";
+import { computerById, computerOfFile, RK86, type Computer } from "../core/rk86_computers.js";
 import { hex16 } from "../core/hex.js";
 import { I8080 } from "../core/i8080.js";
 import type { RK86File } from "../core/rk86_file_parser.js";
@@ -355,9 +355,26 @@ async function load_computer_monitor(computer: Computer): Promise<RK86File | und
     return { name: `${computer.id}/monitor.rom`, size: image.length, start, end: 0xffff, entry: start, image };
 }
 
-async function load_computer_font(machine: Machine, computer: Computer): Promise<void> {
+const computerFonts = new Map<Computer, string>();
+
+async function load_computer_font(computer: Computer): Promise<string | undefined> {
+    if (computer === RK86) return rk86_font_image();
+    const known = computerFonts.get(computer);
+    if (known) return known;
     const rom = await load_computer_rom(computer, "font.rom");
-    if (rom && machine.memory.computer === computer) machine.font = font_image_from_rom(rom);
+    if (!rom) return undefined;
+    const font = font_image_from_rom(rom);
+    computerFonts.set(computer, font);
+    return font;
+}
+
+// Keeps the address of the page true after a switch, for a reload or a link. The
+// program named there was for the other computer.
+function updateComputerURL(computer: Computer): void {
+    const url = new URL(window.location.href);
+    for (const name of ["machine", "run", "file", "load", "handoff", "loadoff"]) url.searchParams.delete(name);
+    if (computer !== RK86) url.searchParams.set("machine", computer.id);
+    window.history.replaceState(window.history.state, "", url);
 }
 
 function parseAndPlaceFile(
@@ -486,19 +503,23 @@ export async function main(host: HostCallbacks) {
 
     machine.memory.on_computer_changed = (computer) => {
         ui.computerId = computer.id;
-        ui.colorMode = computer.color_mode;
-        if (computer === RK86) machine.font = rk86_font_image();
-        else void load_computer_font(machine, computer);
+        setColorMode(machine, storedColorMode(machine));
+        void load_computer_font(computer).then((font) => {
+            if (font && machine.memory.computer === computer) machine.font = font;
+        });
     };
-    const computerName = new URLSearchParams(window.location.search).get("machine");
-    const computer = computerById(computerName ?? RK86.id);
+    // `machine=` names the computer; without it the program in the URL may tell.
+    const params = new URLSearchParams(window.location.search);
+    const computerName = params.get("machine");
+    const programURL = params.get("run") ?? params.get("file") ?? params.get("load") ?? "";
+    const computer = computerName ? computerById(computerName) : (computerOfFile(programURL.split(/[?#]/)[0]) ?? RK86);
     if (!computer) console.warn(`неизвестный компьютер: ${computerName}`);
     if (computer && computer !== RK86) machine.memory.set_computer(computer);
 
     const monitorName = (window.location.href.match(/monitor=([^&]+)/) || [, "mon32.bin"])[1];
-    const monitor = await (machine.memory.computer === RK86
-        ? load_catalog_file(monitorName)
-        : load_computer_monitor(machine.memory.computer));
+    const load_monitor = (computer: Computer) =>
+        computer === RK86 ? load_catalog_file(monitorName) : load_computer_monitor(computer);
+    const monitor = await load_monitor(machine.memory.computer);
     if (!monitor) {
         alert(`ошибка загрузки монитора ${monitorName}`);
         return;
@@ -613,9 +634,36 @@ export async function main(host: HostCallbacks) {
     machine.restart = restart;
     machine.pause = pause;
 
+    // The last one asked for wins when the ROMs are still loading.
+    let wantedComputer = machine.memory.computer;
+
+    machine.useComputer = async (computer: Computer) => {
+        wantedComputer = computer;
+        if (computer === machine.memory.computer) return true;
+        // Everything comes first: without its ROM the old computer stays.
+        const [rom, font] = await Promise.all([load_monitor(computer), load_computer_font(computer)]);
+        if (wantedComputer !== computer) return false;
+        if (!rom || !font) {
+            wantedComputer = machine.memory.computer;
+            return false;
+        }
+        machine.stopTape();
+        machine.memory.set_computer(computer);
+        if (computer === RK86) machine.memory.set_profile(loadActiveProfile());
+        machine.memory.load_file(rom);
+        ui.selectedFile = undefined;
+        ui.selectedFileName = "";
+        machine.restart();
+        updateComputerURL(computer);
+        console.log(`включён компьютер: ${computer.name}`);
+        return true;
+    };
+
+    // The catalog is for the RK.
     machine.loadCatalogFile = async (name: string) => {
         const content = await fetch_file(name);
         if (!content) return;
+        if (!(await machine.useComputer(RK86))) return;
         parseAndPlaceFile(machine, simulate_keyboard, name, content);
     };
 
@@ -636,6 +684,8 @@ export async function main(host: HostCallbacks) {
         const data = await file.arrayBuffer();
         const binary = Array.from(new Uint8Array(data));
         console.log(`загружен внешний файл [${file.name}], размер ${binary.length} байт`);
+        const computer = computerOfFile(file.name);
+        if (computer && !(await machine.useComputer(computer))) return;
         parseAndPlaceFile(machine, simulate_keyboard, file.name, binary);
     };
 

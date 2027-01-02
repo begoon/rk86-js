@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { I8080 } from "../src/lib/core/i8080.js";
-import { MIKROSHA, RK86 } from "../src/lib/core/rk86_computers.js";
+import { computerOfFile, MIKROSHA, RK86 } from "../src/lib/core/rk86_computers.js";
 import { Keyboard } from "../src/lib/core/rk86_keyboard.js";
 import type { Machine } from "../src/lib/core/rk86_machine.js";
 import { Memory } from "../src/lib/core/rk86_memory.js";
@@ -124,4 +124,9 @@ test("an original game looks as in the 86rk.ru emulator", async () => {
     const same = runHere(program, [there.ticks]).flat().some(({ rows }) => rows.join("\n") === there.rows.join("\n"));
     expect(there.rows.join("").length).toBeGreaterThan(50);
     expect(same).toBe(true);
+});
+
+test("the name of a file tells its computer only when it is .rkm", () => {
+    expect(computerOfFile("GOLD.RKM")).toBe(MIKROSHA);
+    for (const name of ["gold.rk", "rkm", "a.rkm.rk"]) expect(computerOfFile(name)).toBeUndefined();
 });

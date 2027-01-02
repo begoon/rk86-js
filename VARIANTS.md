@@ -13,8 +13,8 @@ work and is postponed.
 - [x] 2. Mikrosha: VI53 timer, keyboard, second PPI, second character set
       (`?machine=mikrosha`)
 - [ ] 3. Apogey: three-channel sound, second character set, colour
-- [ ] 4. Choice of the computer in the UI, `?machine=`, catalog, terminal and
-      web component
+- [ ] 4. Choice of the computer: on the page and `?machine=` done; the catalog, the
+      terminal and the web component not
 - [ ] 5. Decide on the Partner
 
 ## What was tried
@@ -69,8 +69,8 @@ Differences from the reference emulators, on purpose:
   its instructions with «ШЕФ ДОВОЛЕН ВАМИ»; the same happens here with a constant.
 - Reverse video works as on the RK, as on 86rk.ru; Emu80 leaves it out.
 
-Not done: the four `.rkp`, tape loading, the terminal, the web component, a way to
-choose the computer on the page, the labels of the on-screen keyboard.
+Not done: the four `.rkp`, tape loading, the terminal, the web component, the labels
+of the on-screen keyboard.
 
 ## Hardware differences
 
