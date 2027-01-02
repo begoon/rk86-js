@@ -74,7 +74,7 @@ test.each(CARD_GAMES)("%s shows what it draws", (name) => {
     data.forEach((byte, i) => memory.write_raw(start + i, byte));
     cpu.sp = 0x76cf;
     cpu.pc = start;
-    runner.run_until(runner.FREQ * 4, () => {});
+    runner.run_until(runner.FREQ * 6, () => {});
     let table = 0;
     const wrong: number[] = [];
     for (let i = 0; i < 78 * 30; i++) {
@@ -82,7 +82,7 @@ test.each(CARD_GAMES)("%s shows what it draws", (name) => {
         if (tile >= 0x80 && tile < 0xc0) table = (tile & 0x1c) === 0 ? 0 : (tile & 0x1c) === 0x0c ? 0x200 : 0x100;
         if (tables![table + tile] !== memory.buf[0x6bdc + i]) wrong.push(i);
     }
-    const credited = game(name).card!.extra.includes("jmp credit\n");
+    const credited = /(jmp|call) credit\n/.test(game(name).card!.extra);
     const line = credited ? PORTED : [];
     expect(wrong).toEqual(line.map((_, i) => wrong[0] + i));
     expect(wrong.map((i) => memory.buf[0x6bdc + i])).toEqual(line);

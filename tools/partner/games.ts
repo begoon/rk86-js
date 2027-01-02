@@ -386,7 +386,7 @@ wait:   call sync
                 "40": "17",
                 "4A": "04 14 14 14 10 06 17 14 14 14 17 11", // the car
             },
-            extra: `
+            extra: `${credit(3, 34)}
 init:   lxi sp, 76cdh   ; a new game starts here too
         jmp 1cch
 begin:  lda begun
@@ -397,7 +397,8 @@ begin:  lda begun
         jmp start
 begun:  db 0
 ready:  call 155h
-        jmp sync
+        call sync
+        jmp credit
 
 ; a character of a string: attributes in it change the table
 text:   stax d
@@ -613,9 +614,10 @@ click1: dcx b
                 "46": "11 17 14",
                 "0D": "1c 2a 2a", // a bullet and the monsters
                 "3A": "11 1c 06", // stairs
+                "2E": "23", // bricks
                 "49": "04 14 10", // a box with a riddle
                 "4F": "06 3f 11",
-                "52": "23 23 23 23 23 23 23 23 23 23 23 23", // the doors
+                "52": "28 28 28 28 28 28 29 29 29 29 29 29", // the doors
                 "28": "2b 2b", // what the boxes hold: health and a key
                 "70": "2d 4f",
                 "5E": "00 14 14 14 14 10", // health
@@ -625,7 +627,8 @@ click1: dcx b
                 0x1f75, 0x1f7f, 0x1f82, 0x1fa5, 0x22f9, 0x22ff, 0x2316, 0x2756, 0x2787, 0x278a, 0x2790, 0x2793,
             ],
             sound: { slice: 24, gap: 1200, turns: 9 },
-            extra: `${VECTORS}
+            shift: 6,
+            extra: `${VECTORS}${credit(26, 4)}
 init:   lxi sp, 76cdh
         call vectors
         mvi a, BANK1
@@ -642,11 +645,13 @@ print:  lxi d, 2830h    ; the string of health: the monitor would put it 5 cells
         lxi h, 7dd5h
 print1: ldax d
         cpi 0ch
-        jz sync
+        jz shown
         mov m, a
         inx d
         inx h
         jmp print1
+shown:  call sync
+        jmp credit
 score:  call 0f809h
         jmp sync
 level2: call move
@@ -685,11 +690,14 @@ level2: call move
                 "2E": "17 17 30 31 32 33 34 35 36 37 38 39 17", // the title's letters, the digits
                 "41": "72 00 65 00 6b 00 6f 00 75 00 7e 00 69 00 3a 00 6e 00 78 00 77 00", // captions, a letter is two tiles
                 "6C": "2e 2a 2e", // stars
+                "1C": "13 03 03 03 03 07 11 00 2a 2a 00 06 15 14 14 14 14 16", // a monitor with a star
+                "60": "00 5c 5c 2f 00 00 00 03 17 17 5c 00", // a hand
+                "08": "04 14 14 14 14 10 06 23 23 23 23 11 02 03 03 03 03 01", // a keyboard
             },
             bank1: {
                 "01": "04 17 10", // the ship
                 "07": "17 03 17",
-                "0A": "16 03 15", // enemies
+                "0A": "15 4d 16", // enemies: feelers and teeth
                 "0D": "16 17 15",
                 "13": "02 17 01",
                 "23": "73 00 65 6a 7e 61 73 00 70 6f 73 74 72 65 6c 71 65 6d 21 21", // СЕЙЧАС ПОСТРЕЛЯЕМ!!
@@ -701,7 +709,8 @@ level2: call move
                 0x22ef,
             ],
             sound: { slice: 200, gap: 300, turns: 1 },
-            extra: `${VECTORS}
+            shift: 4,
+            extra: `${VECTORS}${credit(29, 10)}
 init:   lxi sp, 76cdh
         call vectors
         mvi a, BANK1
@@ -710,6 +719,8 @@ init:   lxi sp, 76cdh
         call 0f809h
         call start
         jmp 1d90h
+front:  call sync
+        jmp credit
 begin:  call 2450h
         jmp sync
 
@@ -862,7 +873,7 @@ chirp:  call card
             { address: 0x1f33, was: "21 00 80 11 9F 87", now: "21 5B 11 11 FA 18", note: "заставка на своём месте" },
             { address: 0x1f3c, was: "CD 0F F8", now: "CD move", note: "копирование" },
             { address: 0x2358, was: "CD 0F F8", now: "CD move", note: "копирование" },
-            { address: 0x1f3f, was: "3E F3 32 F6 7F", now: "CD sync 00 00", note: "заставка" },
+            { address: 0x1f3f, was: "3E F3 32 F6 7F", now: "CD front 00 00", note: "заставка" },
             { address: 0x1f44, was: "CD 03 F8", now: "CD key", note: "ожидание клавиши с музыкой" },
             { address: 0x1f5d, was: "21 C9 F8", now: "21 00 F8", note: "выход в МОНИТОР" },
             { address: 0x2008, was: "CD EB 20", now: "CD step", note: "музыка" },
@@ -1086,10 +1097,11 @@ status1: mov a, m
             font: 0x015b,
             // the card tells the bricks apart by colour
             bank0: {
-                "31": "06 17 11", // the bat
-                "34": "17 11 5b 5d 23 23 03 03 3d 3d 26 26",
-                "40": "3c 3e 3c 3e 3c 3e 3c 3e 3c 3e 3c 3e 3c 3e 3c 3e",
-                "60": "04 17 17 10 00 00 02 12 06 01", // the alien
+                "28": "28 29", // the ball
+                "31": "28 17 29", // the bat
+                "34": "03 01 3c 3e 5b 5d 23 23 3d 3d 26 26",
+                "40": "2b 2b 2b 2b 2b 2b 2b 2b 2b 2b 2b 2b 2b 2b 2b 2b",
+                "60": "5c 15 16 2f 00 00 00 58 58 00", // the alien: claws and legs
                 "70": "11 06", // its bomb
             },
             draws: [
@@ -1107,7 +1119,8 @@ status1: mov a, m
                 to: 0x7551,
                 by: -0x0a00,
             },
-            extra: `${VECTORS}
+            shift: 4,
+            extra: `${VECTORS}${credit(24, 20)}
 init:   call vectors
         call start
         jmp 1160h
@@ -1145,6 +1158,9 @@ shown:  call text
         jmp sync
 typed:  call 0f809h
         jmp sync
+front:  call sync
+        call credit
+        jmp 0f803h
 wait:   call sync
         jmp 0f803h
 
@@ -1194,7 +1210,7 @@ click:  ei
             { address: 0x1179, was: "CD AB F7", now: "00 00 00", note: "без платы" },
             { address: 0x118d, was: "CD AB F7", now: "00 00 00", note: "без платы" },
             { address: 0x1192, was: "CD 09 F8", now: "CD clear", note: "очистка экрана" },
-            { address: 0x117f, was: "CD 03 F8", now: "CD wait", note: "заставка" },
+            { address: 0x117f, was: "CD 03 F8", now: "CD front", note: "заставка" },
             { address: 0x11d3, was: "21 AD 13", now: "21 B2 13", note: "экран РК на 5 знаков правее" },
             { address: 0x11d6, was: "CD 18 F8", now: "CD shown", note: "первый кадр" },
             { address: 0x1207, was: "CD 52 15", now: "CD status", note: "строка счёта" },
@@ -1365,7 +1381,8 @@ ${PRINT}`,
                 0x19a9, 0x19ae, 0x19b4, 0x19d7, 0x19dc, 0x19e2, 0x19f6, 0x19f9, 0x1a01, 0x1a13, 0x1a16, 0x1a1c, 0x1a4e,
                 0x1a51,
             ],
-            extra: `${VECTORS}
+            shift: 4,
+            extra: `${VECTORS}${credit(25, 14)}
 ; the game moves to 0100
 init:   lxi sp, 76cdh
         call vectors
@@ -1381,6 +1398,7 @@ init:   lxi sp, 76cdh
 text:   call print
         jmp sync
 wait:   call sync
+        call credit
         jmp 0f803h
 garden: call 27fh
         jmp sync
@@ -1437,7 +1455,9 @@ ${PRINT}${PRINT_C}`,
                 "27": "27 28 29 2a 2b 2c 2d 2e 2f", // enemies, bullets
                 "30": range(0x30, 0x3d),
                 "46": "46",
-                "47": "2a 1c 1c 06 17 17 14 10", // the helicopter
+                "3E": "16 17 15 30 5e 30", // a skull
+                "47": "2a 1c 1c 16 4f 4f 15 10", // the helicopter: windows
+                "5A": "1b 13 07 4f", // a fuel dump on wheels
                 "50": "5c 58 2f", // crossbones
                 "55": "23", // the ground
                 "5F": "4c",
@@ -1454,7 +1474,8 @@ ${PRINT}${PRINT_C}`,
                 0x03db, 0x03dd, 0x03df, 0x03e4, 0x03e6, 0x03e8, 0x03ea, 0x03ec, 0x03f9, 0x0424, 0x044d, 0x0450, 0x0452,
                 0x0458, 0x045a, 0x045c, 0x053c, 0x0573, 0x0578, 0x057d,
             ],
-            extra: `${VECTORS}
+            shift: 3,
+            extra: `${VECTORS}${credit(28, 9)}
 CELLS   equ 6a00h
 init:   lxi sp, 76cdh
         call vectors
@@ -1465,7 +1486,9 @@ init:   lxi sp, 76cdh
 ; what was at 0003-0013, where the vectors are
         lxi h, 6efh
         call print
-        call wait
+        call sync
+        call credit
+        call 0f803h
         mvi a, 5
         sta 0a64h
         sta 5cch
@@ -1591,7 +1614,8 @@ ${PRINT}${PRINT_C}`,
             bank1: { "01": "56 00 49 00 44 00 45 00 4f 00 00 00 50 00 4c 00" }, // VIDEO POOL
             draws: [0x0092, 0x00a5, 0x0125, 0x0138, 0x01a9, 0x0304, 0x0342, 0x0345, 0x04ab, 0x05a0, 0x05ae],
             sound: { slice: 1, gap: 1, turns: 1 },
-            extra: `${VECTORS}
+            shift: 4,
+            extra: `${VECTORS}${credit(28, 9)}
 init:   lxi sp, 76cdh
         call vectors
         mvi a, 80h
@@ -1607,6 +1631,9 @@ init:   lxi sp, 76cdh
         jmp 13h
 text:   call print
         jmp sync
+front:  call sync
+        call credit
+        jmp 0f803h
 wait:   call sync
         jmp 0f803h
 ; the hidden screen comes out from under the curtain
@@ -1643,6 +1670,7 @@ point:  push h
         mvi a, 80h
         sta 0c001h
         mov a, l
+        adi INDENT
         sta 0c000h
         mov a, h
         sta 0c000h
@@ -1689,7 +1717,7 @@ ${PRINT}${PRINT_C}`,
         },
         manual: [
             { address: 0x0000, was: "CD 80 08", now: "C3 init", note: "без загрузки шрифта в плату" },
-            { address: 0x0019, was: "CD 03 F8", now: "CD wait", note: "экран готов, ждать клавишу" },
+            { address: 0x0019, was: "CD 03 F8", now: "CD front", note: "экран готов, ждать клавишу" },
             ...[0x00d7, 0x00e1, 0x016d, 0x04d5, 0x04e9, 0x052c].map((address) => ({
                 address,
                 was: "CD 18 F8",
@@ -2092,8 +2120,7 @@ thud:   lxi h, 20200
                 "02": "17", // the ground
                 "04": "1d 17 17 17 3c", // a missile
                 "09": "2a 2a 2a 2a 2a 2a 2e", // a bomb, wreckage, a bullet
-                "11": "2d 2d 2d", // the rotor
-                "16": "2d 2d",
+                "10": "10 2d 2d 2d 2d 2b 2d 2d 2d 02 03 14 16 17 17 4f 00 15 00 02 07 13 01", // the helicopter
                 "33": "17",
                 "34": "09 00 09 00 2a 2a 2a", // a man stands and jumps, a hit
                 "41": "2e",
@@ -2110,7 +2137,8 @@ thud:   lxi h, 20200
                 0x2023, 0x205e, 0x20b2, 0x20c0, 0x20d8, 0x2111, 0x211f, 0x2152, 0x2180, 0x2186, 0x2194, 0x21c2,
             ],
             sound: { slice: 60, gap: 300, turns: 1 },
-            extra: `${VECTORS}
+            shift: 4,
+            extra: `${VECTORS}${credit(20, 5)}
 init:   lxi sp, 76cdh
         call vectors
         mvi a, BANK0
@@ -2120,7 +2148,8 @@ init:   lxi sp, 76cdh
         jmp 1160h
 text:   lxi h, 78bah
         mvi a, PLAIN
-        jmp setbank
+        call setbank
+        jmp credit
 title:  mvi a, 80h
         sta SHADOW
         call 11c9h
@@ -2255,8 +2284,19 @@ ${PRINT}`,
                 "67": "5c 2d 2d 2f",
             },
             bank1: {
+                "01": "1b 16 15 1b 1b 17 1b 17 17 1b 1b 07 17 1b", // the tank looks up and down: tracks, a turret
+                "0F": "1c 16 15 14", // to the right
+                "13": "13 1b",
+                "15": "1c 07 13 03",
+                "19": "14 16 15 1c", // to the left
+                "1F": "03 07 13 1c",
                 "1D": "2a 2e", // an explosion
                 "23": "2a 2e",
+                "25": "5c 1b 1b 2f", // a compass
+                "2B": "2f 1b 1b 5c",
+                "41": "1b 13 07 15 16 1c", // frames and lamps
+                "52": "13 4f 07", // a house
+                "58": "11 48 06",
                 "30": "30 31 32 33 34 35 36 37 38 39 3a 2d",
                 "4A": "2e",
                 "4D": "4f 2d", // a key
@@ -2266,7 +2306,8 @@ ${PRINT}`,
             },
             draws: [0x1b28, 0x2177, 0x217d, 0x2193, 0x2196, 0x219c, 0x219f, 0x22b2, 0x22b5],
             sound: { slice: 40, gap: 1200, turns: 6 },
-            extra: `${VECTORS}
+            shift: 5,
+            extra: `${VECTORS}${credit(4, 24)}
 init:   lxi sp, 76cdh
         call vectors
         mvi a, 0c3h
@@ -2301,7 +2342,8 @@ tick:   lda playing
 beat:   call slice
         jmp tick
 begin:  call 2125h
-        jmp sync
+        call sync
+        jmp credit
 ; the end of 1BF9, the address of a cell: the map lay after the screen, at 8000
 place:  mov a, l
         sui 0a9h
@@ -2397,6 +2439,7 @@ ${PRINT}`,
         },
         manual: [
             DROP_LOADER,
+            { address: 0x1668, was: "01", now: "00", note: "лишний знак в подсказке" },
             ...[0x193f, 0x1aeb, 0x1dcd, 0x2249, 0x22d3, 0x22e0].map((address) => ({
                 address,
                 was: "F3",

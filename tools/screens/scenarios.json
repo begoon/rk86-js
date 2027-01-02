@@ -1640,6 +1640,24 @@
         "starrysky.rk": {
             "input": "*4100,!,*12200,!,Space:150,*2700,!,ArrowRight:400,*300,Space:100,*50,!"
         },
+        "almaz.rk": {
+            "input": "*4600,!,Space,*2500,!,ArrowLeft:400,*100,!"
+        },
+        "scorpion.rk": {
+            "input": "*4100,!,Digit1,*2000,!,ArrowDown,*3000,!"
+        },
+        "nlo.rk": {
+            "input": "*4100,!,Space,*6000,!,ArrowRight:600,*2000,!"
+        },
+        "lovushka.rk": {
+            "input": "*5500,!,Space,*5000,!,F4,*2000,!"
+        },
+        "kamnehav.rk": {
+            "input": "*4100,Digit1,*400,Digit1,*6000,!,ArrowDown:300,*15000,!"
+        },
+        "borodino.rk": {
+            "input": "*4100,Space,*75000,!,*20000,Digit2,*3000,Digit3,*3000,Digit1,*3000,Digit4,*3000,Digit1,*3000,Digit5,*5000,!,*14000,F4,*500,KeyK,Digit4,KeyN,KeyZ,Enter,*6000,!"
+        },
         "jokey.rk": {
             "input": "*4100,!,Space:150,*3400,!,ArrowUp:200,*300,!,*4700,!"
         },

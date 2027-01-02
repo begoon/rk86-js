@@ -64,8 +64,8 @@ rndhl:  call rnd
 trail:
 `;
 
-// «Каратэ» plays real notes: both bytes of the timer's counter, the periods in ticks.
-const KARATE = `
+// Real notes: both bytes of the timer's counter, the periods in ticks.
+const NOTE = `
 ; DE = period in ticks, BC = length in 16 ticks
 CYCLE   equ 131         ; ticks of a period outside its two loops
 note:   push h
@@ -161,6 +161,16 @@ shift1: mov a, h
         jnz shift1
         pop b
         ret
+`;
+
+const NOTE_DATA = `
+part:   db 0
+sum:    db 0
+half1:  dw 0
+half2:  dw 0
+`;
+
+const KARATE = `${NOTE}
 ; HL turns of 24 ticks
 silent: dcx h
         mov a, h
@@ -236,11 +246,7 @@ shot1:  push d
         jc shot1
         pop b
         ret
-part:   db 0
-sum:    db 0
-half1:  dw 0
-half2:  dw 0
-`;
+${NOTE_DATA}`;
 
 // «Голубые береты» start again after every attempt without clearing the stack, and
 // after a few dozen attempts it reached the variables of the monitor.
@@ -322,6 +328,92 @@ sweep7: di
         ret
 `;
 
+// «Бородино»: the troops were card suits of the second character set, which the RK doesn't have.
+const BORODINO = `${NOTE}
+; D = the low byte of the period, E = the high one
+tune:   mov a, d
+        mov d, e
+        mov e, a
+        lxi b, 18432
+        jmp note
+; B random moves of the speaker: the timer got a random period as often
+noise:  call 1003h
+        mov a, l
+        rrc
+        jc noise1
+        di
+        jmp noise2
+noise1: ei
+noise2: dcr b
+        jnz noise
+        di
+        ret
+; the timer hummed while a regiment was moved, L = its number
+hum:    mov a, l
+        rlc
+        rlc
+        ani 3
+        adi 8
+        jmp blipa
+; the table of the soldiers, four bytes each, with the symbols of the RK
+units:  mvi a, 0ffh     ; the orders are in Russian
+        sta 7606h
+        call 1a9eh
+        lxi h, 100h
+units1: mov a, m
+        cpi 0feh
+        rz
+        sui 10h
+        cpi 6
+        jnc units2
+        push h
+        lxi h, symbols
+        add l
+        mov l, a
+        mov a, h
+        aci 0
+        mov h, a
+        mov a, m
+        pop h
+        mov m, a
+units2: inx h
+        inx h
+        inx h
+        inx h
+        jmp units1
+; was CALL F812: on the RK it says yes after 21 polls, a second here. Only the keys
+; the battle knows: F2, F3, F4 and TAB
+status: call 0f81bh
+        sta order
+        cpi 9
+        jz status1
+        dcr a
+        cpi 3
+        jc status1
+        xra a
+        ret
+status1: mvi a, 0ffh
+        ret
+; was CALL F803
+ordered: call 0f81bh
+        inr a
+        jnz ordered
+        lda order
+        ret
+order:  db 0
+symbols: db 0eh, 1dh, 2bh, 23h, 26h, 58h
+${BLIP}${NOTE_DATA}`;
+
+const TROOPS: [addresses: number[], was: number, now: number][] = [
+    [[0x1e4f, 0x1efd, 0x2900, 0x1998], 0x10, 0x0e],
+    [[0x1e55, 0x1ef2, 0x19a4], 0x11, 0x1d],
+    [[0x1e5b, 0x1ed4, 0x1ef7, 0x1f14, 0x1f23, 0x2b75, 0x19b0], 0x12, 0x2b],
+    [[0x1e61, 0x1ed9, 0x1efa, 0x1f26, 0x2b7a, 0x19ca], 0x13, 0x23],
+    [[0x1e6d, 0x1ede, 0x1eec, 0x1f1a, 0x19d8], 0x14, 0x26],
+    [[0x1e67, 0x1ee3, 0x1eef, 0x1f1d, 0x19bd], 0x15, 0x58],
+];
+
+const NO_F5 = "Ф4 вместо Ф5, которой на РК нет";
 const GATE_ON = "звук включить";
 const GATE_OFF = "звук выключить";
 const NO_TIMER = "таймер не нужен";
@@ -335,6 +427,8 @@ const out = (on: number[], off: number[], timer: number[]): ManualPatch[] => [
     ...off.map((address) => ({ address, was: "D3 C2", now: "F3 00", note: GATE_OFF })),
     ...timer.map((address) => ({ address, was: "D3 DA", now: "00 00", note: NO_TIMER })),
 ];
+
+const hex = (value: number): string => value.toString(16).toUpperCase().padStart(2, "0");
 
 export const GAMES: MikroshaGame[] = [
     {
@@ -1040,4 +1134,125 @@ step:   push d
         ],
     },
     { name: "jokey" },
+    { name: "almaz" },
+    { name: "scorpion" },
+    {
+        name: "nlo",
+        // every lost attempt and every new field left a few bytes on the stack
+        extra: `
+field:  lxi sp, 76cfh
+        lxi h, 78cfh
+        jmp 44eh
+`,
+        manual: [
+            { address: 0x044b, was: "21 CF 78", now: "C3 field", note: RESET },
+            { address: 0x0530, was: "FE 04", now: "FE 03", note: NO_F5 },
+            { address: 0x02e8, was: "46 35", now: "46 34", note: NO_F5 },
+        ],
+    },
+    {
+        name: "lovushka",
+        manual: [{ address: 0x0570, was: "7F", now: "27", note: "знак «Ъ», которого нет в шрифте" }],
+    },
+    {
+        name: "kamnehav",
+        // The man went off the screen: up, into the variables of the monitor, and down, where the RK has its ports.
+        extra: `
+bounds: mov a, h
+        cpi 77h
+        jc bounds1
+        cpi 7fh
+        jc 3346h
+        jnz stop
+        mov a, l
+        cpi 0f4h
+        jc 3346h
+stop:   mvi a, 2
+        ret
+; the top: fresh air, and the end when the stone eater is caught
+bounds1: call 3336h
+        push psw
+        mov a, h
+        cpi 76h
+        jnz bounds2
+        mov a, l
+        cpi 0d0h
+        jc bounds2
+        pop psw
+        ret
+bounds2: pop psw
+        jmp stop
+`,
+        manual: [{ address: 0x3330, was: "7C FE 77", now: "C3 bounds", note: "человек не выходит за экран" }],
+    },
+    {
+        name: "borodino",
+        extra: BORODINO,
+        manual: [
+            {
+                address: 0x13f8,
+                was: "3E B6 32 03 D8 21 02 D8 72 73 3A 02 C0 F6 06 32 02 C0 01 00 30 0B 78 B1 C2 0D 14 3A 02 C0 E6 F9 32 02 C0",
+                now: "CD tune C3 1B 14 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+                note: "нота мелодии",
+            },
+            {
+                address: 0x1d99,
+                was: "3A 02 C0 F6 06 32 02 C0 CD 03 10 7C E6 07 C6 00 67 3E B6 32 03 D8 7D 32 02 D8 7C 32 02 D8 05 C2 A1 1D 3A 02 C0 E6 F9 32 02 C0",
+                now: "CD noise C3 C3 1D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+                note: "шум взрыва",
+            },
+            {
+                address: 0x2ae5,
+                was: "3A 02 C0 F6 06 32 02 C0 CD 03 10 7C E6 03 67 3E B6 32 03 D8 7D 32 02 D8 7C 32 02 D8 05 C2 ED 2A 3A 02 C0 E6 F9 32 02 C0",
+                now: "CD noise C3 0D 2B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+                note: "шум выстрела",
+            },
+            {
+                address: 0x2853,
+                was: "3A 02 C0 F6 06 32 02 C0",
+                now: "00 00 00 00 00 00 00 00",
+                note: "гудок боя, здесь он короткий",
+            },
+            { address: 0x285c, was: "CD D0 1D", now: "CD hum", note: "гудок боя" },
+            { address: 0x2872, was: "3A 02 C0 E6 F9 32 02 C0", now: "00 00 00 00 00 00 00 00", note: "гудок боя" },
+            { address: 0x1ebd, was: "CD D0 1D", now: "00 00 00", note: "гудок боя" },
+            { address: 0x2c03, was: "CD D0 1D", now: "00 00 00", note: "гудок боя" },
+            { address: 0x1ad0, was: "CD 12 F8", now: "CD status", note: "нажата ли клавиша" },
+            { address: 0x1ad6, was: "CD 03 F8", now: "CD ordered", note: "какая клавиша нажата" },
+            { address: 0x280c, was: "CD 9E 1A", now: "CD units", note: "знаки РК вместо второго набора символов" },
+            {
+                address: 0x3178,
+                was: "6B 61 72 74 6F 7E 6E 79 68 20 6D 61 73 74 65 6A 20 69 20 64 72 75 67 69 65 20 73 69 6D 77 6F 6C 79 20 69 7A 20 77 74 6F 72 6F 67 6F 20 6E 61 62 6F 72 61",
+                now: "72 61 64 69 6F 2D 38 36 72 6B 20 3A 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20",
+                note: "правила: какой знак у войск",
+            },
+            {
+                address: 0x31ae,
+                was: "6B 6F 6D 70 78 60 74 65 72 61 20 3A",
+                now: "20 20 20 20 20 20 20 20 20 20 20 20",
+                note: "правила: какой знак у войск",
+            },
+            { address: 0x31d7, was: "7E 65 72 77 69", now: "2B 20 20 20 20", note: "правила: какой знак у войск" },
+            { address: 0x31f9, was: "70 69 6B 69", now: "23 20 20 20", note: "правила: какой знак у войск" },
+            { address: 0x326a, was: "62 75 62 69", now: "58 20 20 20", note: "правила: какой знак у войск" },
+            {
+                address: 0x328b,
+                was: "6B 72 65 73 74 69",
+                now: "26 20 20 20 20 20",
+                note: "правила: какой знак у войск",
+            },
+            { address: 0x1afa, was: "FE 04", now: "FE 03", note: NO_F5 },
+            { address: 0x2db6, was: "46 33", now: "46 34", note: "правила: русские — Ф4, французы — Ф3" },
+            { address: 0x2dc7, was: "46 35", now: "46 33", note: "правила: русские — Ф4, французы — Ф3" },
+            { address: 0x3d94, was: "46 35", now: "46 34", note: NO_F5 },
+            ...TROOPS.flatMap(([addresses, was, now]) =>
+                addresses.map((address) => ({
+                    address: address + 1,
+                    was: hex(was),
+                    now: hex(now),
+                    note: "знаки РК вместо второго набора символов",
+                })),
+            ),
+        ],
+    },
 ];

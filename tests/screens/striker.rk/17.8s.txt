@@ -1,28 +1,28 @@
-screen 78x37 char_height 8 underline 7 transparent 0 base 6BDC cursor 255,255 color color1 ready 1
+screen 78x37 char_height 8 underline 7 transparent 0 base 6BD8 cursor 255,255 color color1 ready 1
 
 
 
-                             ███
+                                 ███
 
 
-                      ▛▀▖ ▞▗▀▚▝▖ ▞▀▖
-                      ▙▄▘▐ ▐   ▐ ▚▄
-                      ▌ ▌▝▖▐ ▗ ▞ ▖ ▌
-                      ▀▀  ▝ ▀▘▝  ▝▀
+                          ▛▀▖ ▞▗▀▚▝▖ ▞▀▖
+                          ▙▄▘▐ ▐   ▐ ▚▄
+                          ▌ ▌▝▖▐ ▗ ▞ ▖ ▌
+                          ▀▀  ▝ ▀▘▝  ▝▀
 
-                    ▗▀▗▚▐▖▟▐▀▖▞▖▙▐▐▐
-                    ▝▄▝▞▐▝▐▐▀ ▛▌▌▜ ▌
+                        ▗▀▗▚▐▖▟▐▀▖▞▖▙▐▐▐
+                        ▝▄▝▞▐▝▐▐▀ ▛▌▌▜ ▌
 
-                          PRESENT
+                              PRESENT
 
-                        COLOR GAME
+                            COLOR GAME
 
 
-     АВТОР ПРОГРАММЫ : ПРОКУДИН ДМИТРИЙ ВИКТОРОВИЧ.
+         АВТОР ПРОГРАММЫ : ПРОКУДИН ДМИТРИЙ ВИКТОРОВИЧ.
+         ПЕРЕНОС НА РК: ДЕМИН А., 2027
+                  20.07.91.     PRESS ANY KEY
 
-              20.07.91.     PRESS ANY KEY
-
-                          РЯЗАНЬ
+                              РЯЗАНЬ
 
 
 
