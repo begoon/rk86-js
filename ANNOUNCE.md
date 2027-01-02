@@ -192,8 +192,7 @@ Read all four threads and check that the message appears once and its links work
 
 ## Waiting to be announced
 
-Nothing as of 2027-01-02. The demo `gray.rk` is not in the encyclopedia: Alexander
-has not asked for it.
+Nothing as of 2027-01-02.
 
 ## Log
 
@@ -203,6 +202,7 @@ forum joined them.
 
 | Date       | What                                                                                                                       | nedopc.org messages                                                                                                                      | zx-pk.ru messages                                                                                                                            |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-02 | 4 demos: Интро, Интро 3D, 3D-пончик, Оттенки серого                                                                        | no message                                                                                                                               | no message                                                                                                                                   |
 | 2027-01-02 | 6 games from «Микроша» (Скорпион, Алмаз, НЛО, Камнехавчик, Ловушка, Бородино), author of Bank, 14 redrawn pictures on Habr | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187568#p187568), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187569#p187569) | [36940](https://zx-pk.ru/showthread.php?p=1234323#post1234323), [10161](https://zx-pk.ru/showthread.php?p=1234316#post1234316)               |
 | 2027-01-01 | 12 games from «Микроша» (Castle … Кубики с картинками)                                                                     | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187544#p187544), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187545#p187545) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279), [10161](https://zx-pk.ru/showthread.php?p=1234293#post1234293)               |
 | 2027-01-01 | 10 games from «Микроша» and «Партнёр»                                                                                      | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187542#p187542), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187543#p187543) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279) (7 of the 10), [10161](https://zx-pk.ru/showthread.php?p=1234286#post1234286) |
