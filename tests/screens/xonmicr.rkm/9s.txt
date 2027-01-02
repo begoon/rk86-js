@@ -2,12 +2,12 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 31,27 col
 
 
 
-                      X  █ █  █   █ ██  █   █    █ █  X
                       X   █   █   █ █ █ █   █     █   X
                       X  █ █  █   █ █  ██   █    █ █  X
                       X █   █  ███  █   █  ███  █   █ X
                       X                               X
                       XXXXXXXX * M I C R O N * XXXXXXXX
+
 
 
                        ЖЕЛАЕТЕ УПРОЩЕННЫЙ ВАРИАНТ(Д/Н)?N

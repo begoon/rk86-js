@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 9,26 color mono ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 11,26 color mono ready 1
 
 
 
@@ -25,7 +25,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 9,26 colo
          !.+------+   +---------+.!     !.+---------+   +------+.!
          !.+--------------------+.+-----+.+--------------------+.!
          ! . . . . . . . . . . . . . . . . . . . . . . . . . . . !
-         +
+         +-
 
 
 

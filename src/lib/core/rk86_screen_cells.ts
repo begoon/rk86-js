@@ -69,6 +69,21 @@ export interface DmaState {
     reload_size: number;
 }
 
+// Where the VG75 is in a frame: it has asked for the first `bytes` bytes of
+// row `row`.
+export interface FramePosition {
+    row: number;
+    bytes: number;
+}
+
+// A CPU write to the DMA while the frame was being fetched: from `at` on
+// the DMA goes on from `dma`. With `enabled` false channel 2 is off.
+export interface DmaChange {
+    at: FramePosition;
+    dma: DmaState;
+    enabled: boolean;
+}
+
 // The DMA as the CPU has left it: the channel 2 block at
 // screen.video_memory_base, screen.dma_offset bytes in, and channel 3.
 // Before the DMA is programmed the block is just the screen.
@@ -109,17 +124,46 @@ export function live_dma(machine: Machine): DmaState {
 //            row/screen, so the next row/frame starts right after the
 //            code. A code in the last column doesn't stop the row
 //            (Emu80).
-// `build = false` only advances the DMA (no cells are allocated).
-export function decode_frame(machine: Machine, dma: DmaState, build = true): DecodedFrame {
+// `changes` are the CPU's writes to the DMA during the frame, in order: each
+// takes effect at its place, even in the middle of a row, as on the
+// hardware. If the VG75 asks for a byte while channel 2 is off (DMA
+// underrun), that row and the rest of the frame are blank and no more
+// bytes are fetched until the next frame.
+// `build = false` only advances the DMA (no cells are allocated), and
+// `until` stops it at that place of the frame.
+export function decode_frame(
+    machine: Machine,
+    dma: DmaState,
+    build = true,
+    changes: DmaChange[] = [],
+    until?: FramePosition,
+): DecodedFrame {
     const { screen, memory } = machine;
     const width = screen.width;
     let { base, size, offset } = dma;
     const transparent = screen.transparent_attr;
+    let { reload_base, reload_size } = dma;
+    let enabled = true;
+    let underrun = false;
+    let next_change = 0;
+    const apply = (change: DmaChange): void => {
+        ({ base, size, offset, reload_base, reload_size } = change.dma);
+        enabled = change.enabled;
+    };
     const fetch = (): number => {
+        for (; next_change < changes.length; ++next_change) {
+            const { at } = changes[next_change];
+            if (at.row > y || (at.row === y && at.bytes > fetched)) break;
+            apply(changes[next_change]);
+        }
+        if (!enabled) {
+            underrun = true;
+            return 0;
+        }
         if (offset >= size) {
             // Terminal count: autoload reloads channel 2 from channel 3.
-            base = dma.reload_base;
-            size = dma.reload_size;
+            base = reload_base;
+            size = reload_size;
             offset = 0;
         }
         const value = memory.read_raw((base + offset) & 0xffff);
@@ -139,7 +183,9 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
     const rows: ScreenCell[][] = [];
     const row_bytes: number[] = [];
     let fetched = 0;
-    for (let y = 0; y < screen.height; ++y) {
+    let y = 0;
+    for (; y < screen.height; ++y) {
+        if (until && y > until.row) break;
         stop &= ~1;
         blanked &= ~1;
         fetched = 0;
@@ -148,7 +194,8 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
             let ch = 0;
             let isFA = false;
             let code = 0;
-            if (!stop) {
+            if (until && y === until.row && fetched >= until.bytes) break;
+            if (!stop && !underrun) {
                 const raw = fetch();
                 if (raw >= 0xf0) {
                     stop = vg75_stops_dma(raw) ? (raw & 0x03) : 0;
@@ -188,15 +235,21 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
                 : { ch, attrs: latchedAttrs, blink, isFA, code };
         }
         row_bytes.push(fetched);
-        if (build) rows.push(cells);
+        if (build) rows.push(underrun ? blank_row(width) : cells);
     }
+    // The ones after the last fetch: the next frame starts from them.
+    for (; next_change < changes.length; ++next_change) apply(changes[next_change]);
     return { rows, row_bytes, end_offset: offset, end_base: base, end_size: size };
+}
+
+function blank_row(width: number): ScreenCell[] {
+    return Array.from({ length: width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false, code: 0 }));
 }
 
 // The frame currently on screen: fetched from the DMA state recorded when
 // it started (screen.frame_dma, see Screen.tick_frame), against memory as
-// it is now. DMA writes the CPU makes during the frame take effect from
-// the next one, as on the hardware. Shared by the canvas renderer, the
+// it is now, with the CPU's DMA writes during the frame (screen.dma_changes)
+// at their places. Shared by the canvas renderer, the
 // terminal and the screenshot tests' text dumps, so all see the same
 // screen content. Colour offset, blink phase and reverse/underline
 // painting are the renderer's business. All cells are blank while the
@@ -204,9 +257,7 @@ export function decode_frame(machine: Machine, dma: DmaState, build = true): Dec
 export function decode_screen(machine: Machine): ScreenCell[][] {
     const { screen } = machine;
     if (screen.display_off) {
-        return Array.from({ length: screen.height }, () =>
-            Array.from({ length: screen.width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false, code: 0 })),
-        );
+        return Array.from({ length: screen.height }, () => blank_row(screen.width));
     }
-    return decode_frame(machine, screen.frame_dma).rows;
+    return decode_frame(machine, screen.frame_dma, true, screen.dma_changes).rows;
 }

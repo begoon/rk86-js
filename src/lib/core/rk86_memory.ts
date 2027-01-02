@@ -263,6 +263,7 @@ export class Memory {
 
     export() {
         const h16 = (n: number) => "0x" + hex16(n);
+        const next_frame = this.machine.screen.next_frame_dma();
         return {
             vg75_c001_00_cmd: this.vg75_c001_00_cmd,
             video_screen_size_x_buf: this.video_screen_size_x_buf,
@@ -276,8 +277,8 @@ export class Memory {
             tape_8002_as_output: this.tape_8002_as_output,
             video_memory_base_buf: h16(this.video_memory_base_buf),
             video_memory_size_buf: h16(this.video_memory_size_buf),
-            video_memory_base: h16(this.video_memory_base),
-            video_memory_size: h16(this.video_memory_size),
+            video_memory_base: h16(next_frame?.base ?? this.video_memory_base),
+            video_memory_size: h16(next_frame?.size ?? this.video_memory_size),
             dma_reload_base: h16(this.dma_reload_base),
             dma_reload_size: h16(this.dma_reload_size),
             dma_mode: this.dma_mode_value,
@@ -436,6 +437,7 @@ export class Memory {
         this.vg75_c001_00_cmd = 0;
         this.vg75_c001_80_cmd = 0;
         this.vg75_c001_60_cmd = 0;
+        if (byte >> 5 !== 7) screen.start_counters();
         switch (byte >> 5) {
             case 0: // Reset: the picture is off, SCN1-SCN4 follow.
                 screen.display_off = true;
@@ -457,8 +459,10 @@ export class Memory {
             case 4: // Load cursor: X and Y follow.
                 this.vg75_c001_80_cmd = 1;
                 break;
-            // 5, 6 — interrupt enable/disable, 7 — preset counters: no effect
-            // here.
+            case 7: // Preset counters: back to the top of the frame.
+                screen.stop_counters();
+                break;
+            // 5, 6 — interrupt enable/disable: no effect here.
         }
     }
 
@@ -562,7 +566,8 @@ export class Memory {
             // Старшие 2 бита SCN2 — V (VRTC rows count - 1). У РК86
             // монитор пишет 1 → 2 строки VRTC. Нужно для расчёта
             // FramePeriod (см. screen.frame_period_ms).
-            this.machine.screen.vrtc_rows = ((byte >> 6) & 0x03) + 1;
+            const vrtc_rows = ((byte >> 6) & 0x03) + 1;
+            this.machine.screen.change_timing(() => (this.machine.screen.vrtc_rows = vrtc_rows));
             this.vg75_c001_00_cmd += 1;
             return;
         }
@@ -572,7 +577,7 @@ export class Memory {
             // high nibble = underline scan line (0-based). Standard RK86
             // monitor sets 0x99 → 10 lines, underline at line 9. Programs
             // that want gap-less line graphics drop to 0x07/0x77 → 8.
-            this.machine.screen.set_char_height((byte & 0x0f) + 1);
+            this.machine.screen.change_timing(() => this.machine.screen.set_char_height((byte & 0x0f) + 1));
             this.machine.screen.underline_scanline = (byte >> 4) & 0x0f;
             this.vg75_c001_00_cmd += 1;
             return;
@@ -580,11 +585,6 @@ export class Memory {
 
         if (this.vg75_c001_00_cmd === 4) {
             this.vg75_c001_00_cmd = 0;
-            if (this.video_screen_size_x_buf && this.video_screen_size_y_buf) {
-                this.video_screen_size_x = this.video_screen_size_x_buf;
-                this.video_screen_size_y = this.video_screen_size_y_buf;
-                this.machine.screen.set_geometry(this.video_screen_size_x, this.video_screen_size_y);
-            }
             // Byte 4 bit 6 = F (Field Attribute mode). 0 = transparent
             // (FA byte's cell shows a FIFO char), 1 = visible (FA cell is
             // blanked). Per Intel 8275 datasheet.
@@ -594,7 +594,13 @@ export class Memory {
             // Младшие 4 бита SCN4 — H (HRTC char count): фактическое
             // число «горизонтально-обратных» символов = ((v & 0x0F) + 1)
             // × 2. У РК86 = 12. Нужно для расчёта FramePeriod.
-            this.machine.screen.hrtc_chars = ((byte & 0x0f) + 1) * 2;
+            this.machine.screen.change_timing(() => {
+                this.machine.screen.hrtc_chars = ((byte & 0x0f) + 1) * 2;
+                if (!this.video_screen_size_x_buf || !this.video_screen_size_y_buf) return;
+                this.video_screen_size_x = this.video_screen_size_x_buf;
+                this.video_screen_size_y = this.video_screen_size_y_buf;
+                this.machine.screen.set_geometry(this.video_screen_size_x, this.video_screen_size_y);
+            });
         }
     }
 
@@ -610,6 +616,7 @@ export class Memory {
             // Any mode write also resets the low/high byte flip-flop.
             this.dma_mode_value = byte;
             this.ik57_ff = 0;
+            this.machine.screen.dma_programmed();
         }
 
         if (register === VT57_MODE && byte === 0x80) {
@@ -681,6 +688,12 @@ export class Memory {
                 this.video_memory_size_buf = byte;
                 this.ik57_ff = 1;
             } else {
+                // Only the counter changes: the address goes on from where it was.
+                const { screen } = this.machine;
+                if (screen.dma_offset) {
+                    this.video_memory_base = (this.video_memory_base + screen.dma_offset) & 0xffff;
+                    screen.set_video_memory(this.video_memory_base);
+                }
                 this.video_memory_size = ((this.video_memory_size_buf | (byte << 8)) & 0x3fff) + 1;
                 this.video_memory_size_buf = this.video_memory_size;
                 if (autoload) this.dma_reload_size = this.video_memory_size;
@@ -697,6 +710,7 @@ export class Memory {
             if (this.ik57_ff === 0) this.dma_reload_base = (this.dma_reload_base & 0xff00) | byte;
             else this.dma_reload_base = (this.dma_reload_base & 0x00ff) | (byte << 8);
             this.ik57_ff ^= 1;
+            this.machine.screen.dma_programmed();
             return;
         }
 
@@ -704,6 +718,7 @@ export class Memory {
             if (this.ik57_ff === 0) this.dma_reload_size_buf = byte;
             else this.dma_reload_size = ((this.dma_reload_size_buf | (byte << 8)) & 0x3fff) + 1;
             this.ik57_ff ^= 1;
+            this.machine.screen.dma_programmed();
         }
     }
 

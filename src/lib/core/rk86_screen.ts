@@ -2,7 +2,7 @@ import { DEFAULT_COLOR_MODE, type ColorMode } from "./rk86_colors.js";
 import { fromHex, hex16 } from "./hex.js";
 import type { Machine } from "./rk86_machine.js";
 import type { Renderer } from "./rk86_renderer_interface.js";
-import { decode_frame, live_dma, type DmaState } from "./rk86_screen_cells.js";
+import { decode_frame, live_dma, type DmaChange, type DmaState, type FramePosition } from "./rk86_screen_cells.js";
 
 export interface ScreenSnapshot {
     scale_x: number;
@@ -115,6 +115,8 @@ export class Screen {
     // The DMA as it was when the frame on screen started: decode_screen()
     // fetches the frame from it. Recorded at every frame boundary.
     frame_dma: DmaState = { base: 0, size: 0, offset: 0, reload_base: 0, reload_size: 0 };
+    // The CPU's writes to the DMA since that frame started.
+    dma_changes: DmaChange[] = [];
     // VG75 status bit IR (20h): set at the start of every vertical
     // retrace, cleared by reading the status register (read_status()), as
     // on the i8275 and in Emu80. Programs that wait for it to reprogram the
@@ -156,6 +158,7 @@ export class Screen {
 
     export(): ScreenSnapshot {
         const h16 = (n: number) => "0x" + hex16(n);
+        const next_frame = this.next_frame_dma();
         return {
             scale_x: this.scale_x,
             scale_y: this.scale_y,
@@ -164,12 +167,12 @@ export class Screen {
             cursor_state: this.cursor_state ? 1 : 0,
             cursor_x: this.cursor_x,
             cursor_y: this.cursor_y,
-            video_memory_base: h16(this.video_memory_base),
+            video_memory_base: h16(next_frame?.base ?? this.video_memory_base),
             video_memory_size: h16(this.video_memory_size),
             light_pen_x: this.light_pen_x,
             light_pen_y: this.light_pen_y,
             light_pen_active: this.light_pen_active,
-            dma_offset: this.dma_offset,
+            dma_offset: next_frame?.offset ?? this.dma_offset,
             ...(this.display_off ? { display_off: 1 } : {}),
             ...(this.burst_count !== 8 || this.burst_space !== 7
                 ? { burst: { count: this.burst_count, space: this.burst_space } }
@@ -206,6 +209,7 @@ export class Screen {
         // would; the snapshot's frame position is put back after it.
         this.set_video_memory(this.video_memory_base);
         this.dma_offset = this.imported_dma_offset;
+        this.counters_stopped = false;
         this.restart_frame(-1);
     }
 
@@ -275,8 +279,7 @@ export class Screen {
     // Runs the VG75 frame clock up to `total_ticks`. Every frame of
     // frame_period_ms() has two events:
     //   - the start of the vertical retrace: the frame's DMA fetches are
-    //     over, so the live DMA moves to where they ended (unless the CPU
-    //     reprogrammed channel 2 during the frame), and IR is set;
+    //     over, so the live DMA moves to where they ended, and IR is set;
     //   - the end of the retrace, the next frame's start: the live DMA,
     //     with whatever the CPU wrote during the retrace, becomes
     //     frame_dma.
@@ -289,9 +292,8 @@ export class Screen {
     private frame_ticks = -1;
     // The current frame's retrace has started.
     private in_vrtc = false;
-    // The CPU wrote channel 2 during the current frame's display.
-    private dma_reprogrammed = false;
     tick_frame(total_ticks: number, ticks_per_ms: number = this.machine.runner.TICKS_PER_WALL_MS): void {
+        if (this.counters_stopped) return;
         // The VG75 scans (and sets IR) as soon as it is programmed, before
         // the DMA is: the monitor waits for IR before programming the DMA.
         if (this.last_width === -1 || this.frame_ticks < 0 || total_ticks < this.frame_ticks) {
@@ -304,7 +306,7 @@ export class Screen {
         for (;;) {
             if (!this.in_vrtc) {
                 if (total_ticks < this.frame_ticks + vrtc_start) break;
-                if (this.ready && !this.dma_reprogrammed) this.end_frame_fetches();
+                if (this.ready) this.advance_dma();
                 this.in_vrtc = true;
                 this.ir = true;
                 if (this.charset_inte) this.charset = this.inte;
@@ -312,8 +314,7 @@ export class Screen {
             if (total_ticks < this.frame_ticks + period) break;
             this.frame_ticks += period;
             this.in_vrtc = false;
-            this.dma_reprogrammed = false;
-            this.frame_dma = live_dma(this.machine);
+            this.start_frame_fetches();
             // A long gap (paused machine, huge batch) is not replayed.
             if (++frames === 8) {
                 this.restart_frame(total_ticks);
@@ -322,10 +323,11 @@ export class Screen {
         }
     }
 
-    // The DMA has fetched the frame on screen: it is where that ended, in
-    // the block channel 2 has reloaded by then.
-    private end_frame_fetches(): void {
-        const frame = decode_frame(this.machine, this.frame_dma, false);
+    // Moves the live DMA to where it is after the fetches of the frame on
+    // screen, all of them or those up to `until`, in the block channel 2 has
+    // reloaded by then.
+    private advance_dma(until?: FramePosition): void {
+        const frame = decode_frame(this.machine, this.frame_dma, false, this.dma_changes, until);
         this.dma_offset = frame.end_offset;
         this.machine.memory.video_memory_size = frame.end_size;
         if (frame.end_base !== this.video_memory_base) {
@@ -342,8 +344,89 @@ export class Screen {
         this.next_dma_tick = 0;
         this.dma_frame = NaN;
         this.in_vrtc = false;
-        this.dma_reprogrammed = false;
+        this.start_frame_fetches();
+    }
+
+    private start_frame_fetches(): void {
         this.frame_dma = live_dma(this.machine);
+        // Channel 2 is still off: the VG75 gets no data.
+        this.dma_changes = this.dma_enabled() ? [] : [this.dma_change({ row: 0, bytes: 0 })];
+    }
+
+    // Channel 2 of the VT57 is on (mode register bit 2).
+    private dma_enabled(): boolean {
+        return (this.machine.memory.dma_mode_value & 0x04) !== 0;
+    }
+
+    private dma_change(at: FramePosition): DmaChange {
+        return { at, dma: live_dma(this.machine), enabled: this.dma_enabled() };
+    }
+
+    // How much of the frame the VG75 has asked for by `total_ticks`, in the
+    // bursts of steal_ticks().
+    private frame_position(total_ticks: number): FramePosition {
+        const char_ticks = (1000 * this.machine.runner.TICKS_PER_WALL_MS) / Screen.CHAR_CLOCK_HZ;
+        const row_ticks = (this.width + this.hrtc_chars) * this.char_height * char_ticks;
+        const burst_ticks = (this.burst_count + 1) * Screen.DMA_CLOCKS_PER_BYTE + this.burst_space * char_ticks;
+        const ticks = Math.max(0, total_ticks - this.frame_ticks);
+        const row = Math.floor(ticks / row_ticks);
+        const bytes = (Math.floor((ticks - row * row_ticks) / burst_ticks) + 1) * this.burst_count;
+        // New SCN parameters or bursts don't take back what was fetched.
+        const last = this.dma_changes.at(-1)?.at;
+        if (last && (last.row > row || (last.row === row && last.bytes > bytes))) return last;
+        return { row, bytes };
+    }
+
+    // The CPU changes the size of the frame (SCN1-SCN4): the VG75's row and line
+    // counters go on from where they are.
+    change_timing(change: () => void): void {
+        if (!this.ready || this.frame_ticks < 0 || this.counters_stopped) {
+            change();
+            return;
+        }
+        const { total_ticks, TICKS_PER_WALL_MS } = this.machine.runner;
+        const line_ticks = () =>
+            ((this.width + this.hrtc_chars) * 1000 * TICKS_PER_WALL_MS) / Screen.CHAR_CLOCK_HZ;
+        this.before_dma_access();
+        const lines = Math.max(0, total_ticks - this.frame_ticks) / line_ticks();
+        const row = Math.floor(lines / this.char_height);
+        const line = lines - row * this.char_height;
+        change();
+        this.frame_ticks = total_ticks - (row * this.char_height + (line % this.char_height)) * line_ticks();
+        // More rows than before: the retrace turns into the next of them.
+        if (row < this.height) this.in_vrtc = false;
+        this.dma_programmed();
+        // The stops go on from the next row.
+        this.dma_frame = this.frame_ticks;
+        this.dma_row = row + 1;
+        this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false, this.dma_changes).row_bytes;
+        this.dma_left = this.dma_row_bytes[this.dma_row] ?? 0;
+        this.next_dma_tick = total_ticks + (this.char_height - (line % this.char_height)) * line_ticks();
+    }
+
+    // "Preset counters" puts the VG75 at the top of the frame, where it stays,
+    // with no fetches and no IR, until the next command.
+    private counters_stopped = false;
+    stop_counters(): void {
+        if (!this.ready || this.counters_stopped) return;
+        this.before_dma_access();
+        this.counters_stopped = true;
+        this.start_frame_fetches();
+    }
+    start_counters(): void {
+        if (!this.counters_stopped) return;
+        this.counters_stopped = false;
+        this.restart_frame(this.machine.runner.total_ticks);
+    }
+
+    // Where the DMA will be when the frame on screen has been fetched: the
+    // next frame starts there. Snapshots keep it, as they start a new frame.
+    // Undefined when the live DMA is right for that as it is: the CPU hasn't
+    // written it since the frame started, or the fetches are over.
+    next_frame_dma(): { base: number; size: number; offset: number } | undefined {
+        if (!this.ready || this.in_vrtc || this.dma_changes.length === 0) return undefined;
+        const frame = decode_frame(this.machine, this.frame_dma, false, this.dma_changes);
+        return { base: frame.end_base, size: frame.end_size, offset: frame.end_offset };
     }
 
     // --- CPU stops for the DMA ---
@@ -369,7 +452,7 @@ export class Screen {
 
     steal_ticks(total_ticks: number): number {
         const { TICKS_PER_WALL_MS } = this.machine.runner;
-        if (!this.ready) {
+        if (!this.ready || this.counters_stopped) {
             this.next_dma_tick = total_ticks + TICKS_PER_WALL_MS;
             return 0;
         }
@@ -381,14 +464,14 @@ export class Screen {
             if (this.dma_frame !== this.frame_ticks) {
                 this.dma_frame = this.frame_ticks;
                 this.dma_frame_count++;
-                this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false).row_bytes;
+                this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false, this.dma_changes).row_bytes;
                 this.next_dma_tick = this.frame_ticks;
                 this.dma_row = 0;
                 this.dma_left = this.dma_row_bytes[0] ?? 0;
             }
             // A row the DMA doesn't deliver in time ends the fetches of the
             // frame (DMA underrun).
-            const enabled = this.dma_requests && (this.machine.memory.dma_mode_value & 0x04) !== 0;
+            const enabled = this.dma_requests && this.dma_enabled();
             const row_end = this.frame_ticks + (this.dma_row + 1) * row_ticks;
             if (!enabled || (this.dma_left > 0 && this.next_dma_tick >= row_end)) this.dma_row = this.height;
             if (this.dma_row >= this.height) {
@@ -413,18 +496,40 @@ export class Screen {
     }
 
     // The CPU is about to access a DMA register: the frame clock catches
-    // up to its tick first.
+    // up to its tick first, and during the display the live DMA to the bytes
+    // fetched by then.
     before_dma_access(): void {
-        this.tick_frame(this.machine.runner.total_ticks);
+        const { total_ticks } = this.machine.runner;
+        this.tick_frame(total_ticks);
+        if (this.ready && !this.in_vrtc && !this.counters_stopped) this.advance_dma(this.frame_position(total_ticks));
     }
 
-    // The CPU has programmed channel 2. During the display the DMA would
-    // go on from the new address mid-frame; the frame on screen keeps its
-    // start state and the next frame starts from the CPU's values. During
-    // the retrace that is the normal way to set up the next frame.
+    // The CPU has written a DMA register. During the display the frame goes on
+    // from the new values at once, and the next one starts where this one
+    // ends, so a program that sets the address in the middle of a frame
+    // gets a rolled picture, as on the hardware and in Emu80. During the
+    // retrace that is the normal way to set up the next frame.
     dma_programmed(): void {
-        if (!this.in_vrtc) this.dma_reprogrammed = true;
-        if (this.frame_ticks < 0 || !this.ready) this.frame_dma = live_dma(this.machine);
+        if (this.frame_ticks < 0 || !this.ready || this.counters_stopped) {
+            this.start_frame_fetches();
+            return;
+        }
+        if (this.in_vrtc) return;
+        const change = this.dma_change(this.frame_position(this.machine.runner.total_ticks));
+        const last = this.dma_changes.at(-1);
+        // Nothing was fetched since the last write.
+        if (last && last.at.row === change.at.row && last.at.bytes === change.at.bytes) this.dma_changes.pop();
+        this.dma_changes.push(change);
+        this.update_row_bytes();
+    }
+
+    // The rows after a DMA write may take another number of bytes: a stop
+    // code or a run of transparent attributes may come or go.
+    private update_row_bytes(): void {
+        if (this.dma_frame !== this.frame_ticks || this.dma_row >= this.height) return;
+        const fetched = (this.dma_row_bytes[this.dma_row] ?? 0) - this.dma_left;
+        this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false, this.dma_changes).row_bytes;
+        this.dma_left = Math.max(0, (this.dma_row_bytes[this.dma_row] ?? 0) - fetched);
     }
 
     // VG75 status register read: IR is reported once, then cleared.
@@ -465,7 +570,7 @@ export class Screen {
         this.video_memory_size = width * height;
 
         this.machine.ui.update_screen_geometry(this.width, this.height, this.char_height);
-        if (this.frame_ticks < 0 || !this.ready) this.frame_dma = live_dma(this.machine);
+        if (this.frame_ticks < 0 || !this.ready) this.start_frame_fetches();
 
         if (this.last_width === this.width && this.last_height === this.height) return;
 
@@ -474,7 +579,7 @@ export class Screen {
         this.last_height = this.height;
         if (this.last_video_memory_base !== -1 && !this.ready) {
             this.ready = true;
-            this.frame_dma = live_dma(this.machine);
+            this.start_frame_fetches();
         }
     }
 
@@ -504,7 +609,7 @@ export class Screen {
         this.last_video_memory_base = this.video_memory_base;
         if (this.last_width !== -1 && !this.ready) {
             this.ready = true;
-            this.frame_dma = live_dma(this.machine);
+            this.start_frame_fetches();
         }
     }
 

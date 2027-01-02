@@ -19,12 +19,12 @@ screen 78x38 char_height 7 underline 7 transparent 0 base 46D0 cursor 8,5 color 
         !                                                      !
         !                                                      !
         !                                                      ! POWER:
-        !             ▄▟▄▖                                     !
-        !              █▌                                      !  1000
+        !                                                      !
+        !             ▄▟▄▖                                     !  1000
+        !              █▌                                      !
         !              █▌                                      !
         !           ▗█████▙                                    !
         !              █▌                                      !
-        !              ▜▘                                      !
         !                                                      !
         !                         ▐                            !
         !                         █▌                           !

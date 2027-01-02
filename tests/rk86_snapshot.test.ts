@@ -63,7 +63,7 @@ function create_keyboard() {
 }
 
 function create_memory() {
-    const memory = new Memory({} as unknown as Machine);
+    const memory = new Memory({ screen: { next_frame_dma() {} } } as unknown as Machine);
     memory.vg75_c001_00_cmd = 1;
     memory.video_screen_size_x_buf = 2;
     memory.video_screen_size_y_buf = 3;

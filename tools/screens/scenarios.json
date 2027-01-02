@@ -1808,7 +1808,7 @@
             "input": "*3000,!,*9000,Space,*2500,!,KeyY,*2500,Space,*2500,Digit3,*2500,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowDown,*400,ArrowRight,*400,!"
         },
         "saper2.rkm": {
-            "input": "*3000,!,*27000,Space,*2500,!,Digit3,*2500,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowDown,*400,ArrowDown,*400,!,ArrowDown,*400,ArrowDown,*400,ArrowDown,*400,*3000,!"
+            "input": "*3000,!,*27000,Space,*2500,!,Digit3,*2500,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,ArrowRight,*400,!,ArrowDown,*400,ArrowDown,*400,*3000,!"
         },
         "scorpion.rkm": {
             "input": "*4100,!,Digit1,*2000,!,ArrowDown,*3000,!"

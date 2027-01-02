@@ -39,6 +39,7 @@ function machineWith(options: {
             video_memory_size: size,
             dma_reload_base: BASE,
             dma_reload_size: options.reload_size ?? size,
+            dma_mode_value: 0xa4,
         },
         screen: {
             width,
@@ -299,18 +300,95 @@ test("DMA programmed in the retrace takes effect from the next frame", () => {
     expect(text(decode_screen(machine))).toEqual(["IJKL", "EFGH", "IJKL"]);
 });
 
-test("DMA programmed during the display doesn't change the frame on screen", () => {
+// The frame on a ring of 6 rows in two halves: the CPU acts after row 2 has
+// been fetched and before row 3.
+function midFrame(act: (machine: Machine, screen: Screen, at: (row: number) => void) => void) {
     const { machine, screen } = screenMachine({});
+    screen.set_geometry(4, 6);
+    machine.memory.video_memory_size = machine.memory.dma_reload_size = 24;
     const { period, vrtc_start } = frameTimes(screen);
+    const runner = machine.runner as { total_ticks: number };
+    const at = (row: number) => {
+        runner.total_ticks = Math.ceil((vrtc_start * row) / 6);
+        screen.before_dma_access();
+    };
     screen.tick_frame(0, TICKS_PER_MS);
-    screen.tick_frame(Math.floor(vrtc_start / 2), TICKS_PER_MS);
-    screen.set_video_memory(BASE + 4);
-    screen.dma_programmed();
-    expect(text(decode_screen(machine))).toEqual(["ABCD", "EFGH", "IJKL"]);
-    // The retrace doesn't move the reprogrammed DMA to the old frame's end.
+    at(2.5);
+    act(machine, screen, at);
+    const during = text(decode_screen(machine));
     screen.tick_frame(Math.ceil(period), TICKS_PER_MS);
+    return { during, next: text(decode_screen(machine)), screen };
+}
+
+test("DMA programmed during the display takes effect at once and the next frame is rolled", () => {
+    const { during, next } = midFrame((_, screen) => {
+        screen.set_video_memory(BASE);
+        screen.dma_programmed();
+    });
+    expect(during).toEqual(["ABCD", "EFGH", "IJKL", "ABCD", "EFGH", "IJKL"]);
+    expect(next).toEqual(["MNOP", "QRST", "UVWX", "ABCD", "EFGH", "IJKL"]);
+});
+
+test("a request while channel 2 is off blanks the rest of the frame and the next starts at the base", () => {
+    const { during, next } = midFrame((machine, screen, at) => {
+        machine.memory.dma_mode_value = 0x80;
+        screen.dma_programmed();
+        at(3.5);
+        screen.set_video_memory(BASE);
+        machine.memory.dma_mode_value = 0xa4;
+        screen.dma_programmed();
+    });
+    expect(during).toEqual(["ABCD", "EFGH", "IJKL", "....", "....", "...."]);
+    expect(next).toEqual(["ABCD", "EFGH", "IJKL", "MNOP", "QRST", "UVWX"]);
+});
+
+test("channel 2 off between two requests loses nothing", () => {
+    const { during, next } = midFrame((machine, screen, at) => {
+        machine.memory.dma_mode_value = 0x80;
+        screen.dma_programmed();
+        at(2.9);
+        machine.memory.dma_mode_value = 0xa4;
+        screen.dma_programmed();
+    });
+    expect(during).toEqual(["ABCD", "EFGH", "IJKL", "MNOP", "QRST", "UVWX"]);
+    expect(next).toEqual(during);
+});
+
+test("preset counters restarts the frame at the next command", () => {
+    const { next, screen } = midFrame((_, screen) => {
+        screen.stop_counters();
+        screen.set_video_memory(BASE);
+        screen.dma_programmed();
+        screen.tick_frame(1e9, TICKS_PER_MS);
+        expect(screen.ir).toBe(false);
+        screen.start_counters();
+    });
+    expect(next).toEqual(["ABCD", "EFGH", "IJKL", "MNOP", "QRST", "UVWX"]);
     expect(screen.dma_offset).toBe(0);
-    expect(text(decode_screen(machine))).toEqual(["EFGH", "IJKL", "MNOP"]);
+});
+
+test("a new number of lines per row keeps the row the VG75 is at", () => {
+    midFrame((machine, screen, at) => {
+        screen.change_timing(() => screen.set_char_height(5));
+        const { total_ticks } = machine.runner;
+        const row = (screen.frame_period_ms() * TICKS_PER_MS) / (6 + screen.vrtc_rows);
+        // Half of row 2 was shown; the retrace is 3.5 rows away or less.
+        screen.tick_frame(total_ticks + 3 * row, TICKS_PER_MS);
+        expect(screen.ir).toBe(false);
+        screen.tick_frame(total_ticks + 4 * row, TICKS_PER_MS);
+        expect(screen.ir).toBe(true);
+        at(0);
+    });
+});
+
+test("a snapshot taken after a write during the display keeps where the next frame starts", () => {
+    midFrame((_, screen) => {
+        screen.set_video_memory(BASE);
+        screen.dma_programmed();
+        // Rows 3-5 are still to be fetched from the base.
+        expect(screen.export().dma_offset).toBe(12);
+        expect(screen.dma_offset).toBe(0);
+    });
 });
 
 test("a character attribute has its own blink and highlight and latches nothing", () => {
