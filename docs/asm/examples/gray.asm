@@ -48,6 +48,7 @@ stack       equ 8000h
 gen_a       equ 2500h           ; цикл для чётных строк
 gen_b       equ 2780h           ; и для нечётных
 pages       equ 2A00h           ; Луна: 48 страниц, плазма: 32
+double      equ 4A00h           ; плазма: удвоенная палитра, 2 страницы
 
 moon_cell   equ 13              ; байтов на клетку в развёрнутом цикле
 moon_width  equ 44
@@ -69,9 +70,7 @@ start:
             di
             lxi sp, stack
             call release_key
-            lxi h, buf_a
-            lxi b, buf_end - buf_a
-            call zero
+            call clear_screens
             lxi h, buf_b
             shld front
             lxi h, buf_a
@@ -83,10 +82,6 @@ start:
 next_scene:
             lxi sp, stack
             call release_key
-            call sync
-            lxi h, buf_a
-            lxi b, buf_end - buf_a
-            call zero
             lda scene
             xri 1
             sta scene
@@ -100,8 +95,10 @@ next_scene:
 ; синусами и корнями), вращение только прибавляется к долготе.
 
 moon:
+            call sync
+            call clear_screens
+            call put_stars          ; видны, пока считаются таблицы
             call unpack_surface
-            call put_stars
             ; два развёрнутых цикла с разными таблицами символов
             lxi h, gen_a
             lxi b, HIGH(moon_chars) * 256 + HIGH(moon_chars) + 1
@@ -226,49 +223,55 @@ patch_moon:
             ret
 
 ; Поверхность: по 2 бита на точку -> страница на строку, в байте отражение
-; точки * 4 + отражение точки справа. С конца к началу.
+; точки * 4 + отражение точки справа, то есть 4 соседних бита.
 unpack_surface:
-            lxi h, pages + 48 * 256 - 1
-            lxi d, surface + 48 * 64 - 1
+            lxi h, pages
+            lxi d, surface
+@loop:
             ldax d
             mov c, a
-@row:
-            push h
-            lxi h, -63
-            dad d
+            rrc
+            rrc
+            mov b, a
+            rrc
+            rrc
+            ani 15
+            mov m, a
+            inr l
+            mov a, b
+            ani 15
+            mov m, a
+            inr l
+            mov a, c
+            ani 15
+            mov m, a
+            inr l
+            mov a, c                ; четвёртая пара: на стыке байтов
+            ani 3
+            mov c, a
+            inx d
+            ldax d
+            ani 0C0h
+            ora c
+            rlc
+            rlc
+            mov m, a
+            inr l
+            jnz @loop
             mov a, m                ; справа от последней точки первая
-            rlc
-            rlc
+            rrc
+            rrc
             ani 3
             mov b, a
-            pop h
-@loop:
-            mov a, c
-            ani 3
-            mov m, a
-            add a
-            add a
+            dcr l
+            mov a, m
+            ani 0Ch
             ora b
-            mov b, m
             mov m, a
-            mov a, c
-            rrc
-            rrc
-            mov c, a
-            mov a, l
-            ani 3
-            jnz @same
-            dcx d
-            ldax d
-            mov c, a
-@same:
-            mov a, l
-            dcx h
-            ora a
-            jnz @loop
+            inx h
             mov a, h
-            cpi HIGH(pages)
-            jnc @row
+            cpi HIGH(pages) + 48
+            jnz @loop
             ret
 
 ; Звёзды в оба буфера: смещения, 0 в конце.
@@ -301,28 +304,49 @@ put_stars:
 ; нечётных, в соседней строке наоборот.
 
 plasma:
-            ; страницы палитры
+            ; прошлая картинка видна, пока считаются таблицы
+            lxi h, double           ; обе половины палитры по два раза подряд
+            lxi d, palette
+@double:
+            ldax d
+            mov m, a
+            inr e
+            inr l
+            mov a, l
+            ani 7Fh
+            jnz @double
+            ora l
+            jz @odd
+            mvi e, 0
+            jmp @double
+@odd:
+            inr h
+            mvi e, 80h
+            mov a, h
+            cpi HIGH(double) + 2
+            jnz @double
+
             lxi h, pages
 @page:
-            mov a, h
+            mvi d, HIGH(double)
+@half:
+            mov a, h                ; страница B сдвинута на B * 4
             sui HIGH(pages)
             add a
             add a
-            mov b, a                ; сдвиг
-@byte:
-            mov a, l
-            add b
-            ani 7Fh
             mov e, a
+            mvi b, 128 / 4
+@copy:
+            ldax d / mov m, a / inr e / inr l
+            ldax d / mov m, a / inr e / inr l
+            ldax d / mov m, a / inr e / inr l
+            ldax d / mov m, a / inr e / inr l
+            dcr b
+            jnz @copy
+            inr d
             mov a, l
-            ani 80h
-            ora e
-            mov e, a
-            mvi d, HIGH(palette)
-            ldax d
-            mov m, a
-            inr l
-            jnz @byte
+            ora a
+            jnz @half
             inr h
             mov a, h
             cpi HIGH(pages) + 32
@@ -332,6 +356,8 @@ plasma:
             call build_plasma
             lxi h, gen_b
             call build_plasma
+            call sync
+            call clear_screens
             lxi h, 0
             shld time
             shld time + 2
@@ -609,6 +635,27 @@ release_key:
             lda kbd_rows
             cpi 0FFh
             jnz release_key
+            ret
+
+; Очищает оба буфера, заодно 54 байта перед ними: там таблицы сцены, их ещё
+; или уже не нужно.
+clear_screens:
+            lxi h, 0
+            dad sp
+            shld row_ptr
+            lxi sp, buf_end
+            lxi h, 0
+            mvi a, (buf_end - buf_a + 63) / 64
+@loop:
+            push h / push h / push h / push h / push h / push h / push h
+            push h / push h / push h / push h / push h / push h / push h
+            push h / push h / push h / push h / push h / push h / push h
+            push h / push h / push h / push h / push h / push h / push h
+            push h / push h / push h / push h
+            dcr a
+            jnz @loop
+            lhld row_ptr
+            sphl
             ret
 
 ; Обнуляет BC байт с адреса HL.
