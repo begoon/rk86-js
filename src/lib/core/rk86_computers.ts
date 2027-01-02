@@ -32,6 +32,8 @@ export interface Computer {
     charset_inte?: boolean;
     // Writes to the VT57 are seen in more addresses than the profile's window.
     dma_window?: number;
+    // Half a bit on the tape, when it isn't the RK's (HALF_BIT_TICKS).
+    tape_half_bit_ticks?: number;
 }
 
 export const RK86: Computer = Object.freeze({
@@ -65,6 +67,8 @@ export const MIKROSHA: Computer = Object.freeze({
     timer_base: 0xd800,
     timer_speaker: "switched",
     charset_ppi_base: 0xc800,
+    // Its Monitor writes halves of 1177 to 1301 ticks.
+    tape_half_bit_ticks: 1264,
 });
 
 export const APOGEY: Computer = Object.freeze({

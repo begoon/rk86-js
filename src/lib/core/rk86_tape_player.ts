@@ -8,9 +8,9 @@ const LEADER = 256;
 // Zero bytes after the last byte: the program sees the end of its last bit.
 const TRAILER = 2;
 // A bit is two halves, the inverted level and then the bit itself. The
-// Monitor writes halves of 767 to 826 ticks.
+// Monitors of the RK and the Apogey write halves of 767 to 826 ticks; the
+// Mikrosha's are longer (Computer.tape_half_bit_ticks).
 export const HALF_BIT_TICKS = 800;
-const BYTE_TICKS = HALF_BIT_TICKS * 16;
 
 // What is on the tape for a file: the leader, the sync byte and the rest.
 // Files saved by the emulator start with E6; .rk files mostly leave it out.
@@ -38,6 +38,7 @@ export class TapePlayer {
     constructor(
         content: ArrayLike<number>,
         private readonly start_ticks: number,
+        private readonly half_bit_ticks = HALF_BIT_TICKS,
     ) {
         this.image = tape_image(content);
         // Without the leader and the trailer.
@@ -46,7 +47,7 @@ export class TapePlayer {
 
     // The level at the tape input, or undefined when the tape has ended.
     level(ticks: number): number | undefined {
-        const half = Math.floor((ticks - this.start_ticks) / HALF_BIT_TICKS);
+        const half = Math.floor((ticks - this.start_ticks) / this.half_bit_ticks);
         const byte = this.image[half >> 4];
         if (byte === undefined) return undefined;
         const bit = (byte >> (7 - ((half >> 1) & 7))) & 1;
@@ -54,12 +55,12 @@ export class TapePlayer {
     }
 
     ended(ticks: number): boolean {
-        return ticks - this.start_ticks >= this.image.length * BYTE_TICKS;
+        return ticks - this.start_ticks >= this.image.length * 16 * this.half_bit_ticks;
     }
 
     // Bytes played so far, from the first sync byte on.
     played(ticks: number): number {
-        const bytes = Math.floor((ticks - this.start_ticks) / BYTE_TICKS) - LEADER;
+        const bytes = Math.floor((ticks - this.start_ticks) / (16 * this.half_bit_ticks)) - LEADER;
         return Math.max(0, Math.min(this.length, bytes));
     }
 }

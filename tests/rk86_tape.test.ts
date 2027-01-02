@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { rk86char } from "../src/lib/core/rk86_charmap.js";
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
+import { APOGEY, MIKROSHA, RK86, type Computer } from "../src/lib/core/rk86_computers.js";
 import type { Machine } from "../src/lib/core/rk86_machine.js";
 import { decode_screen } from "../src/lib/core/rk86_screen_cells.js";
 import { HALF_BIT_TICKS, tape_image, TapePlayer } from "../src/lib/core/rk86_tape_player.js";
@@ -18,15 +19,18 @@ import { buildMachine, FILES, loadProgram } from "../tools/screens/machine.js";
 const read = (name: string) => [...readFileSync(join(FILES, name))];
 
 class Rig {
-    readonly machine: Machine = buildMachine(new ShimCanvas(0, 0));
-    readonly tape = new Tape(this.machine);
+    readonly machine: Machine;
+    readonly tape: Tape;
     private driver: InputDriver | undefined;
 
-    constructor(program?: string) {
-        const { machine, tape } = this;
+    constructor(program?: string, computer: Computer = RK86) {
+        const machine = (this.machine = buildMachine(new ShimCanvas(0, 0), computer));
+        const tape = (this.tape = new Tape(machine));
         tape.flush = () => {}; // no download
         machine.tape = tape;
-        machine.memory.load_file(FileParser.parse_rk86_binary("mon32.bin", read("mon32.bin")));
+        if (computer === RK86) {
+            machine.memory.load_file(FileParser.parse_rk86_binary("mon32.bin", read("mon32.bin")));
+        }
         const memory_read = machine.memory.read.bind(machine.memory);
         machine.memory.read = (address: number) => {
             const value = memory_read(address);
@@ -119,6 +123,32 @@ test("the Monitor's I command loads a .rk file from the tape", () => {
     rig.wait(1);
     expect(rig.machine.memory.snapshot(file.start, file.size)).toEqual(file.image);
 });
+
+for (const [computer, name] of [
+    [MIKROSHA, "boks.rkm"],
+    [APOGEY, "kolobok.rka"],
+] as const) {
+    test(`${computer.name}: I loads ${name}, O saves it, and I loads the recording`, () => {
+        const file = FileParser.parse_rk86_binary(name, read(name));
+        const load = (content: number[]): Rig => {
+            const rig = new Rig(undefined, computer);
+            rig.keys("KeyI,Enter,*300");
+            const player = rig.tape.play(content);
+            while (!player.ended(rig.machine.runner.total_ticks)) rig.wait(1);
+            expect(rig.machine.memory.snapshot(file.start, file.size)).toEqual(file.image);
+            return rig;
+        };
+        const rig = load(read(name));
+        const keys = (address: number) =>
+            [...address.toString(16).toUpperCase()].map((c) => (c <= "9" ? `Digit${c}` : `Key${c}`)).join(",");
+        rig.keys(`KeyO,${keys(file.start)},Comma,${keys(file.end)},Enter,*300`);
+        const { runner } = rig.machine;
+        do rig.wait(1);
+        while (runner.total_ticks - rig.tape.previous_bit_ticks < runner.FREQ);
+        const bytes = rig.tape.written_bytes;
+        load(bytes.slice(bytes.indexOf(0xe6)));
+    });
+}
 
 test("Tally loads the sheet it saved", () => {
     const saved = new Rig("tally.rk");

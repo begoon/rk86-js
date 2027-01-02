@@ -1,14 +1,18 @@
 <script lang="ts">
+    import type { ComputerId } from "#lib/core/rk86_computers.js";
+
     let {
         onclose,
         onkeydown,
         onkeyup,
         rusLat = false,
+        computerId = "rk86",
     }: {
         onclose: () => void;
         onkeydown?: (code: string) => void;
         onkeyup?: (code: string) => void;
         rusLat?: boolean;
+        computerId?: ComputerId;
     } = $props();
 
     const PRESS_DURATION = 100;
@@ -37,6 +41,7 @@
         "→": "ArrowRight",
         "↑": "ArrowUp",
         "↓": "ArrowDown",
+        Ins: "Insert",
         ...Object.fromEntries("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => [c, `Key${c}`])),
         ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [`F${n}`, `F${n}`])),
     };
@@ -195,7 +200,7 @@
         ],
     ];
 
-    const padLayout = [
+    const padLayout = $derived([
         ["↖︎", "", "F8"],
         ["Ф1", "", "F1"],
         ["СТР", "", "F9"],
@@ -207,7 +212,8 @@
         ["Ф4", "", "F4"],
         ["↓", "", "↓"],
         ["AP2", "", "F5"],
-    ];
+        ...(computerId === "mikrosha" ? [["Ф5", "", "Ins"]] : []),
+    ]);
 </script>
 
 <svelte:window on:mousemove={onMouseMove} on:mouseup={onMouseUp} />
