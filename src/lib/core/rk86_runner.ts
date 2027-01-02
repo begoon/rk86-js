@@ -1,6 +1,7 @@
 import type { Machine } from "./rk86_machine.js";
 import { COLOR_MODES } from "./rk86_colors.js";
 import { Screen } from "./rk86_screen.js";
+import { SoundClock } from "./rk86_sound_clock.js";
 import type { SoundAdapter } from "./rk86_sound_interface.js";
 
 export interface ExecuteOptions {
@@ -42,6 +43,8 @@ export class Runner {
     }
     last_iff = 0;
     sound: SoundAdapter | null = null;
+    private sound_clock = new SoundClock();
+    private sound_frame = 0;
     sound_factory?: () => SoundAdapter;
     instructions_per_millisecond = 0;
     ticks_per_millisecond = 0;
@@ -73,7 +76,7 @@ export class Runner {
         if (!this.sound || this.turbo) return;
         if (this.last_iff == iff) return;
         this.last_iff = iff;
-        this.sound.out(iff, this.total_ticks);
+        this.sound.out(iff, this.sound_clock.at(this.cpu_ticks));
     }
 
     init_sound(enabled: boolean) {
@@ -177,7 +180,7 @@ export class Runner {
                 if (this.total_ticks >= this.next_batch_boundary) this.batch_hooks(on_batch_complete);
             }
 
-            if (this.sound && !this.turbo) this.sound.sync?.(this.total_ticks);
+            if (this.sound && !this.turbo) this.sound.sync?.(this.sound_clock.at(this.cpu_ticks));
 
             // Скользящее окно метрик: считаем по wall-clock, а не по
             // времени работы внутри кванта — иначе при коротких квантах
@@ -214,6 +217,10 @@ export class Runner {
             const stolen = screen.steal_ticks(this.total_ticks);
             this.total_ticks += stolen;
             this.dma_ticks += stolen;
+            if (this.sound_frame !== screen.dma_frame_count) {
+                this.sound_frame = screen.dma_frame_count;
+                this.sound_clock.frame(this.total_ticks, this.cpu_ticks);
+            }
         }
 
         if (this.hardware_id_enabled) {

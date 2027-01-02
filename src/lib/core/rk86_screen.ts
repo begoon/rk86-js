@@ -352,6 +352,8 @@ export class Screen {
     next_dma_tick = 0;
     // The frame (its start tick) the fields below are for.
     private dma_frame = NaN;
+    // Frames started so far, for the clock of the sound.
+    dma_frame_count = 0;
     private dma_row = 0;
     private dma_row_bytes: number[] = [];
     // Bytes still to fetch in dma_row.
@@ -370,6 +372,7 @@ export class Screen {
             this.tick_frame(total_ticks + stolen);
             if (this.dma_frame !== this.frame_ticks) {
                 this.dma_frame = this.frame_ticks;
+                this.dma_frame_count++;
                 this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false).row_bytes;
                 this.next_dma_tick = this.frame_ticks;
                 this.dma_row = 0;

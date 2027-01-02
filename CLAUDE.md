@@ -554,6 +554,12 @@ on every build/dev.
   ticks). A row that isn't fetched in time (DMA underrun) only ends the
   stops of that frame: the lost picture isn't modelled. The bytes of each row
   are counted from the memory at the frame's start.
+- Sound clock (`rk86_sound_clock.ts`): on the hardware the DMA stops fall inside
+  the speaker's pulses and make a clean tone hoarse. The runner gives the sound
+  adapter (`out()`, `sync()`) the time of `SoundClock` instead of `total_ticks`:
+  CPU ticks times the average slowdown of the last frame, so the speed and the
+  average pitch are the hardware's and the tone is clean. This is deliberate;
+  nothing else uses this clock.
 - Sound (`src/lib/web/sound.ts`): the runner reports every speaker
   edge (IFF change from EI/DI) with its CPU tick via `out()`, and the
   current tick at the end of each quantum via `sync()`. The edges go to

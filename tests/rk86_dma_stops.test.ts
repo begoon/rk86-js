@@ -87,3 +87,45 @@ test("no stops in the vertical retrace", () => {
     runner.run_until(runner.total_ticks + 200);
     expect(runner.dma_ticks).toBeGreaterThan(before);
 });
+
+// EI, DI and 27 NOPs between them: a square wave with equal halves for the CPU.
+function edges(machine: ReturnType<typeof start>, seconds: number): number[] {
+    const { runner } = machine;
+    const ticks: number[] = [];
+    runner.sound = { out: (_, tick) => ticks.push(tick) };
+    runner.run_until(runner.total_ticks + seconds * runner.FREQ);
+    return ticks;
+}
+const tone = [0xfb, ...Array(27).fill(0), 0xf3, ...Array(25).fill(0)];
+
+test("the sound clock spreads the stops evenly: a tone stays clean", () => {
+    const machine = start(tone);
+    machine.memory.write_raw(tone.length, 0xc3);
+    machine.memory.write_raw(tone.length + 1, 0);
+    edges(machine, 0.2);
+    const { runner } = machine;
+    const [time, ran] = [runner.total_ticks, runner.cpu_ticks];
+    const ticks = edges(machine, 1);
+    const slower = (runner.total_ticks - time) / (runner.cpu_ticks - ran);
+    expect(slower).toBeGreaterThan(1.3);
+    const period = (ticks.at(-1)! - ticks[0]) / ((ticks.length - 1) / 2);
+    for (let i = 2; i < ticks.length; i++) {
+        expect(Math.abs(ticks[i] - ticks[i - 2] - period) / period).toBeLessThan(0.006);
+    }
+    // the pitch is the hardware's average, and the clock keeps up with the time
+    expect(period / slower / (4 * 54 + 10)).toBeCloseTo(1, 2);
+    expect(Math.abs(ticks.at(-1)! - runner.total_ticks)).toBeLessThan(runner.FREQ / 200);
+});
+
+test("the sound clock never runs back and catches up when the screen changes", () => {
+    const machine = start(tone);
+    machine.memory.write_raw(tone.length, 0xc3);
+    machine.memory.write_raw(tone.length + 1, 0);
+    const all: number[] = [];
+    for (const mode of [0x80, 0xa4, 0x80, 0xa4]) {
+        machine.memory.write(0xe008, mode);
+        all.push(...edges(machine, 1));
+        expect(Math.abs(all.at(-1)! - machine.runner.total_ticks)).toBeLessThan(machine.runner.FREQ / 200);
+    }
+    for (let i = 1; i < all.length; i++) expect(all[i]).toBeGreaterThan(all[i - 1]);
+});
