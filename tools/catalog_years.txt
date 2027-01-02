@@ -1,0 +1,54 @@
+# Years of the programs whose description has no «Автор: …, <year>» line that
+# tools/catalog_year.ts can read. A line here wins over the description.
+#
+#   <year> | <where the year comes from>: <files>
+#
+# The source is for people, the build doesn't use it. Programs with no reliable
+# date are left out and stay in «Год неизвестен»: the «MI(C)RON/88» in many BASIC
+# programs dates the interpreter in the file, not the program.
+
+# Written in the program itself (text in the file or on its screen) or given in
+# the description outside the author's line.
+1980 | copyright in the file: DSSM-CPM.RKR resource-cpm.json
+1986 | the file: BASICPC.RKR BS_M_OLD.RKR BASIC_BF.RK
+1987 | the file: BASICPSF.RK OREGON.RK PACMAN.GAM PACMAN1.GAM POSADKA.RK
+1987 | the files say 26.11.1987, the article is «Радио» № 10, 1988: MUZ_SYST.RKR PMS.PKI
+1988 | the file or the screen: BOMBER.GAM MAZE.GAM RAMDOS.PKI
+1989 | the file or the screen: OilsWell.rkr PENTIS.RK RALLI.RK REIN.RK ZAMOK.RK boulder.rkr
+1989 | the authors' names in the file, «Баку 1989»: JUMP.RK
+1990 | the file, the screen or the description: DUMPCOR.RK FLOWER.rk klad_b.rk sintez.rk
+1990 | the author's name in the file, «Баку * 1990»: SUBMARIN.RK
+1990 | drawn in the title picture: SPACE.RK
+1991 | the file, the screen or the description: POLE.rk PUSHER.GAM moonpatrol.rkr polet.rk shturm.rk skaloed_b.rk sokoban_b.rk
+1991 | the file, «закончена в апреле 1991г. в г. Орле»: kungfu.rk
+1992 | the file: WEL.RKR columns.rk
+1994 | the file: NALET.RK
+2000 | the file: piton.rkr
+2021 | the snapshot's date: rk86-lightpen.json
+2024 | the file: trex.rk
+2025 | the greeting on the screen: tree2025.rk
+2026 | the file or the title: hrkstg.rk hwid.rk hwscroll.rk
+
+# Published with the computer or in «Радио»: the year of the publication.
+1986 | the Monitor of the computer: mon16.bin mon32.bin mon32-color.bin
+1987 | № 1: BASIC80.RKR
+1987 | № 4: CONSTMAG.RKR
+1987 | № 7, the second is the same with other settings: ASM_ED.RKR ASM-ED.RK
+1987 | № 10: BASIC_RK.RKR morse-trainer.json
+1988 | № 1, the second is a variant: BASICSERVICE.RKR BASICSER.RKR
+1988 | № 2: HEXEDIT2.RKR
+1988 | № 3, the others are variants: ED-DSSM.RKR ED-DSSM2.RKR DISASM.RK
+1988 | № 4: RENUM.RKR
+1988 | № 8: BAS_MICR.PKI MICR_PRT.PKI
+1988 | № 9: DEBUG.PKI
+1990 | № 4: MORSE16.RKR
+1990 | № 9: BEST.RK
+1991 | № 3: EDITSORT.PKI BASICPOISK.RK
+1993 | № 5: ASM_MS.RKR
+
+# Made for the Radio-86RK in that year after an older game.
+2026 | the description: 2048_fast.rkr BD_RK.RKR CATA86.RKR HPLAY.RKR simcity_rk86.rkr bolo.rk wayinhell.rk
+
+# Indirect.
+1988 | the same screen as GLASS1.GAM, which says 1988: TETRIS1.RKR
+2026 | added to the catalog in December 2026: pikachu.rkr

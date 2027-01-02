@@ -242,7 +242,8 @@ on every build/dev.
   written for when that isn't the RK, and who adapted it when) and `year`:
   `origin` comes from the game lists of `tools/mikrosha`, `tools/apogey` and
   `tools/partner`, and from `tools/catalog_origins.txt`, which wins; `year` is
-  read from the «Автор: …» line by `tools/catalog_year.ts`.
+  read from the «Автор: …» line by `tools/catalog_year.ts`, or listed with its
+  source in `tools/catalog_years.txt`, which wins.
 - `/catalog` keeps the search, category, computer and sort in the URL (`?q=`,
   `?cat=`, `?from=`, `?sort=title|year`), read after mount (the page is prerendered);
   each card and tile has `id=<file name>` for `#NAME` links (a `#NAME`

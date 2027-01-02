@@ -41,15 +41,15 @@
                 groups: byStop.get(stop)!.sort((a, b) => a - b),
                 gap: isGap ? (stop - previous === 2 ? `${stop - 1}` : `${previous + 1}–${stop - 1}`) : "",
                 // Only a long silence is worth a label on the scale.
-                long: isGap && stop - previous > 4,
+                long: isGap && stop - previous > 5,
             };
         });
     });
 
     // One dot is one program; a sunflower spiral packs them into a round
     // bubble whose area grows with their number.
-    const DOT_RADIUS = 4;
-    const SPACING = 5;
+    const DOT_RADIUS = 3.5;
+    const SPACING = 4.4;
     const radius = (count: number) => SPACING * Math.sqrt(count) + DOT_RADIUS + 2;
     const dot = (i: number) => {
         const r = SPACING * Math.sqrt(i + 0.5);
