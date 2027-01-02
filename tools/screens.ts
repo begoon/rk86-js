@@ -19,8 +19,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { hex16 } from "../src/lib/core/hex.js";
-import { rk86char } from "../src/lib/core/rk86_charmap.js";
-import { DEFAULT_COLOR_MODE, isColorMode, programColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
+import { rk86char, second_set_char } from "../src/lib/core/rk86_charmap.js";
+import { computerOfFile, RK86 } from "../src/lib/core/rk86_computers.js";
+import { isColorMode, programColorMode, type ColorMode } from "../src/lib/core/rk86_colors.js";
 import * as FileParser from "../src/lib/core/rk86_file_parser.js";
 import { monitor_go_sequence } from "../src/lib/core/rk86_keyboard_injector.js";
 import type { Machine } from "../src/lib/core/rk86_machine.js";
@@ -131,7 +132,8 @@ function screenText(machine: Machine, color: ColorMode): string {
         ` underline ${screen.underline_scanline} transparent ${screen.transparent_attr ? 1 : 0}` +
         ` base ${hex16(screen.video_memory_base)} cursor ${screen.cursor_x},${screen.cursor_y}` +
         ` color ${color} ready ${screen.ready ? 1 : 0}`;
-    const chars = rows.map((cells) => cells.map((cell) => rk86char(cell_glyph(cell))).join("").trimEnd());
+    const char = screen.charset ? second_set_char : rk86char;
+    const chars = rows.map((cells) => cells.map((cell) => char(cell_glyph(cell))).join("").trimEnd());
     const lines = [header, ...chars];
     // Attribute layer, only when the frame has field attributes: one
     // character per cell, "." = no FA latched yet, "|" = the FA cell
@@ -152,13 +154,16 @@ function screenText(machine: Machine, color: ColorMode): string {
 
 function runProgram(name: string, scenario: Scenario): Shot[] {
     const canvas = new ShimCanvas(0, 0);
-    const machine = buildMachine(canvas);
-    machine.screen.color_mode = scenario.color ?? programColorMode(name) ?? DEFAULT_COLOR_MODE;
+    const computer = computerOfFile(name) ?? RK86;
+    const machine = buildMachine(canvas, computer);
+    machine.screen.color_mode = scenario.color ?? programColorMode(name) ?? computer.color_mode;
     machine.screen.tv_crop = scenario.tv_crop ?? false;
 
-    const monitorName = scenario.monitor ?? "mon32.bin";
-    const monitor = [...readFileSync(join(FILES, monitorName))];
-    machine.memory.load_file(FileParser.parse_rk86_binary(monitorName, monitor));
+    if (computer === RK86) {
+        const monitorName = scenario.monitor ?? "mon32.bin";
+        const monitor = [...readFileSync(join(FILES, monitorName))];
+        machine.memory.load_file(FileParser.parse_rk86_binary(monitorName, monitor));
+    }
 
     const { runner } = machine;
     const ticksPerMs = runner.FREQ / 1000;

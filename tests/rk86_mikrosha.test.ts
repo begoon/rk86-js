@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { I8080 } from "../src/lib/core/i8080.js";
+import { second_set_char } from "../src/lib/core/rk86_charmap.js";
 import { computerOfFile, MIKROSHA, RK86 } from "../src/lib/core/rk86_computers.js";
 import { Keyboard } from "../src/lib/core/rk86_keyboard.js";
 import type { Machine } from "../src/lib/core/rk86_machine.js";
@@ -129,4 +131,18 @@ test("an original game looks as in the 86rk.ru emulator", async () => {
 test("the name of a file tells its computer only when it is .rkm", () => {
     expect(computerOfFile("GOLD.RKM")).toBe(MIKROSHA);
     for (const name of ["gold.rk", "rkm", "a.rkm.rk"]) expect(computerOfFile(name)).toBeUndefined();
+});
+
+test("the names of the second character set's figures fit its glyphs", () => {
+    // Rows of 6 dots, lit = 0 in the ROM.
+    const glyph = (code: number) =>
+        [...readFileSync("static/computers/mikrosha/font.rom").subarray(1024 + code * 8, 1032 + code * 8)]
+            .map((row) => (~row & 0x3f).toString(2).padStart(6, "0"))
+            .join(" ");
+    expect(second_set_char(0x10)).toBe("→");
+    expect(glyph(0x10)).toBe("000000 000100 000110 111111 111111 000110 000100 000000");
+    expect(second_set_char(0x12)).toBe("♥");
+    expect(glyph(0x12)).toBe("000000 010100 111110 111110 011100 001000 000000 000000");
+    expect(second_set_char(0x20)).toBe(" ");
+    expect(glyph(0x20)).toBe("000000 000000 000000 000000 000000 000000 000000 000000");
 });

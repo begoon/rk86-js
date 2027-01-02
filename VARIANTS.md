@@ -14,15 +14,14 @@ work and is postponed.
       (`?machine=mikrosha`)
 - [x] 3. Apogey: three-channel sound, second character set, colour
       (`?machine=apogey`)
-- [ ] 4. Choice of the computer: on the page and `?machine=` done; the catalog, the
+- [ ] 4. Choice of the computer: on the page, `?machine=` and the catalog done; the
       terminal and the web component not
 - [ ] 5. Decide on the Partner
 
 ## What was tried
 
 The original monitor ROMs were booted on the unchanged core with only another
-`MachineProfile`, and every original in `tools/mikrosha/originals/*.rkm` and
-`tools/apogey/originals/*.rka` was loaded and started, without key input:
+`MachineProfile`, and every original (`static/files/*.rkm` and `*.rka` now) was loaded and started, without key input:
 
 | | Boots to its prompt | Programs that draw their own screen |
 |---|---|---|
@@ -177,6 +176,22 @@ not been measured.
 
 The ROMs and fonts of the Mikrosha and the Apogey are in `static/computers/`; publishing
 them on rk86.ru was agreed on 2027-01-02.
+
+## Originals in the catalog
+
+64 originals that have a port for the RK are in the catalog (43 Mikrosha, 21 Apogey), with
+the key scenarios of their ports. `shturm.rka` isn't: it sets SP to 76CD, the stack of
+the RK's monitor, and restarts for ever here, on 86rk.ru and in Emu80.
+
+What else there is, counted by contents on 2027-01-02:
+
+| | Files | Different programs | Where |
+|---|---|---|---|
+| Mikrosha | 681 | 506 | 504 on 86rk.ru, most in its `UNSORTED`; none in Emu80 |
+| Apogey | 464 | 187 | 184 on 86rk.ru, 141 in Emu80, 104 in the TOSEC set of rk86-unsorted |
+
+These counts include the originals above, and versions of the same game. Six are in the
+RK's catalog byte for byte.
 
 ## Open questions
 

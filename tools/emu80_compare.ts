@@ -86,7 +86,7 @@ export interface Capture {
 }
 
 export function loadProgram(file: string, computer: Computer = RK86, keys: Program["keys"] = []): Program {
-    const inCatalog = join(computer === RK86 ? FILES : join(import.meta.dir, computer.id, "originals"), file);
+    const inCatalog = join(FILES, file);
     const path = existsSync(inCatalog) ? inCatalog : file;
     if (!existsSync(path)) throw new Error(`${file}: not in static/files/ and not a path`);
     const name = basename(path);

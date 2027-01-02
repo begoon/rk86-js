@@ -662,11 +662,10 @@ export async function main(host: HostCallbacks) {
         return true;
     };
 
-    // The catalog is for the RK.
     machine.loadCatalogFile = async (name: string) => {
         const content = await fetch_file(name);
         if (!content) return;
-        if (!(await machine.useComputer(RK86))) return;
+        if (!(await machine.useComputer(computerOfFile(name) ?? RK86))) return;
         parseAndPlaceFile(machine, simulate_keyboard, name, content);
     };
 

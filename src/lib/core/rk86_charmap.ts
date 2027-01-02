@@ -148,7 +148,7 @@ for (let i = 0; i < 128; i++) charMap[0x80 + i] = charMap[i];
 // The second character set of the Mikrosha: frames and figures, and small Russian
 // letters in place of the Latin ones.
 const SECOND_SET = [
-    " ┛┏┓┣┫┳┻┃━ ╋┗ ↓↑ →←♥♠♣♦★⚐··☉··✿·",
+    " ┛┏┓┣┫┳┻┃━ ╋┗ ↓↑→←♥♠♣♦★⚐··☉··✿··",
     " !\"#$%&'()*+,-./0123456789:;<=>?",
     "юабцдефгхийклмнопярстужвьызшэщч█",
     "ЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧ█",

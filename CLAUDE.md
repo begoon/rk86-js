@@ -246,7 +246,9 @@ on every build/dev.
   `tools/partner`, and from `tools/catalog_origins.txt`, which wins; `year` is
   read from the «Автор: …» line by `tools/catalog_year.ts`, or listed with its
   source in `tools/catalog_years.txt`, which wins.
-- `/catalog` keeps the search, category, computer and sort in the URL (`?q=`,
+- `/catalog` lists the programs of one computer, the RK's by default (`?on=mikrosha`,
+  `apogey` or `all`); a `#NAME` link chooses the program's own.
+- `/catalog` keeps the search, category, origin and sort in the URL (`?q=`,
   `?cat=`, `?from=`, `?sort=title|year`), read after mount (the page is prerendered);
   each card and tile has `id=<file name>` for `#NAME` links (a `#NAME`
   link opens the details dialog in the tile view; «Поделиться» copies
@@ -286,16 +288,26 @@ on every build/dev.
 - `static/files/fanat.rk` (the game «ФАНАТ») is built the same way in
   begoon/fanat: copy the new `fanat.rk`, update the version in
   `static/catalog/fanat.rk/info.md` and run `just screens-update fanat.rk`.
+- Programs of other computers are catalog files too: `.rkm` in `static/files/` is the
+  Mikrosha's, `.rka` the Apogey's (`computerOfFile()`), and everything that opens the
+  file switches to that computer. They are unmodified originals. An original and its
+  port for the RK share the name (`kolobok.rka`, `kolobok.rk`); `build_catalog.ts`
+  links them (`versions`), puts the original after the port and gives it the year
+  listed for the port. `computer` of an entry is where the file runs (absent for the
+  RK), `origin` is where an RK program came from. They have no live view (the web
+  component is always an RK) and aren't converted to RK tape formats.
 - Games ported from the Mikrosha (`boks.rk`, `caches.rk`, … — the list is
-  `tools/mikrosha/games.ts`) are built from `tools/mikrosha/originals/*.rkm`
-  (`.rkp` for the four that survive only as Partner versions, `partner: true`)
+  `tools/mikrosha/games.ts`) are built from `static/files/*.rkm`
+  (`tools/mikrosha/originals/*.rkp` for the four that survive only as Partner versions, `partner: true`)
   by `bun tools/build_mikrosha.ts`; `port.ts` moves the ports and monitor
   calls, `shim.asm` is the appended keyboard, sound and random-number code.
   Don't edit those `.rk` by hand; `--patches` prints the tables for
   `PATCHES.md`.
 - Games ported from the Apogey BK-01 (`badroad.rk`, `battlesh.rk`, … — the
   list is `tools/apogey/games.ts`) are built the same way from
-  `tools/apogey/originals/*.rka` by `bun tools/build_apogey.ts`. `port.ts`
+  `static/files/*.rka` by `bun tools/build_apogey.ts` (`shturm.rka` is in
+  `tools/apogey/originals/`: it sets SP to the RK monitor's stack and restarts for
+  ever on an Apogey, so it isn't in the catalog). `port.ts`
   walks the code from the entry and moves addresses only in instructions it
   reaches; screen addresses in data go in `words`, code it can't reach in
   `entries`. Don't edit those `.rk` by hand.

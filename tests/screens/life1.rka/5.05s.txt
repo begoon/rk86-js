@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 18,9 color color3 ready 1
+
+
+
+
+          *** ВОСПРОИЗВЕДЕНИЕ ***
+
+           1-ЗАКОНЫ ВОСПРОИЗВЕДЕНИЯ
+           2-ПРИМЕРЫ
+           3-ВВОД НОВОЙ ПОПУЛЯЦИИ
+           4-КОНЕЦ
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

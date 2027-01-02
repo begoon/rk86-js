@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 24,12 color color3 ready 1
+
+
+
+
+
+
+
+        ВЫБЕРИТЕ ИГРУ:
+
+        1  ИГРА ГОРОДА НИМ
+        2  ИГРА НОРТКОТТА
+        3  ИГРА КЕЙЛЕСА
+        4  ИГРА БЕРГСОНА
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

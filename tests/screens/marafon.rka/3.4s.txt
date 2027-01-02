@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 8,4 color color3 ready 1
+
+
+
+
+
+
+
+
+
+                             В О Е Н Н Ы Й
+
+                             М А Р А Ф О Н
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
