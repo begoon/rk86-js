@@ -757,6 +757,9 @@ on every build/dev.
   the `donut-data` marks in the source; don't edit those by hand.
 - `matrix.rk` is built from `static/asm/examples/matrix.asm` by
   `bun tools/build_matrix.ts`.
+- `gray.rk` is built from `static/asm/examples/gray.asm` by
+  `bun tools/build_gray.ts`, which also regenerates the tables between
+  the `gray-data` marks in the source; don't edit those by hand.
 - i8275 character attributes C0-EF (`11CCCCBH`): the cell shows the glyph of
   the low seven bits, partly blanked and underlined by CCCC
   (`CHARACTER_ATTRIBUTES` in `rk86_glyph_lines.ts`, as in Emu80), with its

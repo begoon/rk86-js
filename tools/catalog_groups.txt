@@ -103,5 +103,5 @@ CPM.RKR DSSM-CPM.RKR resource-cpm.json
 MORSE16.RKR morse-trainer.json
 
 # The intro: black and white, then one build per colour mapping, then the
-# 3D one, the donut and the matrix
-intro.rk intro-tolkalin.rk intro-akimenko.rk intro-apogey.rk intro3d.rk donut.rk matrix.rk
+# 3D one, the donut, the matrix and the shades of grey
+intro.rk intro-tolkalin.rk intro-akimenko.rk intro-apogey.rk intro3d.rk donut.rk matrix.rk gray.rk

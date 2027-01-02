@@ -27,6 +27,7 @@ window.asm8Examples = [
     { name: "intro3d", filename: "intro3d.asm" },
     { name: "donut", filename: "donut.asm" },
     { name: "matrix", filename: "matrix.asm" },
+    { name: "gray", filename: "gray.asm" },
     { name: "banner", filename: "banner.asm" },
     { name: "pong", filename: "pong.asm" },
     { name: "sokoban", filename: "sokoban.asm" },
