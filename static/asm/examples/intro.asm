@@ -86,6 +86,8 @@ fall        equ gravity * steps * (steps - 1) / 2
 
 start:
             lxi sp, stack
+            lxi h, 4000h | (mon_len - 1)
+            shld dma_last           ; пока показывается экран монитора
             call release_key
             call scene_splash
             call scene_fake
@@ -3442,17 +3444,11 @@ setup_video:
             mvi m, 0FFh
             inx h
             mvi m, 0A0h             ; разрешить бит IR
-            mvi a, 80h
-            sta dma_mode
+            lxi h, 4000h | (screen_len - 1)
+            shld dma_last
             lhld front
-            mov a, l
-            sta dma_addr
-            mov a, h
-            sta dma_addr
-            mvi a, LOW(screen_len - 1)
-            sta dma_count
-            mvi a, HIGH(4000h | (screen_len - 1))
-            sta dma_count
+            mvi a, 80h
+            call set_dma
             mvi a, 0A4h
             sta dma_mode
             ret
@@ -3505,13 +3501,21 @@ release_key:
             ret
 
 ; Начальный адрес ПДП := HL. Запись режима сбрасывает триггер байтов ВТ57.
+; Счётчик тоже пишется каждый раз: если ВГ75 не получит часть кадра, он
+; разойдётся с кадром, и картинка останется разорванной.
 set_base:
             mvi a, 0A4h
+set_dma:
             sta dma_mode
             mov a, l
             sta dma_addr
             mov a, h
             sta dma_addr
+            lhld dma_last
+            mov a, l
+            sta dma_count
+            mov a, h
+            sta dma_count
             ret
 
 ; Ждёт B кадров.
@@ -4158,6 +4162,7 @@ seed:       dw 0ACE1h
 front:      dw 0
 back:       dw 0
 saved_sp:   dw 0
+dma_last:   dw 0                        ; 4000h + длина экрана - 1
 step:       db 0
 angle:      db 0
 word:       db 0
