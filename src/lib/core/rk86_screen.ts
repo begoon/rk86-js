@@ -21,6 +21,9 @@ export interface ScreenSnapshot {
     dma_offset?: number;
     // 1 when the VG75 display is off; absent when it is on.
     display_off?: number;
+    // 1 when the VG75 interrupts are disabled, so IR stays clear; absent
+    // when they are enabled.
+    interrupts_off?: number;
     // The VG75 "start display" parameters, when not the monitor's.
     burst?: { count: number; space: number };
 }
@@ -124,6 +127,10 @@ export class Screen {
     // per frame.
     ir = false;
 
+    // IR is set only while this is on: "start display" and "enable
+    // interrupts" turn it on, "reset" and "disable interrupts" off.
+    interrupts_enabled = true;
+
     // DMA bursts of the VG75, from its "start display" command: the number of
     // characters it asks for at once and the pause between the bursts, in
     // character clocks. The monitor's 27h gives 8 and 7.
@@ -174,6 +181,7 @@ export class Screen {
             light_pen_active: this.light_pen_active,
             dma_offset: next_frame?.offset ?? this.dma_offset,
             ...(this.display_off ? { display_off: 1 } : {}),
+            ...(this.interrupts_enabled ? {} : { interrupts_off: 1 }),
             ...(this.burst_count !== 8 || this.burst_space !== 7
                 ? { burst: { count: this.burst_count, space: this.burst_space } }
                 : {}),
@@ -197,6 +205,7 @@ export class Screen {
         this.imported_dma_offset = h(snapshot.dma_offset ?? 0);
         this.display_off = snapshot.display_off === 1;
         this.dma_requests = !this.display_off;
+        this.interrupts_enabled = snapshot.interrupts_off !== 1;
         this.burst_count = snapshot.burst?.count ?? 8;
         this.burst_space = snapshot.burst?.space ?? 7;
     }
@@ -308,7 +317,7 @@ export class Screen {
                 if (total_ticks < this.frame_ticks + vrtc_start) break;
                 if (this.ready) this.advance_dma();
                 this.in_vrtc = true;
-                this.ir = true;
+                if (this.interrupts_enabled) this.ir = true;
                 if (this.charset_inte) this.charset = this.inte;
             }
             if (total_ticks < this.frame_ticks + period) break;
@@ -362,12 +371,20 @@ export class Screen {
         return { at, dma: live_dma(this.machine), enabled: this.dma_enabled() };
     }
 
+    // From the start of a burst of `count` characters to the next one. Getting
+    // the bus takes 2 CPU clocks, and the pause starts at a whole character
+    // clock (Emu80).
+    private burst_ticks(count: number, char_ticks: number): number {
+        const chars = Math.ceil((count * Screen.DMA_CLOCKS_PER_BYTE + 2) / char_ticks);
+        return (chars + this.burst_space) * char_ticks;
+    }
+
     // How much of the frame the VG75 has asked for by `total_ticks`, in the
     // bursts of steal_ticks().
     private frame_position(total_ticks: number): FramePosition {
         const char_ticks = (1000 * this.machine.runner.TICKS_PER_WALL_MS) / Screen.CHAR_CLOCK_HZ;
         const row_ticks = (this.width + this.hrtc_chars) * this.char_height * char_ticks;
-        const burst_ticks = (this.burst_count + 1) * Screen.DMA_CLOCKS_PER_BYTE + this.burst_space * char_ticks;
+        const burst_ticks = this.burst_ticks(this.burst_count, char_ticks);
         const ticks = Math.max(0, total_ticks - this.frame_ticks);
         const row = Math.floor(ticks / row_ticks);
         const bytes = (Math.floor((ticks - row * row_ticks) / burst_ticks) + 1) * this.burst_count;
@@ -482,9 +499,7 @@ export class Screen {
                 const count = Math.min(this.dma_left, this.burst_count);
                 this.dma_left -= count;
                 stolen += count * Screen.DMA_CLOCKS_PER_BYTE;
-                // Getting the bus takes the time of one more byte.
-                this.next_dma_tick +=
-                    (count + 1) * Screen.DMA_CLOCKS_PER_BYTE + this.burst_space * char_ticks;
+                this.next_dma_tick += this.burst_ticks(count, char_ticks);
             }
             if (this.dma_left === 0) {
                 this.dma_row++;

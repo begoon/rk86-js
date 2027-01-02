@@ -76,6 +76,32 @@ test("start display sets the bursts, kept in snapshots when not the monitor's", 
     expect([standard.screen.burst_count, standard.screen.burst_space]).toEqual([4, 15]);
 });
 
+test("a burst of 8 characters and its pause of 7 take 33 character clocks", () => {
+    const { runner, screen } = start();
+    screen.read_ir();
+    while (!screen.read_ir()) runner.run_until(runner.total_ticks + 1);
+    const starts: number[] = [];
+    let last = runner.dma_ticks;
+    while (starts.length < 6) {
+        runner.run_until(runner.total_ticks + 1);
+        if (runner.dma_ticks !== last) starts.push(runner.total_ticks);
+        last = runner.dma_ticks;
+    }
+    const char_ticks = (1000 * runner.TICKS_PER_WALL_MS) / 1_333_333;
+    expect(Math.abs((starts[5] - starts[0]) / 5 - 33 * char_ticks)).toBeLessThan(3);
+});
+
+test("IR stays clear while the interrupts are disabled", () => {
+    const seen = (setup: number[]) => {
+        const { runner, screen } = start(setup);
+        screen.read_ir();
+        runner.run_until(runner.total_ticks + runner.FREQ / 10);
+        return screen.read_ir();
+    };
+    expect(seen(poke(0xc001, 0xc0))).toBe(false);
+    expect(seen([...poke(0xc001, 0xc0), ...poke(0xc001, 0xa0)])).toBe(true);
+});
+
 test("no stops in the vertical retrace", () => {
     const { runner, screen } = start();
     // IR is set when the retrace starts; the monitor's lasts one row.

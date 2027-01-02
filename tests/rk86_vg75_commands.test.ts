@@ -73,3 +73,16 @@ test("snapshots keep the display off; without the field it is on", () => {
     restored.import(saved);
     expect(restored.display_off).toBe(false);
 });
+
+test("IR is set only while the interrupts are enabled, and snapshots keep that", () => {
+    const { memory, screen } = build();
+    for (const [command, enabled] of [[0x00, false], [0x27, true], [0xc0, false], [0x80, false], [0xa0, true], [0x40, true]] as const) {
+        memory.write(0xc001, command);
+        expect(screen.interrupts_enabled).toBe(enabled);
+    }
+    expect("interrupts_off" in screen.export()).toBe(false);
+    screen.interrupts_enabled = false;
+    const restored = build().screen;
+    restored.import(screen.export());
+    expect(restored.interrupts_enabled).toBe(false);
+});

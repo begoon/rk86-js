@@ -442,11 +442,13 @@ export class Memory {
             case 0: // Reset: the picture is off, SCN1-SCN4 follow.
                 screen.display_off = true;
                 screen.dma_requests = false;
+                screen.interrupts_enabled = false;
                 this.vg75_c001_00_cmd = 1;
                 break;
             case 1: // Start display.
                 screen.display_off = false;
                 screen.dma_requests = true;
+                screen.interrupts_enabled = true;
                 screen.burst_count = 1 << (byte & 0x03);
                 screen.burst_space = Math.max(((byte >> 2) & 0x07) * 8 - 1, 0);
                 break;
@@ -462,7 +464,10 @@ export class Memory {
             case 7: // Preset counters: back to the top of the frame.
                 screen.stop_counters();
                 break;
-            // 5, 6 — interrupt enable/disable: no effect here.
+            case 5: // Enable interrupts: IR is set again.
+            case 6: // Disable interrupts.
+                screen.interrupts_enabled = byte >> 5 === 5;
+                break;
         }
     }
 

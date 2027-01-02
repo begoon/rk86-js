@@ -749,8 +749,9 @@ on every build/dev.
   (runner batch hooks, and before every DMA register write and VG75
   status read, so they happen at their exact tick): at the start of the
   vertical retrace the live DMA moves to where the frame's fetches ended
-  and IR (status bit 20h) is set; a status read clears IR, so a polling
-  loop sees it once per frame, as on the i8275 and in Emu80. At the
+  and IR (status bit 20h) is set, unless the VG75 interrupts are off
+  (reset or C0-DF until start display or A0-BF); a status read clears IR,
+  so a polling loop sees it once per frame, as on the i8275 and in Emu80. At the
   frame boundary the live DMA becomes `screen.frame_dma`, which
   `decode_screen()` fetches the frame on screen from. DMA writes during
   the retrace take effect from the next frame. Writes during the display
