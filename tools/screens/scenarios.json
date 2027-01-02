@@ -1640,7 +1640,7 @@
             "input": "*4100,!,Space,*6000,!,ArrowRight:600,*2000,!"
         },
         "lovushka.rk": {
-            "input": "*5500,!,Space,*5000,!,F4,*2000,!"
+            "input": "*5500,!,Space:400,*5000,F4,*2500,!,ArrowLeft:600,*1500,!"
         },
         "kamnehav.rk": {
             "input": "*4100,Digit1,*400,Digit1,*6000,!,ArrowDown:300,*15000,!"
