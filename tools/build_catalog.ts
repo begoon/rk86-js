@@ -37,7 +37,7 @@ interface CatalogEntry {
     checkSum: number;
     leadingE6: boolean;
     category: string;
-    /** Year of the program, when its description gives one. */
+    /** Year of the program: tools/catalog_years.txt or its description. */
     year?: number;
     /** The computer it was written for, when that isn't the Radio-86RK. */
     origin?: Origin;
@@ -190,6 +190,25 @@ for (const line of originLines) {
     }
 }
 
+// Years from tools/catalog_years.txt, which win over the descriptions.
+const yearOf = new Map<string, number>();
+for (const line of readFileSync(join(import.meta.dir, "catalog_years.txt"), "utf-8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"))) {
+    // The source may hold anything but a colon.
+    const match = line.match(/^(\d{4}) \| [^:]+: (.+)$/);
+    if (!match) {
+        errors.push(`catalog_years.txt: wrong line: ${line}`);
+        continue;
+    }
+    for (const name of match[2].trim().split(/\s+/)) {
+        if (!fileNames.includes(name)) errors.push(`catalog_years.txt: unknown file ${name}`);
+        else if (yearOf.has(name)) errors.push(`catalog_years.txt: ${name} is listed twice`);
+        else yearOf.set(name, Number(match[1]));
+    }
+}
+
 const entries: CatalogEntry[] = [];
 
 for (const name of fileNames) {
@@ -221,7 +240,7 @@ for (const name of fileNames) {
         continue;
     }
 
-    const year = program_year(description);
+    const year = yearOf.get(name) ?? program_year(description);
     const origin = originOf.get(name);
     entries.push({
         name,
@@ -287,7 +306,7 @@ export interface CatalogEntry {
     checkSum: number;
     leadingE6: boolean;
     category: string;
-    /** Year of the program, when its description gives one. */
+    /** Year of the program: tools/catalog_years.txt or its description. */
     year?: number;
     /** The computer it was written for, when that isn't the Radio-86RK. */
     origin?: Origin;
