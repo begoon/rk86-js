@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base 76D0 cursor 54,22 color color3 ready 1
+
+
+
+
+
+
+                  XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+                  X                                          X
+                  X   ████     ███    ████    ████  █    █   X
+                  X   █   █   █  █   █   █   █   █  █   ██   X
+                  X   █   █  █   █   █   █   █   █  █  █ █   X
+                  X   ████   █████   █   █   █   █  █ █  █   X
+                  X   █      █   █   █   █   █   █  ██   █   X
+                  X   █      █   █   █   █   █   █  █    █   X
+                  X   █      █   █  ██   █  ██   █  █    █   X
+                  X                                          X
+                  X          РАЗРАБОТКА РОЩИНА А.А.          X
+                  X   ◀ ВЛЕВО       ↑ ПРЯМО       ▶ ВПРАВО   X
+                  XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+
+               ПОЛОЖЕНИЕ МАШИНЫ (0 - ВНИЗУ,1 - В СЕРЕДИНЕ ЭКРАНА) ?1
+
+                            ВАШ КЛАСС ВОЖДЕНИЯ (0-9) ?
+
+
+
+
+
+
+

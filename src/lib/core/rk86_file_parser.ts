@@ -99,6 +99,8 @@ export const parse_rk86_binary = (name: string, input: number[]): RK86File => {
         if (file.name == "PVO.GAM") file.entry = 0x3400;
         // CP/M program: 0000–00FF is its page zero, the code starts at 0100.
         if (file.name == "DSSM-CPM.RKR") file.entry = 0x0100;
+        // The code starts at 0100 here too: 0000 is zeros.
+        if (file.name == "football.rka") file.entry = 0x0100;
     }
     return file;
 };

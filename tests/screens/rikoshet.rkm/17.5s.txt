@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 13,24 color mono ready 1
+
+
+
+                                                         ---------------
+            $       $       $       $       $            (             )
+           =   .   =   .   =   .   =   .   =             (     ВРЕМЯ   )
+              $   $   $   $   $   $   $   $              (             )
+              =   =   =   =   =   =   =   =              (     6       )
+                $       $       $       $                (             )
+                 =   .   =   .   =   .   =               (     ОЧКИ    )
+                                                         (             )
+                                                         (     0       )
+                                                         (             )
+                                                         (    РЕКОРД   )
+                                                         (             )
+                                                         (     0       )
+                                                         (             )
+                                                         (             )
+                                                         (             )
+                                                         (    <*2*>    )
+                                                         (    <*3*>    )
+                                                         (    <*4*>    )
+                                                         (    <*5*>    )
+                                                         (             )
+         <*1*>                                           (             )
+        IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII
+        ЗАРЯДЫ  ........................................................
+
+
+

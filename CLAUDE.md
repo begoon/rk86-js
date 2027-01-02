@@ -290,10 +290,12 @@ on every build/dev.
   `static/catalog/fanat.rk/info.md` and run `just screens-update fanat.rk`.
 - Programs of other computers are catalog files too: `.rkm` in `static/files/` is the
   Mikrosha's, `.rka` the Apogey's (`computerOfFile()`), and everything that opens the
-  file switches to that computer. They are unmodified originals. An original and its
-  port for the RK share the name (`kolobok.rka`, `kolobok.rk`); `build_catalog.ts`
-  links them (`versions`), puts the original after the port and gives it the year
-  listed for the port. `computer` of an entry is where the file runs (absent for the
+  file switches to that computer. They are unmodified. An original and its port made
+  here share the name (`kolobok.rka`, `kolobok.rk`); the same program under other
+  names (`TAPPER.GAM barmen.rka barmen.rkm`) is a line of `tools/catalog_versions.txt`.
+  `build_catalog.ts` links them (`versions`), puts the others after the RK's file and
+  gives them the year listed for it. A file with the same name that is another
+  program must not be linked: rename it (`gonki1.rka`, `shmel2.rka`). `computer` of an entry is where the file runs (absent for the
   RK), `origin` is where an RK program came from. They have no live view (the web
   component is always an RK) and aren't converted to RK tape formats.
 - Games ported from the Mikrosha (`boks.rk`, `caches.rk`, … — the list is

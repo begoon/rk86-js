@@ -122,7 +122,7 @@ function extract_metadata(name: string, image: Uint8Array) {
     let entry = start;
     if (name === "PVO.GAM") entry = 0x3400;
     if (name === "RAMDOS.PKI") entry = 0x3600;
-    if (name === "DSSM-CPM.RKR") entry = 0x0100;
+    if (name === "DSSM-CPM.RKR" || name === "football.rka") entry = 0x0100;
 
     return { start, end, size, entry, checkSum: realCheckSum, leadingE6 };
 }
@@ -214,8 +214,24 @@ for (const line of readFileSync(join(import.meta.dir, "catalog_years.txt"), "utf
     }
 }
 
+// The same program for different computers: tools/catalog_versions.txt.
+const familyOf = new Map<string, string[]>();
+for (const line of readFileSync(join(import.meta.dir, "catalog_versions.txt"), "utf-8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"))) {
+    const family = line.split(/\s+/);
+    for (const name of family) {
+        if (!fileNames.includes(name)) errors.push(`catalog_versions.txt: unknown file ${name}`);
+        else if (familyOf.has(name)) errors.push(`catalog_versions.txt: ${name} is listed twice`);
+        else familyOf.set(name, family);
+    }
+}
+
 // An original and its port have the same name: kolobok.rka and kolobok.rk.
 const versionsOf = (name: string): string[] => {
+    const listed = familyOf.get(name);
+    if (listed) return listed.filter((file) => file !== name);
     const base = name.replace(/\.[^.]+$/, "");
     const family = [`${base}.rk`, `${base}.rka`, `${base}.rkm`];
     if (!family.includes(name) || !family.some((file) => fileNames.includes(file) && computerOfFile(file))) return [];
@@ -253,7 +269,7 @@ for (const name of fileNames) {
         continue;
     }
 
-    // An original has the year listed for its port.
+    // A file for another computer has the year listed for the RK's.
     const port = computerOfFile(name) && versionsOf(name).find((file) => !computerOfFile(file));
     const year = yearOf.get(name) ?? (port && yearOf.get(port)) ?? program_year(description);
     const origin = originOf.get(name);
@@ -288,7 +304,7 @@ for (const line of groupLines) {
         else groupOf.set(name, { leader: names[0], index });
     });
 }
-// An original follows its port.
+// A file for another computer follows the one for the RK.
 const sortKey = (name: string): { leader: string; index: number } => {
     const port = computerOfFile(name) && versionsOf(name).find((file) => !computerOfFile(file));
     if (port) return { ...sortKey(port), index: sortKey(port).index + 0.5 };

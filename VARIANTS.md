@@ -179,9 +179,16 @@ them on rk86.ru was agreed on 2027-01-02.
 
 ## Originals in the catalog
 
-64 originals that have a port for the RK are in the catalog (43 Mikrosha, 21 Apogey), with
-the key scenarios of their ports. `shturm.rka` isn't: it sets SP to 76CD, the stack of
-the RK's monitor, and restarts for ever here, on 86rk.ru and in Emu80.
+161 files of other computers are in the catalog: 88 of the Apogey, 73 of the Mikrosha.
+
+- 64 originals of the games ported to the RK here, with the key scenarios of their ports.
+  `shturm.rka` isn't there: it sets SP to 76CD, the stack of the RK's monitor, and
+  restarts for ever here, on 86rk.ru and in Emu80.
+- 97 more from the `GAMES` folders of 86rk.ru, each run with its own key scenario
+  (`tools/screens/scenarios.json`). `tools/catalog_versions.txt` says which of them are
+  versions of RK programs. Seven variants of files that are there were left out:
+  BDASHALL, BDASHFRM, PACMAN2 and the files without colour of GONKI!, RIKOSHET!, UDAV!
+  and XONIXZM!. `football.rka` starts at 0100, not at its load address.
 
 What else there is, counted by contents on 2027-01-02:
 

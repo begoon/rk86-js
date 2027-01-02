@@ -388,7 +388,7 @@
     >
 {/snippet}
 
-<!-- «Оригинал»: runs on its own computer; «Перенос»: an RK program that came from another. -->
+<!-- The computer the file runs on; «перенос»: an RK program that came from another computer. -->
 {#snippet badge(entry: CatalogEntry)}
     {#if entry.computer}
         <span class="badge original" title="Работает на компьютере {entry.computer}">{entry.computer}</span>
@@ -402,7 +402,7 @@
         {@const other = catalog.find((e) => e.name === name)}
         {#if other}
             <p class="version">
-                {other.computer ? `Оригинал, ${other.computer}` : `Версия для ${RK}`}:
+                {other.computer && other.computer === entry.origin?.computer ? "Оригинал" : "Версия"}, {computerOf(other)}:
                 <button type="button" class="link-button" onclick={() => openVersion(name)}>{name}</button>
             </p>
         {/if}

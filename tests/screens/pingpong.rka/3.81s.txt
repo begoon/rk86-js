@@ -1,0 +1,31 @@
+screen 78x30 char_height 8 underline 7 transparent 0 base E1D0 cursor 49,19 color color3 ready 1
+
+
+
+
+
+
+
+
+
+
+
+
+                               П И Н Г - П О Н Г !
+
+
+
+
+
+
+                                СКОРОСТЬ (0..9) ?
+
+
+
+
+
+
+
+
+
+
