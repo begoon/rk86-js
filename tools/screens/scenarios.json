@@ -132,16 +132,6 @@
                 11.5
             ]
         },
-        "polnoch-test.rk": {
-            "input": "*4000,Space,*3450,ArrowRight,*1700,ArrowUp,*1700,ArrowRight",
-            "shots": [
-                3.5,
-                5,
-                8,
-                9.5,
-                11.5
-            ]
-        },
         "bolo.rk": {
             "input": "*3000,!,ArrowRight,Space,*1500,!,*9000,!,ArrowUp,*900,!,Space,*200,!,Enter,ArrowRight,Digit2,*450,!"
         },
