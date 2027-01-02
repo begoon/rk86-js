@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { emit_rk86_binary } from "../src/lib/core/rk86_file_emit.ts";
-import { GAMES } from "../tools/partner/games.ts";
+import { GAMES, PORTED } from "../tools/partner/games.ts";
 import { port, quarters, second_set, tile_table } from "../tools/partner/port.ts";
 import { ShimCanvas } from "../tools/screens/canvas_shim.ts";
 import { buildMachine } from "../tools/screens/machine.ts";
@@ -55,6 +55,7 @@ test("drawn tiles replace the computed ones", () => {
 });
 
 // Runs a ported game without the keyboard and compares its own screen with the one shown.
+// Only the line about the port on the title screen isn't in the game's own screen.
 const CARD_GAMES = GAMES.filter((game) => game.card).map((game) => game.name);
 test.each(CARD_GAMES)("%s shows what it draws", (name) => {
     const { start, data, tables } = port(original(name, game(name).format), game(name));
@@ -75,13 +76,16 @@ test.each(CARD_GAMES)("%s shows what it draws", (name) => {
     cpu.pc = start;
     runner.run_until(runner.FREQ * 4, () => {});
     let table = 0;
-    const wrong: string[] = [];
+    const wrong: number[] = [];
     for (let i = 0; i < 78 * 30; i++) {
         const tile = memory.buf[0x76d0 + i];
         if (tile >= 0x80 && tile < 0xc0) table = (tile & 0x1c) === 0 ? 0 : (tile & 0x1c) === 0x0c ? 0x200 : 0x100;
-        if (tables![table + tile] !== memory.buf[0x6bdc + i]) wrong.push((0x76d0 + i).toString(16));
+        if (tables![table + tile] !== memory.buf[0x6bdc + i]) wrong.push(i);
     }
-    expect(wrong).toEqual([]);
+    const credited = game(name).card!.extra.includes("jmp credit\n");
+    const line = credited ? PORTED : [];
+    expect(wrong).toEqual(line.map((_, i) => wrong[0] + i));
+    expect(wrong.map((i) => memory.buf[0x6bdc + i])).toEqual(line);
 });
 
 test("text of the second alphabet becomes the letters of the RK", () => {

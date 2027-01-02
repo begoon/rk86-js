@@ -45,6 +45,8 @@ export interface PartnerGame {
         cells?: { code: [number, number][]; from: number; to: number; by: number };
         // The game plays notes through the card's ROM.
         sound?: Sound;
+        // Columns to move the picture right: a TV doesn't show the first six.
+        shift?: number;
         // i8080 code for this game only, assembled after shim.asm.
         extra: string;
     };
@@ -286,6 +288,34 @@ printc5: call 0f809h
 column: db 0
 `;
 
+const KOI7 = "ЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧ";
+export const PORTED = [..."ПЕРЕНОС НА РК: ДЕМИН А., 2027"].map((letter) => {
+    const index = KOI7.indexOf(letter);
+    return index < 0 ? letter.charCodeAt(0) : 0x60 + index;
+});
+
+// Who made the port, under the author's name on the title screen: only in the
+// picture, so the game never sees it and the next screen wipes it off.
+const credit = (row: number, column: number): string => `
+credit: push h
+        push d
+        push psw
+        lxi h, PICTURE + ${row * 78 + column}
+        lxi d, ported
+credit1: ldax d
+        ora a
+        jz credit2
+        mov m, a
+        inx h
+        inx d
+        jmp credit1
+credit2: pop psw
+        pop d
+        pop h
+        ret
+ported: db ${PORTED.join(", ")}, 0
+`;
+
 export const GAMES: PartnerGame[] = [
     {
         name: "aeroplan",
@@ -294,12 +324,12 @@ export const GAMES: PartnerGame[] = [
             font: 0x015b,
             bank0: {
                 "11": "06 11", // a bomb
-                "21": "14 10 00 07 17 17 17 17 17 17 1d", // the plane
+                "21": "14 10 00 07 17 17 17 17 17 17 0e", // the plane
                 "40": "12 16 05 10 12 16 04 16 05 13 06 07 03 13 01 11", // fire
             },
             bank1: { "20": range(0x20, 0x7e) },
             draws: [0x1185, 0x15a3, 0x15d7, 0x16c8, 0x16cb, 0x16df, 0x16e2, 0x16f2, 0x16f5],
-            extra: `${VECTORS}
+            extra: `${VECTORS}${credit(29, 9)}
 init:   lxi sp, 76cdh
         call vectors
         mvi c, 1fh
@@ -307,7 +337,8 @@ init:   lxi sp, 76cdh
         call start
         jmp 11aah
 title:  call 11deh
-        jmp sync
+        call sync
+        jmp credit
 clear:  call 0f809h
         jmp sync
 status: call 162bh
@@ -880,7 +911,8 @@ chirp:  call card
                 0x231c, 0x2327, 0x2502, 0x267d, 0x269d, 0x26b7, 0x2752, 0x2757, 0x2790, 0x2795,
             ],
             sound: { slice: 1, gap: 1, turns: 1 },
-            extra: `${VECTORS}
+            shift: 4,
+            extra: `${VECTORS}${credit(28, 7)}
 init:   lxi sp, 76cdh
         call vectors
         lxi h, guard
@@ -899,6 +931,8 @@ begin:  mvi a, BANK0
         mvi a, 80h
         sta SHADOW
         ret
+front:  call text
+        jmp credit
 text:   call 1173h
         jmp sync
 room:   call 2197h
@@ -1025,7 +1059,7 @@ status1: mov a, m
                 note: "новая комната",
             })),
             { address: 0x1202, was: "3E 90 32 D0 76", now: "CD title 00 00", note: "заставка" },
-            { address: 0x1224, was: "CD 73 11", now: "CD text", note: "заставка" },
+            { address: 0x1224, was: "CD 73 11", now: "CD front", note: "заставка" },
             { address: 0x15b9, was: "7E FE 8C", now: "C3 stars", note: "звёзды и опрос кадра" },
             { address: 0x1693, was: "21", now: "C9", note: "без вектора прерывания" },
             { address: 0x16c8, was: "CD 73 11", now: "CD text", note: "таблица рекордов" },
@@ -1187,18 +1221,23 @@ click:  ei
         card: {
             font: 0x015b,
             bank0: {
-                "08": "00 07 17 01 12 17 17 05 01 17 17 02 04 11 06 10", // the sheriff looks right
+                "08": "04 17 13 03 28 17 17 29 02 13 07 01 04 11 06 10", // the sheriff looks right: a cap, round arms
                 "18": "03 02 01 02 01 03 01 03", // jumps, takes a step
-                "21": "17 07",
-                "23": "16 15", // balls
-                "28": "3d 3d 3d 02", // ladders; a step
-                "2C": "02 17 13 00 12 17 17 05 01 17 17 02 04 11 06 10", // the sheriff looks left
+                "21": "23 23", // bricks
+                "23": "28 29", // balls
+                "25": "5b 5d", // windows
+                "28": "1b 3d 1b 02", // ladders; a step
+                "2C": "03 07 17 10 28 17 17 29 02 13 07 01 04 11 06 10", // the sheriff looks left
                 "3C": "02 03 03 01 02 01 01 02",
-                "44": "16 15 16 15",
+                "44": "28 29 28 29",
                 "48": "00 00 53 43 4f 52 45 3a 00", // small letters
                 "51": "1c",
                 "69": "2d 2e 2d 2a 2d 2e 2d 2a 2d", // sparks over the rocket
                 "52": "00 00 41 54 54 45 4d 50 54 53 3a 00",
+            },
+            bank1: {
+                // the face of the title: a hat, glasses, a beard, a cigar
+                "21": "00 04 14 17 17 14 10 00 03 03 13 4f 4f 07 03 03 00 00 17 1c 1c 17 00 00 02 17 17 5c 00 00 00 2a",
             },
             draws: [
                 0x14c8, 0x14cb, 0x14d5, 0x14e6, 0x14e9, 0x1523, 0x1526, 0x155f, 0x1562, 0x1569, 0x156c, 0x157e, 0x1583,
@@ -1210,12 +1249,15 @@ click:  ei
                 0x1fd9, 0x2523,
             ],
             sound: { slice: 1, gap: 1, turns: 1 },
-            extra: `${VECTORS}
+            shift: 6,
+            extra: `${VECTORS}${credit(28, 4)}
 init:   lxi sp, 76cdh
         call vectors
         call cls
         call start
         jmp 1160h
+front:  call text
+        jmp credit
 text:   call print
         jmp sync
 begin:  call 1d78h
@@ -1268,7 +1310,7 @@ ${PRINT}`,
             DROP_LOADER,
             { address: 0x11a5, was: "CD AB F7", now: "00 00 00", note: "без платы" },
             { address: 0x11aa, was: "32 54 76", now: "00 00 00", note: "ячейка МОНИТОРа" },
-            { address: 0x11b0, was: "CD 18 F8", now: "CD text", note: "заставка" },
+            { address: 0x11b0, was: "CD 18 F8", now: "CD front", note: "заставка" },
             { address: 0x11be, was: "CD 78 1D", now: "CD begin", note: "первый экран" },
             ...[0x1e56, 0x1e82].map((address) => ({
                 address,
@@ -1685,7 +1727,14 @@ ${PRINT}${PRINT_C}`,
             font: 0x015b,
             bank0: {
                 "0A": "17 17 17", // a platform
-                "10": "45 00 4e 00 52 00 47 00 59 00 3e 3c", // ENERGY
+                "30": "06 28 29 06 17 13 1c 02 13 5c 10", // the man flies right: a jet, a helmet, a gun
+                "3B": "28 29 11 1c 07 17 11 04 2f 07 01", // and left
+                "4A": "16 4f 4f 15 07 23 23 13", // the four creatures: eyes and teeth
+                "52": "3c 30 30 3e 06 48 48 11",
+                "5A": "28 40 40 29 28 00 57 57 29", // 5F is not used
+                "63": "12 2a 2a 05 05 4d 4d 12",
+                "6B": "16 15 12 16 05 15", // grass
+                "10": "45 00 4e 00 52 00 47 00 59 00 0e 1d", // ENERGY
                 "46": "1c 1c 2d 2e", // a shot
                 "71": "5b 3d 5d", // a charge
             },
@@ -1693,6 +1742,7 @@ ${PRINT}${PRINT_C}`,
                 "31": "17 17 17 23 23 23", // waves in the name of the game
                 "38": "42 43 53 00 43 4f 4d 50 41 4e 59 00 00 00 00 00 00", // BCS COMPANY
                 "4D": "28 43 29",
+                "68": "28 29 07 17 15 14 14 0e 1c", // a rocket
                 "71": "2e 2e 2e 2a", // stars
             },
             draws: [
@@ -1700,7 +1750,8 @@ ${PRINT}${PRINT_C}`,
                 0x2063, 0x2066, 0x2069, 0x206e, 0x2098, 0x209b, 0x209e, 0x20b0, 0x24b1,
             ],
             sound: { slice: 24, gap: 1400, turns: 9 },
-            extra: `${VECTORS}
+            shift: 4,
+            extra: `${VECTORS}${credit(16, 17)}
 init:   lxi sp, 76cdh
         call vectors
         lxi h, guard
@@ -1710,7 +1761,8 @@ init:   lxi sp, 76cdh
 ${GUARD}title:  mvi a, BANK1
         call setbank
         call 1165h
-        jmp sync
+        call sync
+        jmp credit
 begin:  mvi a, BANK0
         call setbank
         call 1c6ch
@@ -1844,7 +1896,7 @@ flash3: inx h
             bank1: {
                 "01": "00 4d 00 41 00 4e 3a", // MAN
                 "09": "00 53 43 4f 52 45 3a 00", // SCORE
-                "11": "00 00 00 00 00 00 4c 00 26 00 50 00 00 00", // L & P
+                "11": "00 00 00 00 00 00 4c 28 43 29 50 00 00 00", // L(C)P
                 "1F": "00 54 49 4d 00 45 3a 00", // TIME
                 "27": "00 43 4f 50 59 52 49 47 48", // COPYRIGHT
                 "30": "00 30 31 00 32 00 33 00 34 00 35 00 36 00 37 00 38 00 39", // digits
@@ -1856,7 +1908,8 @@ flash3: inx h
             },
             draws: [0x1522, 0x185f],
             sound: { slice: 24, gap: 500, turns: 9 },
-            extra: `${VECTORS}
+            shift: 3,
+            extra: `${VECTORS}${credit(29, 20)}
 init:   lxi sp, 76cdh
         call vectors
         call start
@@ -1865,7 +1918,8 @@ init:   lxi sp, 76cdh
 title:  mvi a, 80h
         sta SHADOW
         call move
-        jmp sync
+        call sync
+        jmp credit
 ; was CALL FB8F: HL..DE are filled with C
 fill:   mov m, c
         mov a, h

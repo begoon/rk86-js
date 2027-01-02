@@ -1,4 +1,4 @@
-screen 78x37 char_height 8 underline 7 transparent 0 base 6BDC cursor 255,255 color color1 ready 1
+screen 78x37 char_height 8 underline 7 transparent 0 base 6BD8 cursor 255,255 color color1 ready 1
 
 
 
@@ -8,25 +8,25 @@ screen 78x37 char_height 8 underline 7 transparent 0 base 6BDC cursor 255,255 co
 
 
 
-                                                █████████
-                                              ▗▙▙▖
-      ▗██▌                                    ▜█▜▌
-      ▟██▛
+                                                    █████████
+                                                  ▟OO▙
+          (@@)                                    ▜##▛
+          (WW)
 
 
-                              █████████
+                                  █████████
 
 
 
 
-            █████████
-               █▙█▖            ▙█▌
-               ▐██▛            ███
-                               ▀█▀
-   ▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙▄█▟▙█▙
-   ████████████████████████████████████████████████████████████████
+                █████████
+                   ▞**▚            ▐()
+                   ▚MM▞            ▐█▛─
+                                   ▝▛\▖
+       ▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟▚▙▟▙▞▟
+       ████████████████████████████████████████████████████████████████
 
-   E N E R G Y   >                     <   BCS COMPANY      ████(C)
+       E N E R G Y   ▶                     ◀   BCS COMPANY      ████(C)
 
 
 

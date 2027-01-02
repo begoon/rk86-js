@@ -97,6 +97,7 @@ sync3:  cpi 0c0h
 ; 37 rows of 8 lines, as on the card, so blocks join up. The picture is the first
 ; 30 rows, a stop code ends the frame there
 start:  call sync
+; MARGIN
         lxi h, 7500h
         mvi b, 7
 start1: mvi m, 0
@@ -120,11 +121,11 @@ start2: mov a, m        ; the DMA is set during the vertical retrace
         lxi h, 0e008h
         mvi m, 80h
         mvi l, 4
-        mvi m, PICTURE & 255
-        mvi m, PICTURE >> 8
+        mvi m, (PICTURE - INDENT) & 255
+        mvi m, (PICTURE - INDENT) >> 8
         inr l
-        mvi m, (7507h - PICTURE) & 255
-        mvi m, ((7507h - PICTURE) >> 8) + 40h
+        mvi m, (7507h - PICTURE + INDENT) & 255
+        mvi m, ((7507h - PICTURE + INDENT) >> 8) + 40h
         mvi l, 8
         mvi m, 0a4h
 ; no cursor: every character printed by the monitor brings it back

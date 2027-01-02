@@ -27,6 +27,14 @@ export interface Port {
 
 const SHIM = readFileSync(join(import.meta.dir, "shim.asm"), "utf-8");
 
+// The columns left of the picture are blank.
+const MARGIN = `        lxi h, PICTURE - INDENT
+        mvi b, INDENT
+margin: mvi m, 0
+        inx h
+        dcr b
+        jnz margin`;
+
 const SOUND = readFileSync(join(import.meta.dir, "sound.asm"), "utf-8");
 
 // Half a period in CPU ticks for the 84 notes of the card, from C of the second
@@ -124,13 +132,12 @@ function assemble_at(
 function assemble(
     origin: number,
     pages: number,
-    extra: string,
-    sound?: Sound,
+    { extra, sound, shift = 0 }: NonNullable<PartnerGame["card"]>,
 ): { code: number[]; labels: Record<string, number> } {
     const { slice = 1, gap = 1, turns = 1 } = sound ?? {};
     const voices = `${SOUND}\nNOTES:  dw ${NOTES.join("\n        dw ")}\n`;
-    const source = `${SHIM}\n${sound ? voices : ""}\n${extra}\n`;
-    const banks = `BANK0 equ ${pages}\nBANK1 equ ${pages + 1}\nPLAIN equ ${pages + 2}\n`;
+    const source = `${SHIM.replace("; MARGIN", shift ? MARGIN : "")}\n${sound ? voices : ""}\n${extra}\n`;
+    const banks = `BANK0 equ ${pages}\nBANK1 equ ${pages + 1}\nPLAIN equ ${pages + 2}\nINDENT equ ${shift}\n`;
     const pace = `LENGTH equ ${slice}\nGAP equ ${gap}\nROTATE equ ${turns}\n`;
     return assemble_at(origin, source, banks + pace);
 }
@@ -155,14 +162,14 @@ export function port(file: Uint8Array, game: PartnerGame): Port {
     let shim: [number, number] | undefined;
     let tables: Uint8Array | undefined;
     if (game.card) {
-        const { font, bank0, bank1, extra, sound } = game.card;
+        const { font, bank0, bank1 } = game.card;
         const at = font - start;
         const shapes = data.slice(at, at + FONT_SIZE);
         const page = ((game.card.tables ?? font) + 0xff) >> 8;
         const plain = new Uint8Array(256).map((_, code) => (code < 128 ? code : 0));
         tables = Uint8Array.from([...tile_table(shapes, 0, bank0), ...tile_table(shapes, 1, bank1), ...plain]);
         const origin = (page + 3) << 8;
-        const assembled = assemble(origin, page, extra, sound);
+        const assembled = assemble(origin, page, game.card);
         labels = assembled.labels;
         if (origin + assembled.code.length > font + FONT_SIZE)
             throw new Error(`${game.name}: no room for the routines`);
