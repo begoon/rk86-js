@@ -120,6 +120,27 @@
         return counts;
     });
 
+    // The programs of the computer shown that were ported to the RK: they are in the
+    // RK's list, not in this one.
+    const GENITIVE: Record<string, string> = { Микроша: "«Микроши»", "Апогей БК-01": "«Апогея»" };
+    const PORTED: Partial<Record<Intl.LDMLPluralRule, [string, string]>> = {
+        one: ["программа", "перенесена"],
+        few: ["программы", "перенесены"],
+    };
+    const ported = $derived.by(() => {
+        const count = computer === RK ? 0 : catalog.filter((e) => e.origin?.computer === computer).length;
+        const [noun, verb] = PORTED[new Intl.PluralRules("ru").select(count)] ?? ["программ", "перенесены"];
+        return { count, text: `Ещё ${count} ${noun} ${GENITIVE[computer] ?? computer} ${verb} на Радио-86РК.` };
+    });
+    function showPorted() {
+        const from = computer;
+        filter = "";
+        category = "";
+        year = null;
+        chooseComputer(RK);
+        origin = from;
+    }
+
     function resetFilters() {
         filter = "";
         category = "";
@@ -449,6 +470,9 @@
             >
         {/each}
     </div>
+    {#if ported.count > 0}
+        <p class="ported">{ported.text} <button type="button" class="link-button" onclick={showPorted}>Показать</button></p>
+    {/if}
 
     <div class="sticky-header">
         <div class="search-row">
@@ -910,6 +934,11 @@
     .computers {
         flex-wrap: wrap;
         margin-bottom: 0.7em;
+    }
+    .ported {
+        margin: 0 0 8px;
+        color: #555;
+        font-size: 0.9em;
     }
     .computers small {
         opacity: 0.7;
