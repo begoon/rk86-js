@@ -6,7 +6,7 @@ screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 54,27 col
                                 Т И Х О Е   М Е С Т О
                                    U         U         $
                                                        H
-                   H           O O #      O....OO      H
+                   H           OO  #     O .....OO     H
                  ==H=================O===================
                    H                 O
                    H

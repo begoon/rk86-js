@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 8,22 color color3 ready 1
+screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 8,14 color color3 ready 1
 
 
 
