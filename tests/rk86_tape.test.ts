@@ -132,7 +132,9 @@ test("Tally loads the sheet it saved", () => {
     loaded.wait_for("LOADED.", 30);
     loaded.wait(3);
     expect(loaded.screen()).toContain("ICE CREAM");
-    expect(loaded.screen()).toBe(saved.screen().replace("SAVED.", "LOADED."));
+    // The next to last line shows its hints in turn.
+    const sheet = (rig: Rig) => rig.screen().split("\n").slice(0, 27).join("\n");
+    expect(sheet(loaded)).toBe(sheet(saved).replace("SAVED.", "LOADED."));
 });
 
 test("Folio loads the text it saved", () => {

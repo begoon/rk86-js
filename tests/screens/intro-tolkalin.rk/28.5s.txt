@@ -28,7 +28,7 @@ screen 78x36 char_height 8 underline 7 transparent 1 base 5E87 cursor 255,255 co
 
 
 
-                     НЕ МУЛЬТФИЛЬМ: ВСЕ СЧИТА
+                     НЕ МУЛЬТФИЛЬМ: ВСЕ СЧИТ
 
 
 

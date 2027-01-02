@@ -125,6 +125,7 @@ setup_crt:
         mvi m, 93h
         inx h
         mvi m, 27h
+        mov a, m                ; drop an old IR
 sc_vrtc:
         mov a, m
         ani 20h

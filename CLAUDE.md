@@ -711,9 +711,19 @@ on every build/dev.
   and IR (status bit 20h) is set; a status read clears IR, so a polling
   loop sees it once per frame, as on the i8275 and in Emu80. At the
   frame boundary the live DMA becomes `screen.frame_dma`, which
-  `decode_screen()` fetches the frame on screen from: DMA writes during
-  the retrace take effect from the next frame, writes during the display
-  don't change the frame on screen (split_screen_scroll reprograms
+  `decode_screen()` fetches the frame on screen from. DMA writes during
+  the retrace take effect from the next frame. Writes during the display
+  take effect at once, in the middle of a row if need be
+  (`screen.dma_changes`, at the place `frame_position()` gives), and the next
+  frame starts where this one ends: a program that sets the address without
+  waiting for a fresh IR gets a rolled picture, as in Emu80 (the first
+  release of KOCHEGAR). If the VG75 asks for a byte while channel 2 is off
+  (DMA underrun), the rest of the frame is blank and the next one starts at
+  the CPU's address; so the screen is dark during tape input and output.
+  So whether such a program rolls depends on the moment it starts: test it
+  at several. Preset counters (E0-FF) holds the VG75 at the top of the
+  frame until the next command (jump-fk, speed), and new SCN1-SCN4 keep the
+  row it is at (`change_timing()`) (split_screen_scroll reprograms
   channels 2 and 3 on every IR for two independently scrolled halves).
   The frame clock starts with the VG75 geometry, before the DMA is
   programmed: the monitor waits for IR first. So a frame that takes more or

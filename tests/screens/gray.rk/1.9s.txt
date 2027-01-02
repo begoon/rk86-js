@@ -3,6 +3,26 @@ screen 78x60 char_height 5 underline 7 transparent 1 base 6AC2 cursor 255,255 co
 
 
 
+            '
+
+
+              '
+
+
+                     '                                '
+            '      '
+
+                         '                                   ''
+                       '
+
+
+
+
+
+
+
+
+
 
              ' '                                                      '
                        '                        '
@@ -39,23 +59,3 @@ screen 78x60 char_height 5 underline 7 transparent 1 base 6AC2 cursor 255,255 co
 
 
         '                                                             '
-
-
-
-
-            '
-
-
-              '
-
-
-                     '                                '
-            '      '
-
-                         '                                   ''
-                       '
-
-
-
-
-
