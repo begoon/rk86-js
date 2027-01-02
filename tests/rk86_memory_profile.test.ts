@@ -236,3 +236,54 @@ test("the channel 2 address written at terminal count starts a whole block", () 
     memory.write(0xe004, 0x20);
     expect([memory.video_memory_base, memory.video_memory_size]).toEqual([0x2000, 12]);
 });
+
+// Layouts of other RK computers (VARIANTS.md): the peripherals sit next to each
+// other in small windows, so a page that goes to the wrong chip shows here.
+const mikrosha: MachineProfile = {
+    name: "MIKROSHA",
+    ram_end: 0x7fff,
+    rom_start: 0xf800,
+    boot_address: 0xf800,
+    keyboard_ppi_base: 0xc000,
+    crtc_base: 0xd000,
+    dma_base: 0xf800,
+    peripheral_window: 0x800,
+};
+const apogey: MachineProfile = {
+    name: "APOGEY",
+    ram_end: 0xebff,
+    rom_start: 0xf000,
+    boot_address: 0xf800,
+    keyboard_ppi_base: 0xed00,
+    crtc_base: 0xef00,
+    dma_base: 0xf000,
+    peripheral_window: 0x100,
+};
+
+test.each([RK86_CLASSIC, shifted, small, mikrosha, apogey])(
+    "every page goes to the chip whose window it is in: $name",
+    (profile) => {
+        const { memory, keyboard, screen } = build(profile);
+        keyboard.modifiers = 0x5a;
+        screen.read_ir = () => true;
+        const inside = (addr: number, base: number) => addr >= base && addr < base + profile.peripheral_window;
+        for (let page = 0; page < 0x10000; page += 0x100) {
+            const port_c = page | 0xfe;
+            const command = page | 0xff;
+            memory.write_raw(port_c, 0x11);
+            memory.write_raw(command, 0x22);
+            const ppi = inside(page, profile.keyboard_ppi_base);
+            const crtc = inside(page, profile.crtc_base);
+            expect(memory.read(port_c)).toBe(ppi ? 0x5a : crtc ? 0 : 0x11);
+            expect(memory.read(command)).toBe(crtc ? 0x20 : 0x22);
+
+            memory.vg75_c001_80_cmd = 0;
+            memory.write(command, 0x80);
+            expect(memory.vg75_c001_80_cmd).toBe(crtc ? 1 : 0);
+
+            memory.dma_mode_value = 0;
+            memory.write(page | 0xf8, 0xa4);
+            expect(memory.dma_mode_value).toBe(inside(page, profile.dma_base) ? 0xa4 : 0);
+        }
+    },
+);

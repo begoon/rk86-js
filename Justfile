@@ -29,6 +29,10 @@ screens *names='':
 screens-update *names='':
     bun tools/screens.ts --update {{ names }}
 
+# Speed of the emulator core without a browser (tools/bench.ts).
+bench *names='':
+    bun tools/bench.ts {{ names }}
+
 # Run a program here and in Emu80 on another computer over ssh, and compare
 # the screens (tools/emu80_compare.ts).
 emu80-compare file *seconds:

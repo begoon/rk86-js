@@ -33,6 +33,24 @@ interface MemorySnapshot {
     memory: Record<string, string>;
 }
 
+// What answers the CPU in a 256-byte page. PLAIN is memory: everything else
+// goes to the registers of a chip. 256 bytes is the smallest peripheral window
+// (PERIPHERAL_WINDOWS), so a page never belongs to two chips.
+const PLAIN = 0;
+const PPI = 1;
+const VG75 = 2;
+const VT57 = 3;
+
+// Registers inside a chip, by the low address bits.
+const PPI_PORT_B = 1;
+const PPI_PORT_C = 2;
+const PPI_CONTROL = 3;
+const VT57_CH2_ADDRESS = 4;
+const VT57_CH2_COUNT = 5;
+const VT57_CH3_ADDRESS = 6;
+const VT57_CH3_COUNT = 7;
+const VT57_MODE = 8;
+
 export class Memory {
     buf: number[] = [];
     update_ruslat: (value: number) => void = () => {};
@@ -68,15 +86,18 @@ export class Memory {
     tracer: ((operation: "read" | "write", address: number, value?: number) => void) | null = null;
 
     // Профиль оборудования и вычисленные из него адреса регистров
-    // периферии (см. set_profile). Сравниваются с адресом после
-    // наложения масок ppi_mask / crtc_mask / dma_mask в read()/write():
-    // старшие биты маски выбирают окно (для окна 8 КБ — 0xE000), младшие —
-    // регистр внутри микросхемы (ППИ: A0..A1, ВГ75: A0, ВТ57: A0..A3).
+    // периферии (см. set_profile). Сами read()/write() выбирают микросхему
+    // по таблицам страниц read_pages / write_pages; адреса и маски нужны
+    // отладчику и инструментам. Старшие биты маски выбирают окно (для окна
+    // 8 КБ — 0xE000), младшие — регистр внутри микросхемы (ППИ: A0..A1, ВГ75: A0, ВТ57: A0..A3).
     profile: MachineProfile = RK86_CLASSIC;
     peripheral_window_mask = 0xe000;
     ppi_mask = 0xe003;
     crtc_mask = 0xe001;
     dma_mask = 0xe00f;
+    // The chip that answers reads and writes of each page (see set_profile).
+    private readonly read_pages = new Uint8Array(0x100);
+    private readonly write_pages = new Uint8Array(0x100);
     // Вызывается из set_profile() — web-слой обновляет индикатор ПРОФИЛЬ
     // (в том числе при восстановлении снапшота с другим профилем).
     on_profile_changed: ((profile: MachineProfile) => void) | null = null;
@@ -130,7 +151,22 @@ export class Memory {
         this.dma_mode = profile.dma_base | 8;
         this.dma_ch3_address = profile.dma_base | 6;
         this.dma_ch3_count = profile.dma_base | 7;
+        this.map_pages();
         this.on_profile_changed?.(profile);
+    }
+
+    // The VT57 is write only: reads of its window give the ROM there.
+    private map_pages() {
+        const { keyboard_ppi_base, crtc_base, dma_base, peripheral_window } = this.profile;
+        this.read_pages.fill(PLAIN);
+        this.write_pages.fill(PLAIN);
+        const map = (pages: Uint8Array, base: number, chip: number) =>
+            pages.fill(chip, base >> 8, (base + peripheral_window) >> 8);
+        map(this.write_pages, dma_base, VT57);
+        for (const pages of [this.read_pages, this.write_pages]) {
+            map(pages, crtc_base, VG75);
+            map(pages, keyboard_ppi_base, PPI);
+        }
     }
 
     init() {
@@ -248,47 +284,14 @@ export class Memory {
         this.tracer?.("read", addr);
 
         // Chip-select decoder sees only the window-selecting high address
-        // bits (A13..A15 for the classic 8 KB window); chips see only the
-        // low address bits they need (others are mirrored). Use
-        // per-peripheral masks so all hardware mirrors hit the right
-        // handler (classic profile shown):
-        //   PPI (8000-9FFF, A000-BFFF): A0..A1 used → mask 0xE003
-        //   VG75 (C000-DFFF):           A0    used → mask 0xE001
-        const ppi_reg = addr & this.ppi_mask;
-        const vg75_reg = addr & this.crtc_mask;
-
-        if (ppi_reg === this.ppi_port_c) {
-            const modifiers = this.machine.keyboard.modifiers;
-            const level = this.machine.tape?.read_bit?.();
-            return level === undefined ? modifiers : (modifiers & ~0x10) | (level << 4);
-        }
-
-        if (ppi_reg === this.ppi_port_b) {
-            const keyboard_state = this.machine.keyboard.state;
-            let ch = 0xff;
-            const kbd_scanline = ~this.buf[this.ppi_port_a];
-            for (let i = 0; i < 8; i++) if ((1 << i) & kbd_scanline) ch &= keyboard_state[i];
-            return ch;
-        }
-
-        if (vg75_reg === this.crtc_command) {
-            // IR (20h) is set at the start of each vertical retrace and
-            // cleared by this read (Screen.read_ir).
-            const ir = this.machine.screen.read_ir() ? 0x20 : 0x00;
-            return ir | (this.machine.screen.light_pen_active ? 0x10 : 0x00);
-        }
-
-        if (vg75_reg === this.crtc_parameter) {
-            if (this.vg75_c001_60_cmd === 1) {
-                this.vg75_c001_60_cmd = 2;
-                return this.machine.screen.light_pen_x;
-            }
-            if (this.vg75_c001_60_cmd === 2) {
-                this.vg75_c001_60_cmd = 0;
-                return this.machine.screen.light_pen_y;
-            }
-            return 0x00;
-        }
+        // bits (A13..A15 for the classic 8 KB window); chips see only the low
+        // address bits they need, so their registers are mirrored all over the
+        // window (classic profile shown):
+        //   PPI (8000-9FFF):  A0..A1
+        //   VG75 (C000-DFFF): A0
+        const chip = this.read_pages[addr >> 8];
+        if (chip === PPI) return this.ppi_read(addr);
+        if (chip === VG75) return this.vg75_read(addr);
 
         // E000-FFFF на чтении отдаёт содержимое buf. На «оригинальном» РК86
         // это зеркало 2-КБ ПЗУ монитора (старшие биты не декодируются), но мы
@@ -297,6 +300,43 @@ export class Memory {
         // загружаемый/отлаживаемый код ПЗУ (см. write() — туда нельзя писать,
         // но можно грузить через write_raw / load_file и читать обратно).
         return this.buf[addr];
+    }
+
+    // Port A and the control register read as the byte last written there.
+    private ppi_read(addr: number): number {
+        switch (addr & 0x03) {
+            case PPI_PORT_B: {
+                const keyboard_state = this.machine.keyboard.state;
+                let ch = 0xff;
+                const kbd_scanline = ~this.buf[this.ppi_port_a];
+                for (let i = 0; i < 8; i++) if ((1 << i) & kbd_scanline) ch &= keyboard_state[i];
+                return ch;
+            }
+            case PPI_PORT_C: {
+                const modifiers = this.machine.keyboard.modifiers;
+                const level = this.machine.tape?.read_bit?.();
+                return level === undefined ? modifiers : (modifiers & ~0x10) | (level << 4);
+            }
+        }
+        return this.buf[addr];
+    }
+
+    private vg75_read(addr: number): number {
+        if (addr & 0x01) {
+            // IR (20h) is set at the start of each vertical retrace and
+            // cleared by this read (Screen.read_ir).
+            const ir = this.machine.screen.read_ir() ? 0x20 : 0x00;
+            return ir | (this.machine.screen.light_pen_active ? 0x10 : 0x00);
+        }
+        if (this.vg75_c001_60_cmd === 1) {
+            this.vg75_c001_60_cmd = 2;
+            return this.machine.screen.light_pen_x;
+        }
+        if (this.vg75_c001_60_cmd === 2) {
+            this.vg75_c001_60_cmd = 0;
+            return this.machine.screen.light_pen_y;
+        }
+        return 0x00;
     }
 
     write_raw(address: number, value8: number): void {
@@ -354,24 +394,22 @@ export class Memory {
         // (фантомного ОЗУ быть не должно). При этом загрузка внешних файлов
         // идёт через write_raw/load_file (минуя этот путь) и МОЖЕТ класть код
         // ПЗУ в E000-F7FF; read() его потом читает. Распознанные DMA-команды
-        // обрабатываются ниже по маске vt57_reg.
+        // обрабатываются в vt57_write().
         if (addr < this.profile.rom_start) this.buf[addr] = byte;
 
-        // Peripheral chip-select uses only the window-selecting high bits
-        // (A13..A15 for the classic 8 KB window), and each chip exposes only
-        // as many of the low address bits as it has registers. Use
-        // per-peripheral masks so all hardware mirrors hit the right
-        // handler (classic profile shown):
-        //   PPI (8000-9FFF, A000-BFFF): A0..A1 used     → mask 0xE003
-        //   VG75 (C000-DFFF):           A0    used      → mask 0xE001
-        //   VT57 (E000-FFFF, write):    A0..A3 used     → mask 0xE00F
-        // (For VT57 this also covers F-range mirrors that some programs use,
-        //  e.g. F808 ≡ E008. Reads from F800-FFFF still fall through to ROM.)
-        const ppi_reg = addr & this.ppi_mask;
-        const vg75_reg = addr & this.crtc_mask;
-        const vt57_reg = addr & this.dma_mask;
+        // The registers are mirrored all over the chip's window, see read().
+        // For the VT57 (E000-FFFF, A0..A3) this also covers the F-range mirrors
+        // that some programs use, e.g. F808 ≡ E008.
+        const chip = this.write_pages[addr >> 8];
+        if (chip === PLAIN) return;
+        if (chip === PPI) this.ppi_write(addr & 0x03, byte);
+        else if (chip === VT57) this.vt57_write(addr & 0x0f, byte);
+        else if (addr & 0x01) this.vg75_command(byte);
+        else this.vg75_parameter(byte);
+    };
 
-        if (ppi_reg === this.ppi_control) {
+    private ppi_write(register: number, byte: number): void {
+        if (register === PPI_CONTROL) {
             if (byte & 0x80) {
                 // Mode set
             } else {
@@ -379,21 +417,20 @@ export class Memory {
                 const value = byte & 0x01;
                 if (bit === 3) this.set_ruslat(value);
             }
-            return;
+        } else if (register === PPI_PORT_C) {
+            if (this.tape_8002_as_output) this.tape_write_bit(byte & 0x01);
         }
+    }
 
-        if (vg75_reg === this.crtc_command) {
-            this.vg75_command(byte);
-            return;
-        }
-
-        if (vg75_reg === this.crtc_parameter && this.vg75_c001_80_cmd === 1) {
+    // VG75 parameter register: what the byte is depends on the last command.
+    private vg75_parameter(byte: number): void {
+        if (this.vg75_c001_80_cmd === 1) {
             this.vg75_c001_80_cmd += 1;
             this.cursor_x_buf = byte + 1;
             return;
         }
 
-        if (vg75_reg === this.crtc_parameter && this.vg75_c001_80_cmd === 2) {
+        if (this.vg75_c001_80_cmd === 2) {
             this.cursor_y_buf = byte + 1;
             this.machine.screen.set_cursor(this.cursor_x_buf - 1, this.cursor_y_buf - 1);
             this.video_screen_cursor_x = this.cursor_x_buf;
@@ -402,13 +439,13 @@ export class Memory {
             return;
         }
 
-        if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 1) {
+        if (this.vg75_c001_00_cmd === 1) {
             this.video_screen_size_x_buf = (byte & 0x7f) + 1;
             this.vg75_c001_00_cmd += 1;
             return;
         }
 
-        if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 2) {
+        if (this.vg75_c001_00_cmd === 2) {
             this.video_screen_size_y_buf = (byte & 0x3f) + 1;
             // Старшие 2 бита SCN2 — V (VRTC rows count - 1). У РК86
             // монитор пишет 1 → 2 строки VRTC. Нужно для расчёта
@@ -418,7 +455,7 @@ export class Memory {
             return;
         }
 
-        if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 3) {
+        if (this.vg75_c001_00_cmd === 3) {
             // SCN3: low nibble = char_height - 1 (scan lines per row),
             // high nibble = underline scan line (0-based). Standard RK86
             // monitor sets 0x99 → 10 lines, underline at line 9. Programs
@@ -429,7 +466,7 @@ export class Memory {
             return;
         }
 
-        if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 4) {
+        if (this.vg75_c001_00_cmd === 4) {
             this.vg75_c001_00_cmd = 0;
             if (this.video_screen_size_x_buf && this.video_screen_size_y_buf) {
                 this.video_screen_size_x = this.video_screen_size_x_buf;
@@ -446,50 +483,48 @@ export class Memory {
             // число «горизонтально-обратных» символов = ((v & 0x0F) + 1)
             // × 2. У РК86 = 12. Нужно для расчёта FramePeriod.
             this.machine.screen.hrtc_chars = ((byte & 0x0f) + 1) * 2;
-            return;
         }
+    }
 
-        const dma_register =
-            vt57_reg === this.dma_mode ||
-            vt57_reg === this.dma_ch0_address ||
-            vt57_reg === this.dma_ch0_count ||
-            vt57_reg === this.dma_ch3_address ||
-            vt57_reg === this.dma_ch3_count;
+    private vt57_write(register: number, byte: number): void {
+        // Channels 0 and 1 and the registers that don't exist.
+        if (register < VT57_CH2_ADDRESS || register > VT57_MODE) return;
+
         // The VG75 frame clock catches up first, so the write lands on the
         // right side of the frame boundaries before it.
-        if (dma_register) this.machine.screen.before_dma_access();
+        this.machine.screen.before_dma_access();
 
-        if (vt57_reg === this.dma_mode) {
+        if (register === VT57_MODE) {
             // Any mode write also resets the low/high byte flip-flop.
             this.dma_mode_value = byte;
             this.ik57_ff = 0;
         }
 
-        if (vt57_reg === this.dma_mode && byte === 0x80) {
+        if (register === VT57_MODE && byte === 0x80) {
             this.ik57_e008_80_cmd = 1;
             this.tape_8002_as_output = 1;
             return;
         }
 
-        if (vt57_reg === this.dma_ch0_address && this.ik57_e008_80_cmd === 1) {
+        if (register === VT57_CH2_ADDRESS && this.ik57_e008_80_cmd === 1) {
             this.video_memory_base_buf = byte;
             this.ik57_e008_80_cmd += 1;
             return;
         }
 
-        if (vt57_reg === this.dma_ch0_address && this.ik57_e008_80_cmd === 2) {
+        if (register === VT57_CH2_ADDRESS && this.ik57_e008_80_cmd === 2) {
             this.video_memory_base_buf |= byte << 8;
             this.ik57_e008_80_cmd += 1;
             return;
         }
 
-        if (vt57_reg === this.dma_ch0_count && this.ik57_e008_80_cmd === 3) {
+        if (register === VT57_CH2_COUNT && this.ik57_e008_80_cmd === 3) {
             this.video_memory_size_buf = byte;
             this.ik57_e008_80_cmd += 1;
             return;
         }
 
-        if (vt57_reg === this.dma_ch0_count && this.ik57_e008_80_cmd === 4) {
+        if (register === VT57_CH2_COUNT && this.ik57_e008_80_cmd === 4) {
             this.video_memory_size_buf = ((this.video_memory_size_buf | (byte << 8)) & 0x3fff) + 1;
             this.ik57_e008_80_cmd = 0;
             this.video_memory_base = this.video_memory_base_buf;
@@ -501,16 +536,16 @@ export class Memory {
             return;
         }
 
-        if (vt57_reg === this.dma_mode && byte === 0xa4) {
+        if (register === VT57_MODE && byte === 0xa4) {
             this.tape_8002_as_output = 0;
             return;
         }
 
-        if (vt57_reg === this.dma_mode) return;
+        if (register === VT57_MODE) return;
 
         const autoload = (this.dma_mode_value & 0x80) !== 0;
 
-        if (vt57_reg === this.dma_ch0_address && this.ik57_e008_80_cmd === 0) {
+        if (register === VT57_CH2_ADDRESS && this.ik57_e008_80_cmd === 0) {
             if (this.ik57_ff === 0) {
                 this.video_memory_base_buf = (this.video_memory_base & 0xff00) | byte;
                 this.ik57_ff = 1;
@@ -529,7 +564,7 @@ export class Memory {
             return;
         }
 
-        if (vt57_reg === this.dma_ch0_count && this.ik57_e008_80_cmd === 0) {
+        if (register === VT57_CH2_COUNT && this.ik57_e008_80_cmd === 0) {
             if (this.ik57_ff === 0) {
                 this.video_memory_size_buf = byte;
                 this.ik57_ff = 1;
@@ -546,27 +581,19 @@ export class Memory {
         // Channel 3 alone: only the values channel 2 reloads at its next
         // terminal count (pikachu_scroll_test scrolls by changing the
         // count each frame).
-        if (vt57_reg === this.dma_ch3_address && this.ik57_e008_80_cmd === 0) {
+        if (register === VT57_CH3_ADDRESS && this.ik57_e008_80_cmd === 0) {
             if (this.ik57_ff === 0) this.dma_reload_base = (this.dma_reload_base & 0xff00) | byte;
             else this.dma_reload_base = (this.dma_reload_base & 0x00ff) | (byte << 8);
             this.ik57_ff ^= 1;
             return;
         }
 
-        if (vt57_reg === this.dma_ch3_count && this.ik57_e008_80_cmd === 0) {
+        if (register === VT57_CH3_COUNT && this.ik57_e008_80_cmd === 0) {
             if (this.ik57_ff === 0) this.dma_reload_size_buf = byte;
             else this.dma_reload_size = ((this.dma_reload_size_buf | (byte << 8)) & 0x3fff) + 1;
             this.ik57_ff ^= 1;
-            return;
         }
-
-        if (ppi_reg === this.ppi_port_c) {
-            if (this.tape_8002_as_output) {
-                this.tape_write_bit(byte & 0x01);
-            }
-            return;
-        }
-    };
+    }
 
     tape_write_bit(bit: number): void {
         this.machine.tape.write_bit(bit);
