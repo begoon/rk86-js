@@ -5,6 +5,7 @@
     import { staticUrl } from "#lib/static_url";
     import type { CatalogEntry } from "#lib/catalog_data";
     import { COMPUTERS, computerById, RK86 } from "#lib/core/rk86_computers";
+    import { entryText, matchesWords, normalize, searchWords, stripTags } from "#lib/catalog_search";
     import { catalogCategories } from "#lib/catalog_categories";
     import type { PageData } from "./$types";
     import DownloadButton from "../DownloadButton.svelte";
@@ -15,39 +16,9 @@
     const catalog = $derived(data.catalog);
 
     const hex4 = (n: number) => n.toString(16).toUpperCase().padStart(4, "0");
-    const stripTags = (html: string) => html.replace(/<[^>]*>/g, " ");
 
-    // Search ignores case, ё/е and the alphabet: both the query and the text
-    // are also compared transliterated, so "tetris" finds «Тетрис» and
-    // "xonix" finds «Ксоникс».
-    const TRANSLIT: Record<string, string> = {
-        а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z", и: "i", й: "i",
-        к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u",
-        ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e",
-        ю: "yu", я: "ya",
-    };
-    const normalize = (text: string) => text.toLowerCase().replaceAll("ё", "е");
-    const translit = (text: string) =>
-        [...text]
-            .map((c) => TRANSLIT[c] ?? c)
-            .join("")
-            .replace(/x/g, "ks")
-            .replace(/[cq]/g, "k")
-            .replace(/w/g, "v");
-
-    const searchIndex = $derived(
-        new Map(
-            catalog.map((e) => {
-                const text = normalize(`${e.name} ${stripTags(e.title)} ${stripTags(e.description)} ${e.origin?.computer ?? ""} ${e.computer ?? ""}`);
-                return [e.name, { text, latin: translit(text) }];
-            }),
-        ),
-    );
-
-    function matches(entry: CatalogEntry, words: string[]) {
-        const index = searchIndex.get(entry.name)!;
-        return words.every((w) => index.text.includes(w) || index.latin.includes(translit(w)));
-    }
+    const searchIndex = $derived(new Map(catalog.map((e) => [e.name, entryText(e)])));
+    const matches = (entry: CatalogEntry, words: string[]) => matchesWords(searchIndex.get(entry.name)!, words);
 
     // Sorting by title ignores the "Игра" prefix and quotes, so games are
     // listed by their names.
@@ -74,7 +45,7 @@
     // The year chosen in «Машина времени», null for all of them.
     let year = $state<Stop | null>(null);
 
-    const words = $derived(normalize(filter).split(/\s+/).filter(Boolean));
+    const words = $derived(searchWords(filter));
     const found = $derived(words.length === 0 ? catalog : catalog.filter((e) => matches(e, words)));
     const onComputer = (list: CatalogEntry[], name: string) =>
         name === EVERY_COMPUTER ? list : list.filter((e) => computerOf(e) === name);

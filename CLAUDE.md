@@ -332,6 +332,9 @@ on every build/dev.
   `/catalog` route gets it as page data (`catalog/+page.ts` fetches
   `catalog.json`), `CatalogSelector.svelte` fetches it on first open.
   Only the `CatalogEntry` type is imported from `$lib/catalog_data`.
+- The search of `/catalog` and of the emulator's file selector is one module,
+  `src/lib/catalog_search.ts`. The selector also has a computer switch (always «Все» when it
+  opens) and links to the other `versions` of the selected file, which only select it.
 - Live view (`src/routes/LiveView.svelte`): the catalog details dialog
   runs the file in a `<radio86-emulator focusable>` on click
   («▶ Живой просмотр», over the first screenshot). The component script
