@@ -254,6 +254,12 @@ on every build/dev.
   the default view; the choice is kept per browser (localStorage
   `rk86:catalog:view`). Run/load links open one named emulator tab
   (`target="rk86-emulator"`).
+- «Машина времени» (`src/routes/catalog/TimeMachine.svelte`), the third view
+  of `/catalog`: a scale of the years that have programs, one dot per
+  program, and the tiles of the chosen year below. It shows the filtered
+  list; programs without `year` are in the «Год неизвестен» strip. The
+  year is in the URL (`?year=1991`, `?year=?` for unknown), which also
+  opens this view.
 - `static/files/polnoch.rk` (the game «Полночь») is built in its own
   repository, begoon/polnoch, checked out next to this one: copy the new
   `polnoch.rk` here and run `just screens-update polnoch.rk`. Its build and

@@ -8,6 +8,7 @@
     import type { PageData } from "./$types";
     import DownloadButton from "../DownloadButton.svelte";
     import LiveView, { canRunLive } from "../LiveView.svelte";
+    import TimeMachine, { UNKNOWN_YEAR, stopOf, type Stop } from "./TimeMachine.svelte";
 
     let { data }: { data: PageData } = $props();
     const catalog = $derived(data.catalog);
@@ -61,7 +62,10 @@
     const ANY_ORIGIN = "*";
     let origin = $state("");
     let sort = $state<"catalog" | "title" | "year">("catalog");
-    let view = $state<"full" | "compact">("compact");
+    let view = $state<"full" | "compact" | "time">("compact");
+    // The year open in «Машина времени»; the journey starts in the year
+    // «Радио» published the computer.
+    let year = $state<Stop>(1986);
 
     const words = $derived(normalize(filter).split(/\s+/).filter(Boolean));
     const searched = $derived(words.length === 0 ? catalog : catalog.filter((e) => matches(e, words)));
@@ -75,6 +79,7 @@
         if (sort === "year") return [...list].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
         return [...list].sort((a, b) => titleKey(a).localeCompare(titleKey(b), "ru"));
     });
+    const shown = $derived(view === "time" ? filtered.filter((e) => stopOf(e) === year) : filtered);
     const countByCategory = $derived.by(() => {
         const counts = new Map<string, number>();
         for (const e of searched) if (inOrigin(e)) counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
@@ -120,8 +125,24 @@
         const order = params.get("sort");
         sort = order === "title" || order === "year" ? order : "catalog";
         try {
-            if (localStorage.getItem(VIEW_KEY) === "full") view = "full";
+            const saved = localStorage.getItem(VIEW_KEY);
+            if (saved === "full" || saved === "time") view = saved;
         } catch {}
+        // ?year= is a link to a year, whatever view was used last.
+        const stop = params.get("year");
+        if (stop) {
+            const known = stop === UNKNOWN_YEAR ? stop : Number(stop);
+            if (catalog.some((e) => stopOf(e) === known)) {
+                year = known;
+                view = "time";
+            }
+        }
+        // A #NAME link opens the year of its program.
+        if (view === "time" && location.hash) {
+            const name = decodeURIComponent(location.hash.slice(1));
+            const linked = catalog.find((e) => e.name === name);
+            if (linked) year = stopOf(linked);
+        }
         mounted = true;
 
         await tick();
@@ -135,7 +156,7 @@
         if (target) {
             target.scrollIntoView();
             const entry = catalog.find((e) => e.name === hashName);
-            if (entry && view === "compact") infoEntry = entry;
+            if (entry && view !== "full") infoEntry = entry;
             else if (entry) metaOpen = new Set([...metaOpen, entry.name]);
         } else if (matchMedia("(pointer: fine)").matches) searchElement?.focus({ preventScroll: true });
     });
@@ -148,6 +169,7 @@
         set("cat", category);
         set("from", origin);
         set("sort", sort === "catalog" ? "" : sort);
+        set("year", view === "time" ? String(year) : "");
         if (linkRead && !targetName) url.hash = "";
         if (url.href !== location.href) replaceState(url, {});
     });
@@ -442,6 +464,9 @@
                     <button type="button" class:active={view === "full"} aria-pressed={view === "full"} onclick={() => (view = "full")}
                         >Подробно</button
                     >
+                    <button type="button" class:active={view === "time"} aria-pressed={view === "time"} onclick={() => (view = "time")}
+                        >Машина времени</button
+                    >
                 </span>
             </span>
         </div>
@@ -471,6 +496,13 @@
     {/if}
 
 
+
+    {#if view === "time" && filtered.length > 0}
+        <TimeMachine {catalog} entries={filtered} bind:selected={year} />
+        {#if shown.length === 0}
+            <p class="empty-state">За этот год ничего не найдено — выберите другой на шкале.</p>
+        {/if}
+    {/if}
 
     {#if view === "full"}
         {#each filtered as entry (entry.name)}
@@ -512,7 +544,7 @@
         {/each}
     {:else}
         <div class="tiles">
-            {#each filtered as entry (entry.name)}
+            {#each shown as entry (entry.name)}
                 <article class="tile" class:targeted={entry.name === targetName} id={entry.name}>
                     {#if entry.screenshots.length > 0}
                         <button
