@@ -176,6 +176,8 @@ info/
                       the toolbar "?" / GitHub Pages help page
   MIKROSHA.md       — Mikrosha notes
   SNAPSHOT.md       — JSON snapshot format
+  GRAY.md           — the 128x50 mode with 16 grey levels (Shaos);
+                      Russian
   asm/              — i8080 assembly examples
 docs/
   (root)            — production build output
