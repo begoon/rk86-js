@@ -31,6 +31,22 @@ On nedopc.org the encyclopedia is six posts, one per post number in `games.txt`:
 
 On zx-pk.ru and Habr it is one long text in the same order.
 
+## Emulator threads
+
+News about the emulator itself (new features of rk86.ru, the catalog page, the
+debugger and so on) goes to its own two threads, not to the game threads above.
+The front post of each explains the emulator.
+
+| Site       | Link                                                                       |
+| ---------- | -------------------------------------------------------------------------- |
+| nedopc.org | <http://www.nedopc.org/forum/viewtopic.php?t=10058>                        |
+| zx-pk.ru   | <https://zx-pk.ru/threads/20127-emulyator-radio-86rk-na-javascript.html>   |
+
+Either edit the front post, when its description of the emulator is out of date,
+or add a comment with the news; for a big feature, both. Alexander chooses which.
+The rules below apply here too. These threads are not part of the seven places of
+a game batch.
+
 ## Rules
 
 - Alexander approves the exact texts before anything is posted: the new entries,
@@ -192,7 +208,12 @@ Read all four threads and check that the message appears once and its links work
 
 ## Waiting to be announced
 
-Nothing as of 2027-01-02.
+Games: nothing as of 2027-01-02.
+
+Emulator (once released):
+
+- «Машина времени», the view of `/catalog` by years, and the «Каталог игр» link
+  on the emulator's toolbar.
 
 ## Log
 
