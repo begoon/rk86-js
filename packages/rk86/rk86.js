@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // @bun
-// node_modules/asm8080/dist/asm8.js
+// ../../../../../../../Users/alexander/github/rk86-js/node_modules/asm8080/dist/asm8.js
 class AsmError extends Error {
   line;
   column;
@@ -1782,7 +1782,7 @@ import { basename } from "path";
 // packages/rk86/package.json
 var package_default = {
   name: "rk86",
-  version: "2.0.40",
+  version: "2.0.41",
   description: "\u042D\u043C\u0443\u043B\u044F\u0442\u043E\u0440 \u0420\u0430\u0434\u0438\u043E-86\u0420\u041A (Intel 8080) \u0434\u043B\u044F \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430",
   bin: {
     rk86: "rk86.js"
@@ -3315,6 +3315,7 @@ class Memory {
   }
   export() {
     const h16 = (n) => "0x" + hex16(n);
+    const next_frame = this.machine.screen.next_frame_dma();
     return {
       vg75_c001_00_cmd: this.vg75_c001_00_cmd,
       video_screen_size_x_buf: this.video_screen_size_x_buf,
@@ -3328,8 +3329,8 @@ class Memory {
       tape_8002_as_output: this.tape_8002_as_output,
       video_memory_base_buf: h16(this.video_memory_base_buf),
       video_memory_size_buf: h16(this.video_memory_size_buf),
-      video_memory_base: h16(this.video_memory_base),
-      video_memory_size: h16(this.video_memory_size),
+      video_memory_base: h16(next_frame?.base ?? this.video_memory_base),
+      video_memory_size: h16(next_frame?.size ?? this.video_memory_size),
       dma_reload_base: h16(this.dma_reload_base),
       dma_reload_size: h16(this.dma_reload_size),
       dma_mode: this.dma_mode_value,
@@ -3428,13 +3429,19 @@ class Memory {
     this.vg75_c001_00_cmd = 0;
     this.vg75_c001_80_cmd = 0;
     this.vg75_c001_60_cmd = 0;
+    if (byte >> 5 !== 7)
+      screen.start_counters();
     switch (byte >> 5) {
       case 0:
         screen.display_off = true;
+        screen.dma_requests = false;
         this.vg75_c001_00_cmd = 1;
         break;
       case 1:
         screen.display_off = false;
+        screen.dma_requests = true;
+        screen.burst_count = 1 << (byte & 3);
+        screen.burst_space = Math.max((byte >> 2 & 7) * 8 - 1, 0);
         break;
       case 2:
         screen.display_off = true;
@@ -3445,6 +3452,9 @@ class Memory {
         break;
       case 4:
         this.vg75_c001_80_cmd = 1;
+        break;
+      case 7:
+        screen.stop_counters();
         break;
     }
   }
@@ -3492,26 +3502,29 @@ class Memory {
     }
     if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 2) {
       this.video_screen_size_y_buf = (byte & 63) + 1;
-      this.machine.screen.vrtc_rows = (byte >> 6 & 3) + 1;
+      const vrtc_rows = (byte >> 6 & 3) + 1;
+      this.machine.screen.change_timing(() => this.machine.screen.vrtc_rows = vrtc_rows);
       this.vg75_c001_00_cmd += 1;
       return;
     }
     if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 3) {
-      this.machine.screen.set_char_height((byte & 15) + 1);
+      this.machine.screen.change_timing(() => this.machine.screen.set_char_height((byte & 15) + 1));
       this.machine.screen.underline_scanline = byte >> 4 & 15;
       this.vg75_c001_00_cmd += 1;
       return;
     }
     if (vg75_reg === this.crtc_parameter && this.vg75_c001_00_cmd === 4) {
       this.vg75_c001_00_cmd = 0;
-      if (this.video_screen_size_x_buf && this.video_screen_size_y_buf) {
+      this.machine.screen.transparent_attr = (byte & 64) === 0;
+      this.machine.screen.line_offset = (byte & 128) !== 0;
+      this.machine.screen.change_timing(() => {
+        this.machine.screen.hrtc_chars = ((byte & 15) + 1) * 2;
+        if (!this.video_screen_size_x_buf || !this.video_screen_size_y_buf)
+          return;
         this.video_screen_size_x = this.video_screen_size_x_buf;
         this.video_screen_size_y = this.video_screen_size_y_buf;
         this.machine.screen.set_geometry(this.video_screen_size_x, this.video_screen_size_y);
-      }
-      this.machine.screen.transparent_attr = (byte & 64) === 0;
-      this.machine.screen.line_offset = (byte & 128) !== 0;
-      this.machine.screen.hrtc_chars = ((byte & 15) + 1) * 2;
+      });
       return;
     }
     const dma_register = vt57_reg === this.dma_mode || vt57_reg === this.dma_ch0_address || vt57_reg === this.dma_ch0_count || vt57_reg === this.dma_ch3_address || vt57_reg === this.dma_ch3_count;
@@ -3520,6 +3533,7 @@ class Memory {
     if (vt57_reg === this.dma_mode) {
       this.dma_mode_value = byte;
       this.ik57_ff = 0;
+      this.machine.screen.dma_programmed();
     }
     if (vt57_reg === this.dma_mode && byte === 128) {
       this.ik57_e008_80_cmd = 1;
@@ -3581,6 +3595,11 @@ class Memory {
         this.video_memory_size_buf = byte;
         this.ik57_ff = 1;
       } else {
+        const { screen } = this.machine;
+        if (screen.dma_offset) {
+          this.video_memory_base = this.video_memory_base + screen.dma_offset & 65535;
+          screen.set_video_memory(this.video_memory_base);
+        }
         this.video_memory_size = ((this.video_memory_size_buf | byte << 8) & 16383) + 1;
         this.video_memory_size_buf = this.video_memory_size;
         if (autoload)
@@ -3596,6 +3615,7 @@ class Memory {
       else
         this.dma_reload_base = this.dma_reload_base & 255 | byte << 8;
       this.ik57_ff ^= 1;
+      this.machine.screen.dma_programmed();
       return;
     }
     if (vt57_reg === this.dma_ch3_count && this.ik57_e008_80_cmd === 0) {
@@ -3604,6 +3624,7 @@ class Memory {
       else
         this.dma_reload_size = ((this.dma_reload_size_buf | byte << 8) & 16383) + 1;
       this.ik57_ff ^= 1;
+      this.machine.screen.dma_programmed();
       return;
     }
     if (ppi_reg === this.ppi_port_c) {
@@ -3678,19 +3699,38 @@ function live_dma(machine) {
     reload_size: memory.dma_reload_size || size
   };
 }
-function decode_frame(machine, dma, build = true) {
+function decode_frame(machine, dma, build = true, changes = [], until) {
   const { screen, memory } = machine;
   const width = screen.width;
   let { base, size, offset } = dma;
   const transparent = screen.transparent_attr;
+  let { reload_base, reload_size } = dma;
+  let enabled = true;
+  let underrun = false;
+  let next_change = 0;
+  const apply = (change) => {
+    ({ base, size, offset, reload_base, reload_size } = change.dma);
+    enabled = change.enabled;
+  };
   const fetch2 = () => {
+    for (;next_change < changes.length; ++next_change) {
+      const { at } = changes[next_change];
+      if (at.row > y || at.row === y && at.bytes > fetched)
+        break;
+      apply(changes[next_change]);
+    }
+    if (!enabled) {
+      underrun = true;
+      return 0;
+    }
     if (offset >= size) {
-      base = dma.reload_base;
-      size = dma.reload_size;
+      base = reload_base;
+      size = reload_size;
       offset = 0;
     }
     const value = memory.read_raw(base + offset & 65535);
     offset++;
+    fetched++;
     return value;
   };
   let latchedAttrs = 0;
@@ -3698,15 +3738,23 @@ function decode_frame(machine, dma, build = true) {
   let stop = 0;
   let blanked = 0;
   const rows = [];
-  for (let y = 0;y < screen.height; ++y) {
+  const row_bytes = [];
+  let fetched = 0;
+  let y = 0;
+  for (;y < screen.height; ++y) {
+    if (until && y > until.row)
+      break;
     stop &= ~1;
     blanked &= ~1;
+    fetched = 0;
     const cells = build ? new Array(width) : [];
     for (let x = 0;x < width; ++x) {
       let ch = 0;
       let isFA = false;
       let code = 0;
-      if (!stop) {
+      if (until && y === until.row && fetched >= until.bytes)
+        break;
+      if (!stop && !underrun) {
         const raw = fetch2();
         if (raw >= 240) {
           stop = vg75_stops_dma(raw) ? raw & 3 : 0;
@@ -3739,17 +3787,23 @@ function decode_frame(machine, dma, build = true) {
         continue;
       cells[x] = code ? { ch, attrs: latchedAttrs & 156 | code & 3, blink: (code & 2) !== 0, isFA, code } : { ch, attrs: latchedAttrs, blink, isFA, code };
     }
+    row_bytes.push(fetched);
     if (build)
-      rows.push(cells);
+      rows.push(underrun ? blank_row(width) : cells);
   }
-  return { rows, end_offset: offset, end_base: base, end_size: size };
+  for (;next_change < changes.length; ++next_change)
+    apply(changes[next_change]);
+  return { rows, row_bytes, end_offset: offset, end_base: base, end_size: size };
+}
+function blank_row(width) {
+  return Array.from({ length: width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false, code: 0 }));
 }
 function decode_screen(machine) {
   const { screen } = machine;
   if (screen.display_off) {
-    return Array.from({ length: screen.height }, () => Array.from({ length: screen.width }, () => ({ ch: 0, attrs: 0, blink: false, isFA: false, code: 0 })));
+    return Array.from({ length: screen.height }, () => blank_row(screen.width));
   }
-  return decode_frame(machine, screen.frame_dma).rows;
+  return decode_frame(machine, screen.frame_dma, true, screen.dma_changes).rows;
 }
 
 // src/lib/core/rk86_screen.ts
@@ -3784,7 +3838,11 @@ class Screen {
   render_mode = "vg75";
   dma_offset = 0;
   frame_dma = { base: 0, size: 0, offset: 0, reload_base: 0, reload_size: 0 };
+  dma_changes = [];
   ir = false;
+  burst_count = 8;
+  burst_space = 7;
+  dma_requests = true;
   renderer;
   render_timer;
   render_frame;
@@ -3804,6 +3862,7 @@ class Screen {
   }
   export() {
     const h16 = (n) => "0x" + hex16(n);
+    const next_frame = this.next_frame_dma();
     return {
       scale_x: this.scale_x,
       scale_y: this.scale_y,
@@ -3812,13 +3871,14 @@ class Screen {
       cursor_state: this.cursor_state ? 1 : 0,
       cursor_x: this.cursor_x,
       cursor_y: this.cursor_y,
-      video_memory_base: h16(this.video_memory_base),
+      video_memory_base: h16(next_frame?.base ?? this.video_memory_base),
       video_memory_size: h16(this.video_memory_size),
       light_pen_x: this.light_pen_x,
       light_pen_y: this.light_pen_y,
       light_pen_active: this.light_pen_active,
-      dma_offset: this.dma_offset,
-      ...this.display_off ? { display_off: 1 } : {}
+      dma_offset: next_frame?.offset ?? this.dma_offset,
+      ...this.display_off ? { display_off: 1 } : {},
+      ...this.burst_count !== 8 || this.burst_space !== 7 ? { burst: { count: this.burst_count, space: this.burst_space } } : {}
     };
   }
   import(snapshot) {
@@ -3837,12 +3897,16 @@ class Screen {
     this.light_pen_active = h(snapshot.light_pen_active);
     this.imported_dma_offset = h(snapshot.dma_offset ?? 0);
     this.display_off = snapshot.display_off === 1;
+    this.dma_requests = !this.display_off;
+    this.burst_count = snapshot.burst?.count ?? 8;
+    this.burst_space = snapshot.burst?.space ?? 7;
   }
   imported_dma_offset = 0;
   apply_import() {
     this.set_geometry(this.width, this.height);
     this.set_video_memory(this.video_memory_base);
     this.dma_offset = this.imported_dma_offset;
+    this.counters_stopped = false;
     this.restart_frame(-1);
   }
   start(renderer) {
@@ -3889,8 +3953,9 @@ class Screen {
   }
   frame_ticks = -1;
   in_vrtc = false;
-  dma_reprogrammed = false;
   tick_frame(total_ticks, ticks_per_ms = this.machine.runner.TICKS_PER_WALL_MS) {
+    if (this.counters_stopped)
+      return;
     if (this.last_width === -1 || this.frame_ticks < 0 || total_ticks < this.frame_ticks) {
       this.restart_frame(total_ticks);
       return;
@@ -3902,8 +3967,8 @@ class Screen {
       if (!this.in_vrtc) {
         if (total_ticks < this.frame_ticks + vrtc_start)
           break;
-        if (this.ready && !this.dma_reprogrammed)
-          this.end_frame_fetches();
+        if (this.ready)
+          this.advance_dma();
         this.in_vrtc = true;
         this.ir = true;
       }
@@ -3911,16 +3976,15 @@ class Screen {
         break;
       this.frame_ticks += period;
       this.in_vrtc = false;
-      this.dma_reprogrammed = false;
-      this.frame_dma = live_dma(this.machine);
+      this.start_frame_fetches();
       if (++frames === 8) {
         this.restart_frame(total_ticks);
         break;
       }
     }
   }
-  end_frame_fetches() {
-    const frame = decode_frame(this.machine, this.frame_dma, false);
+  advance_dma(until) {
+    const frame = decode_frame(this.machine, this.frame_dma, false, this.dma_changes, until);
     this.dma_offset = frame.end_offset;
     this.machine.memory.video_memory_size = frame.end_size;
     if (frame.end_base !== this.video_memory_base) {
@@ -3931,18 +3995,149 @@ class Screen {
   }
   restart_frame(total_ticks) {
     this.frame_ticks = total_ticks;
+    this.next_dma_tick = 0;
+    this.dma_frame = NaN;
     this.in_vrtc = false;
-    this.dma_reprogrammed = false;
+    this.start_frame_fetches();
+  }
+  start_frame_fetches() {
     this.frame_dma = live_dma(this.machine);
+    this.dma_changes = this.dma_enabled() ? [] : [this.dma_change({ row: 0, bytes: 0 })];
+  }
+  dma_enabled() {
+    return (this.machine.memory.dma_mode_value & 4) !== 0;
+  }
+  dma_change(at) {
+    return { at, dma: live_dma(this.machine), enabled: this.dma_enabled() };
+  }
+  frame_position(total_ticks) {
+    const char_ticks = 1000 * this.machine.runner.TICKS_PER_WALL_MS / Screen.CHAR_CLOCK_HZ;
+    const row_ticks = (this.width + this.hrtc_chars) * this.char_height * char_ticks;
+    const burst_ticks = (this.burst_count + 1) * Screen.DMA_CLOCKS_PER_BYTE + this.burst_space * char_ticks;
+    const ticks = Math.max(0, total_ticks - this.frame_ticks);
+    const row = Math.floor(ticks / row_ticks);
+    const bytes = (Math.floor((ticks - row * row_ticks) / burst_ticks) + 1) * this.burst_count;
+    const last = this.dma_changes.at(-1)?.at;
+    if (last && (last.row > row || last.row === row && last.bytes > bytes))
+      return last;
+    return { row, bytes };
+  }
+  change_timing(change) {
+    if (!this.ready || this.frame_ticks < 0 || this.counters_stopped) {
+      change();
+      return;
+    }
+    const { total_ticks, TICKS_PER_WALL_MS } = this.machine.runner;
+    const line_ticks = () => (this.width + this.hrtc_chars) * 1000 * TICKS_PER_WALL_MS / Screen.CHAR_CLOCK_HZ;
+    this.before_dma_access();
+    const lines = Math.max(0, total_ticks - this.frame_ticks) / line_ticks();
+    const row = Math.floor(lines / this.char_height);
+    const line = lines - row * this.char_height;
+    change();
+    this.frame_ticks = total_ticks - (row * this.char_height + line % this.char_height) * line_ticks();
+    if (row < this.height)
+      this.in_vrtc = false;
+    this.dma_programmed();
+    this.dma_frame = this.frame_ticks;
+    this.dma_row = row + 1;
+    this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false, this.dma_changes).row_bytes;
+    this.dma_left = this.dma_row_bytes[this.dma_row] ?? 0;
+    this.next_dma_tick = total_ticks + (this.char_height - line % this.char_height) * line_ticks();
+  }
+  counters_stopped = false;
+  stop_counters() {
+    if (!this.ready || this.counters_stopped)
+      return;
+    this.before_dma_access();
+    this.counters_stopped = true;
+    this.start_frame_fetches();
+  }
+  start_counters() {
+    if (!this.counters_stopped)
+      return;
+    this.counters_stopped = false;
+    this.restart_frame(this.machine.runner.total_ticks);
+  }
+  next_frame_dma() {
+    if (!this.ready || this.in_vrtc || this.dma_changes.length === 0)
+      return;
+    const frame = decode_frame(this.machine, this.frame_dma, false, this.dma_changes);
+    return { base: frame.end_base, size: frame.end_size, offset: frame.end_offset };
+  }
+  static DMA_CLOCKS_PER_BYTE = 4;
+  next_dma_tick = 0;
+  dma_frame = NaN;
+  dma_frame_count = 0;
+  dma_row = 0;
+  dma_row_bytes = [];
+  dma_left = 0;
+  steal_ticks(total_ticks) {
+    const { TICKS_PER_WALL_MS } = this.machine.runner;
+    if (!this.ready || this.counters_stopped) {
+      this.next_dma_tick = total_ticks + TICKS_PER_WALL_MS;
+      return 0;
+    }
+    const char_ticks = 1000 * TICKS_PER_WALL_MS / Screen.CHAR_CLOCK_HZ;
+    const row_ticks = (this.width + this.hrtc_chars) * this.char_height * char_ticks;
+    let stolen = 0;
+    while (this.next_dma_tick <= total_ticks + stolen) {
+      this.tick_frame(total_ticks + stolen);
+      if (this.dma_frame !== this.frame_ticks) {
+        this.dma_frame = this.frame_ticks;
+        this.dma_frame_count++;
+        this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false, this.dma_changes).row_bytes;
+        this.next_dma_tick = this.frame_ticks;
+        this.dma_row = 0;
+        this.dma_left = this.dma_row_bytes[0] ?? 0;
+      }
+      const enabled = this.dma_requests && this.dma_enabled();
+      const row_end = this.frame_ticks + (this.dma_row + 1) * row_ticks;
+      if (!enabled || this.dma_left > 0 && this.next_dma_tick >= row_end)
+        this.dma_row = this.height;
+      if (this.dma_row >= this.height) {
+        this.next_dma_tick = this.frame_ticks + (this.height + this.vrtc_rows) * row_ticks;
+        break;
+      }
+      if (this.dma_left > 0) {
+        const count = Math.min(this.dma_left, this.burst_count);
+        this.dma_left -= count;
+        stolen += count * Screen.DMA_CLOCKS_PER_BYTE;
+        this.next_dma_tick += (count + 1) * Screen.DMA_CLOCKS_PER_BYTE + this.burst_space * char_ticks;
+      }
+      if (this.dma_left === 0) {
+        this.dma_row++;
+        this.dma_left = this.dma_row_bytes[this.dma_row] ?? 0;
+        this.next_dma_tick = this.frame_ticks + this.dma_row * row_ticks;
+      }
+    }
+    return stolen;
   }
   before_dma_access() {
-    this.tick_frame(this.machine.runner.total_ticks);
+    const { total_ticks } = this.machine.runner;
+    this.tick_frame(total_ticks);
+    if (this.ready && !this.in_vrtc && !this.counters_stopped)
+      this.advance_dma(this.frame_position(total_ticks));
   }
   dma_programmed() {
-    if (!this.in_vrtc)
-      this.dma_reprogrammed = true;
-    if (this.frame_ticks < 0 || !this.ready)
-      this.frame_dma = live_dma(this.machine);
+    if (this.frame_ticks < 0 || !this.ready || this.counters_stopped) {
+      this.start_frame_fetches();
+      return;
+    }
+    if (this.in_vrtc)
+      return;
+    const change = this.dma_change(this.frame_position(this.machine.runner.total_ticks));
+    const last = this.dma_changes.at(-1);
+    if (last && last.at.row === change.at.row && last.at.bytes === change.at.bytes)
+      this.dma_changes.pop();
+    this.dma_changes.push(change);
+    this.update_row_bytes();
+  }
+  update_row_bytes() {
+    if (this.dma_frame !== this.frame_ticks || this.dma_row >= this.height)
+      return;
+    const fetched = (this.dma_row_bytes[this.dma_row] ?? 0) - this.dma_left;
+    this.dma_row_bytes = decode_frame(this.machine, this.frame_dma, false, this.dma_changes).row_bytes;
+    this.dma_left = Math.max(0, (this.dma_row_bytes[this.dma_row] ?? 0) - fetched);
   }
   read_ir() {
     this.tick_frame(this.machine.runner.total_ticks);
@@ -3976,7 +4171,7 @@ class Screen {
     this.video_memory_size = width * height;
     this.machine.ui.update_screen_geometry(this.width, this.height, this.char_height);
     if (this.frame_ticks < 0 || !this.ready)
-      this.frame_dma = live_dma(this.machine);
+      this.start_frame_fetches();
     if (this.last_width === this.width && this.last_height === this.height)
       return;
     this.machine.log(`\u0443\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D \u0440\u0430\u0437\u043C\u0435\u0440 \u044D\u043A\u0440\u0430\u043D\u0430: ${width} x ${height}`);
@@ -3984,7 +4179,7 @@ class Screen {
     this.last_height = this.height;
     if (this.last_video_memory_base !== -1 && !this.ready) {
       this.ready = true;
-      this.frame_dma = live_dma(this.machine);
+      this.start_frame_fetches();
     }
   }
   set_char_height(char_height) {
@@ -4004,12 +4199,39 @@ class Screen {
     this.last_video_memory_base = this.video_memory_base;
     if (this.last_width !== -1 && !this.ready) {
       this.ready = true;
-      this.frame_dma = live_dma(this.machine);
+      this.start_frame_fetches();
     }
   }
   set_cursor(x, y) {
     this.cursor_x = x;
     this.cursor_y = y;
+  }
+}
+
+// src/lib/core/rk86_sound_clock.ts
+class SoundClock {
+  base_time = 0;
+  base_cpu = 0;
+  rate = 1;
+  frame_total = 0;
+  static MAX_CORRECTION = 0.005;
+  at(cpu_ticks) {
+    return this.base_time + (cpu_ticks - this.base_cpu) * this.rate;
+  }
+  frame(total_ticks, cpu_ticks) {
+    const length = total_ticks - this.frame_total;
+    const ran = cpu_ticks - this.base_cpu;
+    const error = total_ticks - this.at(cpu_ticks);
+    this.frame_total = total_ticks;
+    if (length <= 0 || ran <= 0 || Math.abs(error) > length) {
+      this.base_time = total_ticks;
+      this.rate = 1;
+    } else {
+      this.base_time = this.at(cpu_ticks);
+      const limit = SoundClock.MAX_CORRECTION;
+      this.rate = length / ran * (1 + Math.max(-limit, Math.min(limit, error / length)));
+    }
+    this.base_cpu = cpu_ticks;
   }
 }
 
@@ -4022,9 +4244,15 @@ class Runner {
   tracer = null;
   last_instructions = [];
   total_ticks = 0;
+  dma_ticks = 0;
   total_instructions = 0;
+  get cpu_ticks() {
+    return this.total_ticks - this.dma_ticks;
+  }
   last_iff = 0;
   sound = null;
+  sound_clock = new SoundClock;
+  sound_frame = 0;
   sound_factory;
   instructions_per_millisecond = 0;
   ticks_per_millisecond = 0;
@@ -4048,7 +4276,7 @@ class Runner {
     if (this.last_iff == iff)
       return;
     this.last_iff = iff;
-    this.sound.out(iff, this.total_ticks);
+    this.sound.out(iff, this.sound_clock.at(this.cpu_ticks));
   }
   init_sound(enabled) {
     if (enabled && this.sound == null && this.sound_factory) {
@@ -4124,7 +4352,7 @@ class Runner {
           this.batch_hooks(on_batch_complete);
       }
       if (this.sound && !this.turbo)
-        this.sound.sync?.(this.total_ticks);
+        this.sound.sync?.(this.sound_clock.at(this.cpu_ticks));
       const window_elapsed = performance.now() - perf_window_start_wall;
       if (window_elapsed >= PERF_WINDOW_MS) {
         this.instructions_per_millisecond = (this.total_instructions - perf_window_start_instructions) / window_elapsed;
@@ -4145,6 +4373,16 @@ class Runner {
     this.machine.memory.invalidate_access_variables();
     this.total_ticks += this.machine.cpu.instruction();
     this.total_instructions += 1;
+    const { screen } = this.machine;
+    if (this.total_ticks >= screen.next_dma_tick) {
+      const stolen = screen.steal_ticks(this.total_ticks);
+      this.total_ticks += stolen;
+      this.dma_ticks += stolen;
+      if (this.sound_frame !== screen.dma_frame_count) {
+        this.sound_frame = screen.dma_frame_count;
+        this.sound_clock.frame(this.total_ticks, this.cpu_ticks);
+      }
+    }
     if (this.hardware_id_enabled) {
       if (this.machine.memory.read_raw(opcode_pc) === 55) {
         if (++this.stc_streak >= 4) {
@@ -5196,7 +5434,7 @@ class Debugger {
       this.opcodeBefore = op;
       if (this.heat)
         this.heat.exec[cpu.pc]++;
-      this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.total_ticks);
+      this.history?.begin(cpu, (a) => memory.read_raw(a), this.machine.runner.cpu_ticks);
       this.spBefore = cpu.sp;
       this.fetchStart = cpu.pc;
       this.fetchLength = i8080_length(op);
@@ -5234,7 +5472,7 @@ class Debugger {
       return;
     }
     this.fetchLength = 0;
-    this.history?.commit(this.machine.runner.total_ticks);
+    this.history?.commit(this.machine.runner.cpu_ticks);
     if (this.accessStop) {
       const reason = this.accessStop;
       this.accessStop = null;
