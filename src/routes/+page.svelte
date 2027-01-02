@@ -1132,6 +1132,9 @@
         }}
     >
         <Toolbar {commands}>
+            {#snippet links()}
+                <a class="catalog-link" href={resolve("/catalog")} target="_blank" rel="noopener" tabindex={-1}>Каталог игр</a>
+            {/snippet}
             {#snippet center()}
                 <button type="button" class="donate-link" tabindex={-1} onclick={() => donateDialog?.showModal()}
                     >Поддержать проект</button
@@ -1728,6 +1731,20 @@
         height: fit-content;
         gap: 4px;
         font-family: monospace;
+    }
+    .catalog-link {
+        padding: 3px 10px;
+        border-radius: 6px;
+        background: #ffcc00;
+        color: black;
+        font-family: sans-serif;
+        font-size: 0.85rem;
+        font-weight: bold;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    .catalog-link:hover {
+        background: #ffe066;
     }
     .donate-link {
         all: unset;

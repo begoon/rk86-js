@@ -4,10 +4,13 @@
 
     let {
         commands,
+        links,
         center,
         trailing,
     }: {
         commands: Command[];
+        // Text links right after the icon groups.
+        links?: Snippet;
         center?: Snippet;
         trailing?: Snippet;
     } = $props();
@@ -125,6 +128,8 @@
                 </div>
             </div>
         {/each}
+
+    {@render links?.()}
 
     <div class="center">{@render center?.()}</div>
 

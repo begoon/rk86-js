@@ -615,6 +615,9 @@ on every build/dev.
   F10, display only), `quick` (icon on the toolbar, otherwise only in
   the group's ▾ menu), `chip` (text toggle at top right), `active`,
   `disabled`, `flash`, `keywords` (palette search aliases).
+- «Каталог игр» after the toolbar's icon groups is a plain link to
+  `/catalog` in a new tab (the `links` snippet of `Toolbar.svelte`), not
+  a command.
 - Toolbar tooltips are CSS (`data-tip`) under the hovered control;
   the corner `#hint` (`data-text`) is used only by the debugger canvas.
 - Keyboard shortcuts: `Cmd/Ctrl+K` opens the command palette. With an
