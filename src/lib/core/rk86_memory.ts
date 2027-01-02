@@ -1,8 +1,11 @@
 import { fromHex, hex16 } from "./hex.js";
 import * as hexMap from "./hex_map";
+import { RK86, type Computer } from "./rk86_computers.js";
 import type { RK86File } from "./rk86_file_parser.js";
 import type { Machine } from "./rk86_machine.js";
 import { RK86_CLASSIC, peripheralWindowMask, type MachineProfile } from "./rk86_profile.js";
+import { Timer, type TimerCounterSnapshot } from "./rk86_timer.js";
+import { TimerSound } from "./rk86_timer_sound.js";
 
 interface MemorySnapshot {
     vg75_c001_00_cmd: number;
@@ -31,6 +34,10 @@ interface MemorySnapshot {
     last_access_address: string;
     last_access_operation: string | undefined;
     memory: Record<string, string>;
+    // Only of a computer with a timer.
+    timer?: TimerCounterSnapshot[];
+    port_c?: number;
+    charset?: number;
 }
 
 // What answers the CPU in a 256-byte page. PLAIN is memory: everything else
@@ -40,6 +47,10 @@ const PLAIN = 0;
 const PPI = 1;
 const VG75 = 2;
 const VT57 = 3;
+const VI53 = 4;
+const CHARSET_PPI = 5;
+// Nothing answers: the bus reads as FF.
+const EMPTY = 6;
 
 // Registers inside a chip, by the low address bits.
 const PPI_PORT_B = 1;
@@ -84,6 +95,16 @@ export class Memory {
     // For writes `value` is the byte being written (memory still holds the
     // old one when the tracer runs).
     tracer: ((operation: "read" | "write", address: number, value?: number) => void) | null = null;
+
+    // What computer this is (set_computer), and the chips only some have.
+    computer: Computer = RK86;
+    timer: Timer | null = null;
+    timer_sound: TimerSound | null = null;
+    // The last byte written to port C of the keyboard PPI, or built there bit
+    // by bit through its control register. Kept for timer_sound.
+    private port_c = 0;
+    // Called by set_computer(): the host changes the font.
+    on_computer_changed: ((computer: Computer) => void) | null = null;
 
     // Профиль оборудования и вычисленные из него адреса регистров
     // периферии (см. set_profile). Сами read()/write() выбирают микросхему
@@ -131,6 +152,30 @@ export class Memory {
         this.invalidate_access_variables();
     }
 
+    // Turns the machine into another computer, with its own addresses. The
+    // contents of the memory stay: the caller loads the monitor and restarts.
+    set_computer(computer: Computer) {
+        this.computer = computer;
+        this.timer = computer.timer_base === undefined ? null : new Timer();
+        this.timer_sound = this.timer && new TimerSound(this.timer);
+        this.port_c = 0;
+        if (this.machine.screen) {
+            this.machine.screen.charset = 0;
+            this.machine.screen.color_mode = computer.color_mode;
+        }
+        if (this.machine.keyboard) {
+            this.machine.keyboard.layout = computer.keyboard;
+            this.machine.keyboard.reset();
+        }
+        this.set_profile(computer.profile);
+        this.on_computer_changed?.(computer);
+    }
+
+    // The time the timer sees: it doesn't stop with the CPU.
+    private get time(): number {
+        return this.machine.runner?.total_ticks ?? 0;
+    }
+
     // Меняет раскладку без переинициализации buf: содержимое ПЗУ
     // сохраняется, вызывающая сторона обычно делает machine.restart().
     set_profile(profile: MachineProfile) {
@@ -162,6 +207,17 @@ export class Memory {
         this.write_pages.fill(PLAIN);
         const map = (pages: Uint8Array, base: number, chip: number) =>
             pages.fill(chip, base >> 8, (base + peripheral_window) >> 8);
+        const { timer_base, charset_ppi_base } = this.computer;
+        // On the RK this stays readable memory: programs and the debugger have
+        // always been able to put things there.
+        if (this.computer !== RK86) {
+            this.read_pages.fill(EMPTY, (this.profile.ram_end + 1) >> 8, this.profile.rom_start >> 8);
+        }
+        if (charset_ppi_base !== undefined) map(this.write_pages, charset_ppi_base, CHARSET_PPI);
+        if (timer_base !== undefined) {
+            map(this.read_pages, timer_base, VI53);
+            map(this.write_pages, timer_base, VI53);
+        }
         map(this.write_pages, dma_base, VT57);
         for (const pages of [this.read_pages, this.write_pages]) {
             map(pages, crtc_base, VG75);
@@ -230,6 +286,11 @@ export class Memory {
             last_access_address: h16(this.last_access_address),
             last_access_operation: this.last_access_operation,
             memory: hexMap.create(this.buf),
+            ...(this.timer && {
+                timer: this.timer.export(this.time),
+                port_c: this.port_c,
+                charset: this.machine.screen.charset,
+            }),
         };
     }
 
@@ -261,6 +322,12 @@ export class Memory {
         this.last_access_address = h(snapshot.last_access_address);
         this.last_access_operation = snapshot.last_access_operation;
         this.buf = hexMap.parse(snapshot.memory);
+        if (this.timer) {
+            if (snapshot.timer) this.timer.import(snapshot.timer, this.time);
+            this.port_c = snapshot.port_c ?? 0;
+            this.timer_sound?.restore(this.port_c);
+            this.machine.screen.charset = snapshot.charset ?? 0;
+        }
     };
 
     invalidate_access_variables() {
@@ -292,6 +359,8 @@ export class Memory {
         const chip = this.read_pages[addr >> 8];
         if (chip === PPI) return this.ppi_read(addr);
         if (chip === VG75) return this.vg75_read(addr);
+        if (chip === VI53) return this.timer!.read(addr & 0x03, this.time);
+        if (chip === EMPTY) return 0xff;
 
         // E000-FFFF на чтении отдаёт содержимое buf. На «оригинальном» РК86
         // это зеркало 2-КБ ПЗУ монитора (старшие биты не декодируются), но мы
@@ -302,21 +371,33 @@ export class Memory {
         return this.buf[addr];
     }
 
-    // Port A and the control register read as the byte last written there.
+    // The port that selects the lines of the keyboard.
+    get keyboard_select_address(): number {
+        return this.ppi_port_a + this.computer.keyboard_select_port;
+    }
+
+    // The port that gives the keys of the selected lines.
+    get keyboard_data_address(): number {
+        return this.ppi_port_a + this.computer.keyboard_data_port;
+    }
+
+    // The other port and the control register read as the byte last written there.
     private ppi_read(addr: number): number {
-        switch (addr & 0x03) {
-            case PPI_PORT_B: {
-                const keyboard_state = this.machine.keyboard.state;
-                let ch = 0xff;
-                const kbd_scanline = ~this.buf[this.ppi_port_a];
-                for (let i = 0; i < 8; i++) if ((1 << i) & kbd_scanline) ch &= keyboard_state[i];
-                return ch;
-            }
-            case PPI_PORT_C: {
-                const modifiers = this.machine.keyboard.modifiers;
-                const level = this.machine.tape?.read_bit?.();
-                return level === undefined ? modifiers : (modifiers & ~0x10) | (level << 4);
-            }
+        const register = addr & 0x03;
+        if (register === this.computer.keyboard_data_port) {
+            const keyboard_state = this.machine.keyboard.state;
+            let ch = 0xff;
+            const kbd_scanline = ~this.buf[this.keyboard_select_address];
+            for (let i = 0; i < 8; i++) if ((1 << i) & kbd_scanline) ch &= keyboard_state[i];
+            return ch;
+        }
+        if (register === PPI_PORT_C) {
+            const modifiers = this.machine.keyboard.modifiers;
+            const level = this.machine.tape?.read_bit?.();
+            const inputs = level === undefined ? modifiers : (modifiers & ~0x10) | (level << 4);
+            // The low half is an output and reads as it was written: games of the
+            // Mikrosha switch the speaker by reading the port and setting a bit.
+            return this.timer_sound ? (inputs & 0xf0) | (this.port_c & 0x0f) : inputs;
         }
         return this.buf[addr];
     }
@@ -404,6 +485,8 @@ export class Memory {
         if (chip === PLAIN) return;
         if (chip === PPI) this.ppi_write(addr & 0x03, byte);
         else if (chip === VT57) this.vt57_write(addr & 0x0f, byte);
+        else if (chip === VI53) this.timer_write(addr & 0x03, byte);
+        else if (chip === CHARSET_PPI) this.charset_ppi_write(addr & 0x03, byte);
         else if (addr & 0x01) this.vg75_command(byte);
         else this.vg75_parameter(byte);
     };
@@ -411,15 +494,41 @@ export class Memory {
     private ppi_write(register: number, byte: number): void {
         if (register === PPI_CONTROL) {
             if (byte & 0x80) {
-                // Mode set
+                // Mode set: the outputs go low.
+                this.port_c_write(0);
             } else {
                 const bit = (byte >> 1) & 0x03;
                 const value = byte & 0x01;
                 if (bit === 3) this.set_ruslat(value);
+                if (this.timer_sound) {
+                    const mask = 1 << ((byte >> 1) & 0x07);
+                    this.port_c_write(value ? this.port_c | mask : this.port_c & ~mask);
+                }
             }
         } else if (register === PPI_PORT_C) {
+            this.port_c_write(byte);
             if (this.tape_8002_as_output) this.tape_write_bit(byte & 0x01);
         }
+    }
+
+    private port_c_write(byte: number): void {
+        if (!this.timer_sound) return;
+        this.port_c = byte;
+        this.timer_sound.port_c(byte, this.time);
+    }
+
+    private timer_write(register: number, byte: number): void {
+        const { time } = this;
+        // Everything before this write is heard first.
+        this.timer_sound!.sync(time);
+        this.timer!.write(register, byte, time);
+        this.timer_sound!.changed(time);
+    }
+
+    // The second PPI of the Mikrosha. A mode with port B as an output clears it.
+    private charset_ppi_write(register: number, byte: number): void {
+        if (register === PPI_PORT_B) this.machine.screen.charset = byte >> 7;
+        else if (register === PPI_CONTROL && (byte & 0x82) === 0x80) this.machine.screen.charset = 0;
     }
 
     // VG75 parameter register: what the byte is depends on the last command.

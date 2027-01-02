@@ -1,8 +1,9 @@
 # 86rk.ru emulator
 
 The parts of the https://86rk.ru/emulator/ emulator, version 1.3.7, that its
-Radio-86RK needs. Copied unmodified on 2027-01-01. `../machine.ts` runs them
-without a browser.
+Radio-86RK and Mikrosha need. Copied unmodified on 2027-01-01
+(`august.pit_8253.js` on 2027-01-02). `../machine.ts` runs them without a
+browser.
 
 - `august.js` is https://86rk.ru/js/august.js
 - the other scripts are from https://86rk.ru/emulator/js/

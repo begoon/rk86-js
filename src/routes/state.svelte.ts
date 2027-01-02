@@ -2,6 +2,7 @@
 // Engine writes here via callbacks, Svelte reads reactively.
 
 import { DEFAULT_COLOR_MODE, type ColorMode } from "#lib/core/rk86_colors";
+import type { ComputerId } from "#lib/core/rk86_computers";
 import { CLASSIC_PROFILE_NAME } from "#lib/core/rk86_profile";
 import type { Breakpoint, StopInfo } from "#lib/core/rk86_debugger";
 import type { RK86File } from "#lib/core/rk86_file_parser";
@@ -45,4 +46,5 @@ export const ui = $state({
     renderMode: "vg75" as RenderMode,
     tvCrop: false,
     profileName: CLASSIC_PROFILE_NAME,
+    computerId: "rk86" as ComputerId,
 });

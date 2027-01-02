@@ -73,7 +73,8 @@ export class Runner {
     }
 
     interrupt(iff: number) {
-        if (!this.sound || this.turbo) return;
+        // With a timer the speaker isn't on the INTE line.
+        if (!this.sound || this.turbo || this.machine.memory.timer_sound) return;
         if (this.last_iff == iff) return;
         this.last_iff = iff;
         this.sound.out(iff, this.sound_clock.at(this.cpu_ticks));
@@ -180,7 +181,11 @@ export class Runner {
                 if (this.total_ticks >= this.next_batch_boundary) this.batch_hooks(on_batch_complete);
             }
 
-            if (this.sound && !this.turbo) this.sound.sync?.(this.sound_clock.at(this.cpu_ticks));
+            this.sync_timer_sound();
+            if (this.sound && !this.turbo) {
+                const time = this.machine.memory.timer_sound ? this.total_ticks : this.sound_clock.at(this.cpu_ticks);
+                this.sound.sync?.(time);
+            }
 
             // Скользящее окно метрик: считаем по wall-clock, а не по
             // времени работы внутри кванта — иначе при коротких квантах
@@ -235,6 +240,16 @@ export class Runner {
         }
     }
 
+    private timer_out = (level: number, time: number): void => this.sound?.out(level, time);
+
+    // The edges of the timer up to now go to the speaker.
+    private sync_timer_sound(): void {
+        const { timer_sound } = this.machine.memory;
+        if (!timer_sound) return;
+        timer_sound.sync(this.total_ticks);
+        timer_sound.out = this.sound && !this.turbo ? this.timer_out : null;
+    }
+
     // Hooks on a BATCH_TICKS-aligned boundary: cursor and FA blink phase,
     // the VG75 frame position (DMA offset), then the caller's on_batch_complete (terminal --input, screenshot
     // tests).
@@ -243,6 +258,7 @@ export class Runner {
         screen.tick_cursor(this.total_ticks, this.FREQ * (screen.cursor_rate / 1000));
         screen.tick_blink(this.total_ticks, this.FREQ * (Screen.BLINK_PHASE_MS / 1000));
         screen.tick_frame(this.total_ticks, this.TICKS_PER_WALL_MS);
+        this.sync_timer_sound();
         on_batch_complete?.();
         this.next_batch_boundary += this.BATCH_TICKS;
     }

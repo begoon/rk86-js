@@ -7,6 +7,7 @@
 // i8080 .asm source (labels and source lines, assembled with asm8080) or a
 // plain symbol list.
 
+import { MIKROSHA, RK86, type Computer } from "./rk86_computers.js";
 import { lineInfo, lineJson, symbolTable, type AsmOptions } from "asm8080";
 import monitor from "../hexview/8080-monitor.json";
 import type { MachineProfile } from "./rk86_profile.js";
@@ -43,6 +44,13 @@ const JUMP_TABLE: [number, string][] = [
     [0xf833, "setlim"],
 ];
 
+// The monitor of the Mikrosha: no jumps after F818, and the key scan is called at
+// its own address (info/MIKROSHA.md).
+const MIKROSHA_MONITOR: [number, string, string?][] = [
+    [0xfeea, "scan_kbd", "опрос кода нажатой клавиши"],
+    [0x76d0, "video_ram", "видеопамять 78×30"],
+];
+
 const MONITOR_EXTRA: [number, string, string?][] = [
     [0xf836, "entry_start", "холодный старт (баннер + приглашение)"],
     [0xf86c, "prompt_loop", "возврат к приглашению монитора"],
@@ -75,6 +83,16 @@ const MONITOR_EXTRA: [number, string, string?][] = [
     [0x76d0, "video_ram", "видеопамять 78×30"],
 ];
 
+function mikroshaMonitorSymbols(): DebugSymbol[] {
+    const jumps = JUMP_TABLE.filter(([address]) => address <= 0xf818);
+    return [...jumps, ...MIKROSHA_MONITOR].map(([address, name, comment]) => ({
+        address,
+        name,
+        comment,
+        origin: "monitor",
+    }));
+}
+
 function monitorSymbols(): DebugSymbol[] {
     const comments = monitor as Record<string, { comment: string; anchor: string }>;
     const out: DebugSymbol[] = [];
@@ -90,7 +108,7 @@ function monitorSymbols(): DebugSymbol[] {
     return out;
 }
 
-function hardwareSymbols(profile: MachineProfile): DebugSymbol[] {
+function hardwareSymbols(profile: MachineProfile, computer: Computer): DebugSymbol[] {
     const s = (address: number, name: string, comment: string): DebugSymbol => ({
         address,
         name,
@@ -100,9 +118,13 @@ function hardwareSymbols(profile: MachineProfile): DebugSymbol[] {
     const ppi = profile.keyboard_ppi_base;
     const crtc = profile.crtc_base;
     const dma = profile.dma_base;
+    const select = "сканируемая строка";
+    const data = "столбцы";
+    const [a, b] = computer.keyboard_select_port === 0 ? [select, data] : [data, select];
+    const { timer_base: timer, charset_ppi_base: ppi2 } = computer;
     return [
-        s(ppi, "ppi_a", "ППИ клавиатуры, порт A (сканируемая строка)"),
-        s(ppi + 1, "ppi_b", "ППИ клавиатуры, порт B (столбцы)"),
+        s(ppi, "ppi_a", `ППИ клавиатуры, порт A (${a})`),
+        s(ppi + 1, "ppi_b", `ППИ клавиатуры, порт B (${b})`),
         s(ppi + 2, "ppi_c", "ППИ клавиатуры, порт C (модификаторы, лента)"),
         s(ppi + 3, "ppi_ctl", "ППИ клавиатуры, управляющий регистр"),
         s(crtc, "vg75_data", "ВГ75, регистр параметров"),
@@ -112,6 +134,18 @@ function hardwareSymbols(profile: MachineProfile): DebugSymbol[] {
         s(dma + 6, "dma_ch3_addr", "ВТ57, канал 3 (автозагрузка): адрес"),
         s(dma + 7, "dma_ch3_count", "ВТ57, канал 3 (автозагрузка): счётчик"),
         s(dma + 8, "dma_mode", "ВТ57, регистр режима"),
+        ...(ppi2 === undefined ? [] : [
+            s(ppi2, "ppi2_a", "второй ППИ, порт A"),
+            s(ppi2 + 1, "ppi2_b", "второй ППИ, порт B (бит 7 — набор символов)"),
+            s(ppi2 + 2, "ppi2_c", "второй ППИ, порт C"),
+            s(ppi2 + 3, "ppi2_ctl", "второй ППИ, управляющий регистр"),
+        ]),
+        ...(timer === undefined ? [] : [
+            s(timer, "vi53_0", "ВИ53, счётчик 0"),
+            s(timer + 1, "vi53_1", "ВИ53, счётчик 1"),
+            s(timer + 2, "vi53_2", "ВИ53, счётчик 2 (звук)"),
+            s(timer + 3, "vi53_ctl", "ВИ53, управляющий регистр"),
+        ]),
     ];
 }
 
@@ -209,8 +243,9 @@ export class Symbols {
         this.setProfile(profile);
     }
 
-    setProfile(profile: MachineProfile): void {
-        this.builtin = [...hardwareSymbols(profile), ...monitorSymbols()];
+    setProfile(profile: MachineProfile, computer: Computer = RK86): void {
+        const names = computer === MIKROSHA ? mikroshaMonitorSymbols() : monitorSymbols();
+        this.builtin = [...hardwareSymbols(profile, computer), ...names];
         this.rebuild();
     }
 

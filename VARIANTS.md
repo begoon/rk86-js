@@ -10,7 +10,8 @@ work and is postponed.
 ## Status
 
 - [x] 1. Route memory accesses to the chips by page; speed benchmark
-- [ ] 2. Mikrosha: VI53 timer, keyboard, second PPI, second character set
+- [x] 2. Mikrosha: VI53 timer, keyboard, second PPI, second character set
+      (`?machine=mikrosha` on the dev server; the ROMs aren't published)
 - [ ] 3. Apogey: three-channel sound, second character set, colour
 - [ ] 4. Choice of the computer in the UI, `?machine=`, catalog, terminal and
       web component
@@ -46,6 +47,30 @@ The profiles used:
 
 The Apogey's DMA really answers writes in all of F000-FFFF; the single window size
 of a profile covers F000-F0FF only.
+
+## The Mikrosha: what was checked
+
+- The writes of the CPU to memory and to the chips (without the ones next to the
+  stack pointer), in order, for 5 seconds without keys: the same as in the
+  86rk.ru emulator for all 43 `.rkm` originals.
+- Text and pixels against Emu80 at 3 and 8 seconds: the same, or apart by the
+  phase of an animation, in the games looked at. Not every difference was
+  followed up.
+- Pitches with keys pressed, against the frequencies 86rk.ru gives its
+  oscillators: the same notes to within a few percent of their total time, where
+  the sound comes from the timer. Some games (`peshera.rkm`) click the speaker with
+  bit 1 of port C instead; those clicks are not in that log.
+- In the browser: boot, `cybernoid.rkm`, keys in `tank.rkm`, the debugger.
+
+Differences from the reference emulators, on purpose:
+
+- Counters nobody programmed run freely. Ten games read counter 1 as their
+  random number. 86rk.ru gives a constant 0, and there `tank.rkm` ends right after
+  its instructions with «ШЕФ ДОВОЛЕН ВАМИ»; the same happens here with a constant.
+- Reverse video works as on the RK, as on 86rk.ru; Emu80 leaves it out.
+
+Not done: the four `.rkp`, tape loading, the terminal, the web component, a way to
+choose the computer on the page, the labels of the on-screen keyboard.
 
 ## Hardware differences
 
@@ -131,15 +156,14 @@ not been measured.
 
 ## Checking against other emulators
 
-- **Emu80** is the main reference. The copy on `EMU80_HOST` has `mikrosha`,
-  `apogey` and `partner`, with ROMs and fonts. `tools/emu80_compare.ts` needs a
-  choice of platform, the matching ROM, the file types `.rkm` and `.rka`, and
-  key input. The `emu80-mcp` command there passes `--platform rk86` itself.
-- **86rk.ru.** The copy in `tools/86rk/vendor/` has only what the Radio-86RK needs.
+- **Emu80** has `mikrosha`, `apogey` and `partner`, with ROMs and fonts:
+  `just emu80-compare gold.rkm 5 9 --machine mikrosha --keys 4:Space`.
+- **86rk.ru**: `just emu86rk-compare` takes the same options. Its copy in
+  `tools/86rk/vendor/` can be the Radio-86RK and the Mikrosha.
 - **Our ports.** 86 originals (47 Mikrosha, 22 Apogey, 17 Partner) have a version for
   the RK in the catalog, so an original and its port can run side by side.
-- **Sound** has no automatic comparison yet. The frequencies and edge times of the
-  VI53 can be checked as numbers; the rest needs listening.
+- **Sound**: `SiteRk86.tones` has the frequencies 86rk.ru sets, to compare with the
+  edges `runner.sound` gets; the rest needs listening.
 
 ## Open questions
 

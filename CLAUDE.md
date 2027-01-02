@@ -659,6 +659,16 @@ on every build/dev.
   [`VARIANTS.md`](VARIANTS.md). `Memory` picks the chip for an access from
   a table of 256-byte pages (`map_pages()`, rebuilt by `set_profile()`);
   each chip has its own read and write methods.
+- Computers (`src/lib/core/rk86_computers.ts`): `RK86` and `MIKROSHA`, fixed;
+  `Memory.set_computer()` sets the addresses, the keyboard layout and wiring, the
+  VI53 (`rk86_timer.ts`, worked out from `total_ticks` only when somebody reads or
+  listens), its speaker (`rk86_timer_sound.ts`) and the character set
+  (`screen.charset`). Profiles of the user only move addresses of the RK. With a
+  timer EI and DI make no sound and the sound runs on `total_ticks`, not on
+  `SoundClock`. `?machine=mikrosha` works on the dev server only: `just mikrosha-rom`
+  downloads the ROM and the font to `tools/mikrosha/rom/` (gitignored); tests that
+  need them skip without them. Snapshots of other computers are format "3" with
+  `computer`; the RK's stay "2".
 - Hardware profiles (`src/lib/core/rk86_profile.ts`): `MachineProfile`
   = `{name, ram_end, rom_start, boot_address, keyboard_ppi_base,
   crtc_base, dma_base, peripheral_window}`. `RK86_CLASSIC` (ram_end

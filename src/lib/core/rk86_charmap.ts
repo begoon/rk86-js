@@ -145,6 +145,19 @@ const charMap: Record<number, string> = {
 // 0x80-0xFF: inverse video mirror of 0x00-0x7F
 for (let i = 0; i < 128; i++) charMap[0x80 + i] = charMap[i];
 
+// The second character set of the Mikrosha: frames and figures, and small Russian
+// letters in place of the Latin ones.
+const SECOND_SET = [
+    " ┛┏┓┣┫┳┻┃━ ╋┗ ↓↑ →←♥♠♣♦★⚐··☉··✿·",
+    " !\"#$%&'()*+,-./0123456789:;<=>?",
+    "юабцдефгхийклмнопярстужвьызшэщч█",
+    "ЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧ█",
+].join("");
+
+export function second_set_char(byte: number): string {
+    return SECOND_SET[byte & 0x7f];
+}
+
 export function rk86char(byte: number): string {
     return charMap[byte & 0xff] ?? "·";
 }

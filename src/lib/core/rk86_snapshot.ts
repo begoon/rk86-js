@@ -1,7 +1,8 @@
 import { hex16 } from "./hex.js";
+import { computerById, RK86 } from "./rk86_computers.js";
 import type { SequenceAction } from "./rk86_keyboard_injector.js";
 import { type Machine } from "./rk86_machine.js";
-import { RK86_CLASSIC, exportProfile, normalizeProfile, profilesEqual, validateProfile } from "./rk86_profile.js";
+import { exportProfile, normalizeProfile, profilesEqual, validateProfile } from "./rk86_profile.js";
 
 export function rk86_snapshot(machine: Machine, version: string): string {
     const { screen, cpu, keyboard, memory } = machine;
@@ -11,7 +12,9 @@ export function rk86_snapshot(machine: Machine, version: string): string {
     const snapshot = {
         id: "rk86",
         created: new Date().toISOString(),
-        format: "2",
+        // Emulators that only know the RK can't run the others: a new format.
+        format: memory.computer === RK86 ? "2" : "3",
+        ...(memory.computer !== RK86 && { computer: memory.computer.id }),
         emulator: "rk86.ru",
         version: version,
         start: h16(0x0000),
@@ -42,7 +45,15 @@ export function rk86_snapshot_restore(
         // на классическом РК86. Профиль применяется до импорта памяти, чтобы
         // адреса периферии соответствовали образу памяти. Некорректный
         // профиль игнорируется (текущая раскладка сохраняется).
-        let profile = RK86_CLASSIC;
+        // Формат "3" — снапшот другого компьютера (Микроша).
+        const computer = json.computer === undefined ? RK86 : computerById(json.computer);
+        if (!computer) {
+            machine.log?.(`снапшот неизвестного компьютера: ${json.computer}`);
+            return false;
+        }
+        if (computer !== memory.computer) memory.set_computer(computer);
+
+        let profile = computer.profile;
         if (json.profile !== undefined) {
             const parsed = normalizeProfile(json.profile);
             const errors = parsed ? validateProfile(parsed) : ["не удалось разобрать профиль"];

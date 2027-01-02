@@ -70,6 +70,7 @@ export class CanvasRenderer implements Renderer {
     private machine!: Machine;
     private ctx!: CanvasRenderingContext2D;
     private font!: HTMLImageElement;
+    private fontSource = "";
     private fontByColor = new Map<number, HTMLCanvasElement>();
     private cache: number[] = [];
 
@@ -98,9 +99,7 @@ export class CanvasRenderer implements Renderer {
         this.machine = machine;
         this.ctx = machine.ui.canvas.getContext("2d")!;
 
-        this.font = new Image();
-        this.font.onload = () => this.resetCache(this.cache.length);
-        this.font.src = machine.font;
+        this.loadFont();
 
         const canvas = machine.ui.canvas;
         canvas.onmousemove = this.handleMousemove.bind(this);
@@ -109,6 +108,15 @@ export class CanvasRenderer implements Renderer {
             this.handleMousemove(event);
             machine.screen.light_pen_active = 1;
         };
+    }
+
+    // The font of the computer: one image with the character sets one under another.
+    private loadFont(): void {
+        this.fontSource = this.machine.font;
+        this.fontByColor.clear();
+        this.font = new Image();
+        this.font.onload = () => this.resetCache(this.cache.length);
+        this.font.src = this.fontSource;
     }
 
     private tintedFont(rgb: number): HTMLCanvasElement | null {
@@ -132,6 +140,7 @@ export class CanvasRenderer implements Renderer {
     update(): void {
         const { screen, memory } = this.machine;
         const mode = screen.color_mode;
+        if (this.fontSource !== this.machine.font) this.loadFont();
 
         const geometryChanged =
             screen.width !== this.cachedWidth ||
@@ -196,6 +205,7 @@ export class CanvasRenderer implements Renderer {
         const blinkOff = screen.blink_off;
         const offset = hasCellOffset(mode) && !screen.transparent_attr;
         const rows = decode_screen(this.machine);
+        const charset = screen.charset * 0x80;
         for (let y = 0; y < screen.height; ++y) {
             const rowBase = y * screen.width;
             const cells = rows[y];
@@ -209,7 +219,7 @@ export class CanvasRenderer implements Renderer {
             // suppressed on FA cells (chip's VSP signal blanks them).
             for (let x = 0; x < screen.width; ++x) {
                 const cell = cells[x];
-                const ch = cell.blink && blinkOff ? 0 : cell.ch;
+                const ch = (cell.blink && blinkOff ? 0 : cell.ch) + charset;
                 let colorAttrs = cell.attrs;
                 if (offset && x + 1 < screen.width) {
                     colorAttrs = cells[x + 1].attrs;
@@ -218,7 +228,7 @@ export class CanvasRenderer implements Renderer {
                 const reverse = !cell.isFA && (cell.attrs & 0x10) !== 0;
                 const underline = cell_underlined(cell) && !(cell.code && cell.blink && blinkOff);
                 const attribute = cell.code ? character_attribute(cell.code) + 1 : 0;
-                // Cache key packs ch (7 bits, 0..127), rgb (24 bits), two
+                // Cache key packs ch (8 bits, the top one is the set), rgb (24 bits), two
                 // flag bits above the rgb range (bit 32 / bit 33) and the
                 // character attribute (0 = none, bits 34-37).
                 // Plain * / + keeps JS in float-int land — safe up to 2^53.

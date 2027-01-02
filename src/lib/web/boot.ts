@@ -1,10 +1,11 @@
 import { ui } from "../../routes/state.svelte.js";
 import { DEFAULT_COLOR_MODE, isColorMode, parseColorMode, programColorMode, type ColorMode } from "../core/rk86_colors.js";
+import { computerById, RK86, type Computer } from "../core/rk86_computers.js";
 import { hex16 } from "../core/hex.js";
 import { I8080 } from "../core/i8080.js";
 import type { RK86File } from "../core/rk86_file_parser.js";
 import * as FileParser from "../core/rk86_file_parser.js";
-import { rk86_font_image } from "../core/rk86_font.js";
+import { font_image_from_rom, rk86_font_image } from "../core/rk86_font.js";
 import { Keyboard } from "../core/rk86_keyboard.js";
 import type { SequenceAction } from "../core/rk86_keyboard_injector.js";
 import { KeyboardInjector, monitor_go_sequence } from "../core/rk86_keyboard_injector.js";
@@ -329,8 +330,10 @@ async function load_catalog_file(name: string): Promise<RK86File | undefined> {
     return file;
 }
 
-// The colour mode the user chose with the ЦВЕТ gauge.
-function storedColorMode(): ColorMode {
+// The colour mode the user chose with the ЦВЕТ gauge. The choice is for the RK:
+// other computers start in their own.
+function storedColorMode({ memory }: Machine): ColorMode {
+    if (memory.computer !== RK86) return memory.computer.color_mode;
     const stored = typeof localStorage !== "undefined" ? localStorage.getItem("rk86:color-mode") : null;
     return isColorMode(stored) ? stored : DEFAULT_COLOR_MODE;
 }
@@ -338,6 +341,24 @@ function storedColorMode(): ColorMode {
 function setColorMode(machine: Machine, mode: ColorMode): void {
     machine.screen.color_mode = mode;
     ui.colorMode = mode;
+}
+
+// The ROMs of the other computers aren't published (see tools/mikrosha/rom.ts):
+// only the dev server has them.
+async function load_computer_rom(computer: Computer, name: string): Promise<number[] | undefined> {
+    return fetch_file(`${computer.id}/${name}`);
+}
+
+async function load_computer_monitor(computer: Computer): Promise<RK86File | undefined> {
+    const image = await load_computer_rom(computer, "monitor.rom");
+    if (!image) return undefined;
+    const start = 0x10000 - image.length;
+    return { name: `${computer.id}/monitor.rom`, size: image.length, start, end: 0xffff, entry: start, image };
+}
+
+async function load_computer_font(machine: Machine, computer: Computer): Promise<void> {
+    const rom = await load_computer_rom(computer, "font.rom");
+    if (rom && machine.memory.computer === computer) machine.font = font_image_from_rom(rom);
 }
 
 function parseAndPlaceFile(
@@ -350,7 +371,7 @@ function parseAndPlaceFile(
     ui.selectedFileName = "";
     // A program built for one colour mapping gets it; any other program gets
     // the user's own choice back.
-    setColorMode(machine, programColorMode(name) ?? storedColorMode());
+    setColorMode(machine, programColorMode(name) ?? storedColorMode(machine));
 
     console.log(`размещаем файл [${name}] длиной ${binary.length} в память эмулятора`);
     const { ok, json } = FileParser.parse(binary);
@@ -420,7 +441,7 @@ export async function main(host: HostCallbacks) {
 
     machine.screen = new Screen(machine);
     {
-        setColorMode(machine, storedColorMode());
+        setColorMode(machine, storedColorMode(machine));
 
         const storedRender = (typeof localStorage !== "undefined" && localStorage.getItem("rk86:render-mode")) || "";
         if (storedRender === "vg75" || storedRender === "monitor") {
@@ -464,14 +485,28 @@ export async function main(host: HostCallbacks) {
         parseAndPlaceFile(machine, simulate_keyboard, cleanName, content);
     }
 
+    machine.memory.on_computer_changed = (computer) => {
+        ui.computerId = computer.id;
+        ui.colorMode = computer.color_mode;
+        if (computer === RK86) machine.font = rk86_font_image();
+        else void load_computer_font(machine, computer);
+    };
+    const computerName = new URLSearchParams(window.location.search).get("machine");
+    const computer = computerById(computerName ?? RK86.id);
+    if (!computer) console.warn(`неизвестный компьютер: ${computerName}`);
+    if (computer && computer !== RK86) machine.memory.set_computer(computer);
+
     const monitorName = (window.location.href.match(/monitor=([^&]+)/) || [, "mon32.bin"])[1];
-    const monitor = await load_catalog_file(monitorName);
+    const monitor = await (machine.memory.computer === RK86
+        ? load_catalog_file(monitorName)
+        : load_computer_monitor(machine.memory.computer));
     if (!monitor) {
         alert(`ошибка загрузки монитора ${monitorName}`);
         return;
     }
     machine.memory.load_file(monitor);
-    console.log(`монитор загружен в память: ${monitorName}`);
+    machine.cpu.jump(machine.memory.profile.boot_address);
+    console.log(`монитор загружен в память: ${monitor.name}`);
 
     machine.screen.start(new CanvasRenderer());
     console.log("экран запущен");
@@ -633,8 +668,8 @@ export async function main(host: HostCallbacks) {
     };
 
     function updateModifiers() {
-        ui.modifierSS = (keyboard.modifiers & 0x20) === 0;
-        ui.modifierUS = (keyboard.modifiers & 0x40) === 0;
+        ui.modifierSS = (keyboard.modifiers & keyboard.layout.shift) === 0;
+        ui.modifierUS = (keyboard.modifiers & keyboard.layout.ctrl) === 0;
     }
 
     host.onkeydown((code) => {

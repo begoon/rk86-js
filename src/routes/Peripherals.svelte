@@ -50,6 +50,11 @@
                 offset: screen.dma_offset,
                 frame: screen.frame_dma,
             },
+            timer: memory.timer && {
+                base: memory.computer.timer_base ?? 0,
+                counters: [0, 1, 2].map((number) => memory.timer!.state(number, machine.runner.total_ticks)),
+            },
+            charset: screen.charset,
         };
     });
 </script>
@@ -82,6 +87,24 @@
             {hex(view.dma.frame.base + view.dma.frame.offset, 4)}, смещение {view.dma.offset}
         </div>
     </section>
+    {#if view.timer}
+        <section>
+            <div class="title">ВИ53 (таймер) <span class="dim">@{hex(view.timer.base, 4)}</span></div>
+            {#each view.timer.counters as counter, number}
+                <div>
+                    счётчик {number}:
+                    {#if counter.mode < 0}
+                        не запрограммирован
+                    {:else}
+                        режим {counter.mode}, {hex(counter.count, 4)}{number === 2 && counter.count
+                            ? ` (${Math.round(machine.runner.FREQ / counter.count)} Гц)`
+                            : ""}, выход {counter.out ? 1 : 0}, разрешение {counter.gate ? 1 : 0}
+                    {/if}
+                </div>
+            {/each}
+            <div>набор символов {view.charset}</div>
+        </section>
+    {/if}
     <section>
         <div class="title">ППИ клавиатуры <span class="dim">@{hex(view.ppi.base, 4)}</span></div>
         <div>

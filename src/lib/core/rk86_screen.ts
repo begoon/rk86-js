@@ -75,6 +75,8 @@ export class Screen {
     // Only the picture goes: the frame clock and the DMA keep running.
     display_off = false;
     color_mode: ColorMode = DEFAULT_COLOR_MODE;
+    // The character set on screen, 0 or 1 (1 only on the Mikrosha).
+    charset = 0;
     // Show only the part of the frame an old TV shows (overscan crop,
     // see tvWindow in web/renderer.ts). A display option, not saved in
     // snapshots.
