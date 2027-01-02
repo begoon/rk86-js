@@ -5,27 +5,27 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 255,255 c
 
         РА ИО-86
         - Д 0  F К
-         - D  5              9    5     C            1     D
-             3  Р  5E    23     2  F       3        F   1 C
-        0       0     3        2            3  5
-           0             5  0         F                0  3
-        00>           20        0  7
-         0   A   D 2               2     D 1   0     5
-          0   6 C   1    2   1       C      1     5    5
-                 3                   CD       1  5  1      3
-           0 1     E  4      8
-          1  3            E           9     5  D    0   D  F
-         0 0  E    6   5  1        4     7    C      2    8
-                    2             1     9F       DA
-        0 2   9                    9                 9  B
-             10    0  11    C  6     5        C  A  19 C
-           0     0       1   D    1        0      E       1
+         - D  5 Р            9    8     C            6  1  D
+             3     5E    23     2  B       5        F     C
+                0     3     4  D      F     F  5          5
+        0 >0             5      0  7                   0
+         0    2    2  21           2     D     0     6
+         0   B6 CD           1             11    C     C
+          0         8    2                    1  5D 1      F
+             1   3 F  6      8       CD
+           0                          5     5  D        D  F
+         010 3E        5  E        4     3    D     02    A
+                   82     1       1     CF       06
+        0 2                        5                 9  7
+             19    0  11    C  6     8        C  D  1A C
+           0  0  0       1   D    1        0  2   E       1
           30    2           6  CA
-        00               D              A7        3    2
-                      1     5A        D    1   1           A
-                 D             C7          0            1
-          4            F    1                  D     0
+        00               F              D3        3    2
+                      1     5A        D    1   1           6
+                 D             F3          0            1
+          4            6    1                  D     0
                                    0 1  3           1   D  0
         0    0         1                    1
-        0           1          C  8   5
-           0              6                 3 2  F
+        0           D          C  8   5
+           0              6                 3 2  2
+                             9       0                 C
