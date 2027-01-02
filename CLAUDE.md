@@ -46,6 +46,8 @@ for other platforms.
 - `just screens [names]` / `just screens-update [names]` — catalog
   screenshot regression check / accept new goldens (see
   [SCREENSHOT-TESTING.md](SCREENSHOT-TESTING.md)); also run by `bun test`
+- `just bench [names]` — speed of the core without a browser and a
+  checksum of the result, to compare two versions
 - `just emu80-compare <file> [seconds…]` — run a program here and in
   Emu80, and compare the screens (see "Comparing with Emu80")
 - `just emu86rk-compare <file> [seconds…]` — the same with the emulator
@@ -653,6 +655,10 @@ on every build/dev.
   emulator boots from the single page request. Other files are fetched
   with retries (`FETCH_RETRY_DELAYS_MS`; network errors and HTTP 5xx are
   retried, 4xx is final).
+- Plan and research for other RK computers (Микроша, Апогей, Партнёр):
+  [`VARIANTS.md`](VARIANTS.md). `Memory` picks the chip for an access from
+  a table of 256-byte pages (`map_pages()`, rebuilt by `set_profile()`);
+  each chip has its own read and write methods.
 - Hardware profiles (`src/lib/core/rk86_profile.ts`): `MachineProfile`
   = `{name, ram_end, rom_start, boot_address, keyboard_ppi_base,
   crtc_base, dma_base, peripheral_window}`. `RK86_CLASSIC` (ram_end

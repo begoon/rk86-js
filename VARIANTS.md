@@ -1,0 +1,150 @@
+# Other RK computers in this emulator
+
+Research and plan for running the relatives of the Radio-86RK natively: the
+Mikrosha, the Apogey BK-01 and the Partner 01.01. Started 2027-01-02.
+
+**Conclusion.** The Mikrosha and the Apogey are feasible without slowing the
+emulator down or weakening the debugger. The Partner is a different class of
+work and is postponed.
+
+## Status
+
+- [x] 1. Route memory accesses to the chips by page; speed benchmark
+- [ ] 2. Mikrosha: VI53 timer, keyboard, second PPI, second character set
+- [ ] 3. Apogey: three-channel sound, second character set, colour
+- [ ] 4. Choice of the computer in the UI, `?machine=`, catalog, terminal and
+      web component
+- [ ] 5. Decide on the Partner
+
+## What was tried
+
+The original monitor ROMs were booted on the unchanged core with only another
+`MachineProfile`, and every original in `tools/mikrosha/originals/*.rkm` and
+`tools/apogey/originals/*.rka` was loaded and started, without key input:
+
+| | Boots to its prompt | Programs that draw their own screen |
+|---|---|---|
+| Mikrosha | yes | 43 of 43 |
+| Apogey BK-01 | yes | 21 of 22 (`spbattle.rka` stays at the boot screen, not investigated) |
+
+So the CPU, the VG75, the DMA and the address decoding carry over. The screens
+were only compared with the boot screen after 3 and 8 seconds: sound, keys,
+fonts and correctness were **not** checked. The four Mikrosha games that survive
+only as `.rkp` were not run.
+
+The profiles used:
+
+| Field | Mikrosha | Apogey BK-01 |
+|---|---|---|
+| `ram_end` | 7FFF | EBFF |
+| `rom_start` | F800 | F000 |
+| `boot_address` | F800 | F800 |
+| `keyboard_ppi_base` | C000 | ED00 |
+| `crtc_base` | D000 | EF00 |
+| `dma_base` | F800 | F000 |
+| `peripheral_window` | 800 | 100 |
+
+The Apogey's DMA really answers writes in all of F000-FFFF; the single window size
+of a profile covers F000-F0FF only.
+
+## Hardware differences
+
+From the Emu80 configurations and from our ports (`PATCHES.md`).
+
+| | Mikrosha | Apogey BK-01 | Partner 01.01 |
+|---|---|---|---|
+| CPU clock | 1.78 MHz | 1.78 MHz | 2 MHz |
+| VG75 clock | 1.33 MHz | 1.33 MHz | 1.5 MHz |
+| RAM | 32 KB | 59 KB (0000-EBFF) | 64 KB, banked |
+| ROM | 2 KB | 4 KB | two of 8 KB, and ROMs of the modules |
+| Memory map | fixed | fixed | chosen through a PROM (D14), module windows |
+| Keyboard | ports A and B swapped, modifiers on other bits | as on the RK | its own matrix |
+| VI53 timer | D800, gated by port C of the keyboard PPI | EC00, three channels | on the colour card |
+| Other sound | tape output | tape output | beeper |
+| Second PPI | C800; bit 7 of port B chooses the character set | EE00, ROM disk | none on the board |
+| Character sets | 2, chosen by the PPI | 2, and colour | its own font |
+| Colour card | none | none | MCPG, 4 KB of its own RAM |
+| Interrupts | none | none | every frame |
+
+Ports of the Mikrosha: VG75 D000 (parameters) and D001 (commands), VT57
+F804-F808, VI53 D800-D803. More in `info/MIKROSHA.md`; note that its table gives
+the second PPI at C000 and the VG75 registers the other way round.
+
+## Gaps in the emulator
+
+1. **VI53.** Shared by all three computers, so the second one costs much less than
+   the first. Its output should be worked out from the clock when it is needed,
+   not counted on every instruction.
+2. **Sound.** The hardest part. `SpeakerSynth` takes the edges of one 1-bit
+   speaker; the Apogey mixes three channels. The VI53 goes on during the DMA stops,
+   while the speaker uses `SoundClock`, which leaves them out on average. Both have to
+   be put on one time scale.
+3. **Keyboard.** One `key_table` and one wiring of the ports, in `Keyboard` and
+   `Memory.ppi_read()`.
+4. **Fonts.** One font, `rk86_font_image()`. The cache of the renderer has to know the
+   character set.
+5. **The RK is assumed** by the terminal and the web component (always
+   `RK86_CLASSIC`), by the built-in symbols of the debugger (`rk86_symbols.ts`), by
+   the charmap, and by the CPU clock, which is written down twice (`Runner.FREQ` and
+   `CPU_FREQ` in `web/sound.ts`).
+6. **Snapshots** need the state of the VI53, the second PPI and the character set,
+   and must still load the old formats.
+7. **Interrupts** (Partner only). `i8080.ts` reports EI and DI but never accepts an
+   interrupt, and HLT holds the PC.
+
+### The debugger
+
+The Mikrosha and the Apogey have a flat 64 KB, so breakpoints, history, heatmap,
+search and the memory map keep working. They need symbols for each monitor and the
+VI53 in the «Периферия» tab.
+
+The Partner's banks break the rule that an address names one byte. `read_raw()`,
+breakpoints, history, heatmap, search, symbols and snapshots all depend on it. This
+is the main reason to postpone it.
+
+## Speed
+
+`just bench` on the development Mac, medians of three runs of each version in turn:
+
+| | Before the page table | After |
+|---|---|---|
+| `donut.rk` | 245 times the real computer | 249 |
+| `tseh86.rk` | 270 | 279 |
+
+The checksums of the memory are the same. Measure both versions on the same idle
+computer: the numbers mean nothing elsewhere. Phones and the drawing of the screen have
+not been measured.
+
+## Design
+
+- `Memory` has a table of 256 pages that tells which chip answers reads and
+  writes (`map_pages()`). Pages of plain memory skip the chips. A new chip is a new
+  number in the table and its own read and write methods.
+- The state of the VG75, the VT57 and the keyboard PPI stays in `Memory`: every one
+  of these computers has exactly one of each, and snapshots, debugger and tests
+  use it there. The VI53 and the second PPI should be objects of their own.
+- The computers are built in and fixed: what differs besides addresses (timer,
+  keyboard, fonts, ROM) belongs to them. Profiles made by the user still only
+  move addresses.
+- The RK must not change: screen goldens, snapshots and the benchmark's checksum
+  stay as they are.
+
+## Checking against other emulators
+
+- **Emu80** is the main reference. The copy on `EMU80_HOST` has `mikrosha`,
+  `apogey` and `partner`, with ROMs and fonts. `tools/emu80_compare.ts` needs a
+  choice of platform, the matching ROM, the file types `.rkm` and `.rka`, and
+  key input. The `emu80-mcp` command there passes `--platform rk86` itself.
+- **86rk.ru.** The copy in `tools/86rk/vendor/` has only what the Radio-86RK needs.
+- **Our ports.** 86 originals (47 Mikrosha, 22 Apogey, 17 Partner) have a version for
+  the RK in the catalog, so an original and its port can run side by side.
+- **Sound** has no automatic comparison yet. The frequencies and edge times of the
+  VI53 can be checked as numbers; the rest needs listening.
+
+## Open questions
+
+- Are the monitor ROMs and fonts of the Mikrosha and the Apogey fine to publish on
+  rk86.ru? None of them is in the repository now.
+- Why does `spbattle.rka` stay at the boot screen?
+- Is the Partner worth it? Its 17 games already have RK versions, so the gain is
+  mostly the original colours and music.
