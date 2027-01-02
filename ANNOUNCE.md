@@ -192,18 +192,8 @@ Read all four threads and check that the message appears once and its links work
 
 ## Waiting to be announced
 
-From the release of 2027-01-02, compared with the live catalog and all the places
-above on the same day.
-
-- [ ] Six games from «Микроша»: `almaz.rk`, `borodino.rk`, `kamnehav.rk`,
-      `lovushka.rk`, `nlo.rk`, `scorpion.rk`.
-- [ ] `bank.rk`: the encyclopedia names the author as А. Пчёлкин. The catalog now
-      says Леонид, L(C)P; the other name is only on the title screen.
-- [ ] Habr: replace the pictures of 14 redrawn games: `aeroplan.rk`, `bank.rk`,
-      `batty.rk`, `billiard.rk`, `exolon.rk`, `gardener.rk`, `hakker.rk`,
-      `hyper.rk`, `leter.rk`, `nrally.rk`, `pilot.rk`, `sherif.rk`, `striker.rk`,
-      `tank1313.rk`.
-- [ ] Ask Alexander whether the demo `gray.rk` goes into the encyclopedia.
+Nothing as of 2027-01-02. The demo `gray.rk` is not in the encyclopedia: Alexander
+has not asked for it.
 
 ## Log
 
@@ -211,8 +201,9 @@ Newest first. The encyclopedia is updated on all three sites unless noted.
 Earlier batches are not listed. Post 1234279 holds several messages, because the
 forum joined them.
 
-| Date       | What                                                   | nedopc.org messages                                                                                                                      | zx-pk.ru messages                                                                                                                            |
-| ---------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2027-01-01 | 12 games from «Микроша» (Castle … Кубики с картинками) | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187544#p187544), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187545#p187545) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279), [10161](https://zx-pk.ru/showthread.php?p=1234293#post1234293)               |
-| 2027-01-01 | 10 games from «Микроша» and «Партнёр»                  | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187542#p187542), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187543#p187543) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279) (7 of the 10), [10161](https://zx-pk.ru/showthread.php?p=1234286#post1234286) |
-| 2027-01-01 | 29 programs, 24 of them in BASIC «МИКРОН»              | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187540#p187540), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187541#p187541) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279), [10161](https://zx-pk.ru/showthread.php?p=1234273#post1234273)               |
+| Date       | What                                                                                                                       | nedopc.org messages                                                                                                                      | zx-pk.ru messages                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-02 | 6 games from «Микроша» (Скорпион, Алмаз, НЛО, Камнехавчик, Ловушка, Бородино), author of Bank, 14 redrawn pictures on Habr | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187568#p187568), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187569#p187569) | [36940](https://zx-pk.ru/showthread.php?p=1234323#post1234323), [10161](https://zx-pk.ru/showthread.php?p=1234316#post1234316)               |
+| 2027-01-01 | 12 games from «Микроша» (Castle … Кубики с картинками)                                                                     | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187544#p187544), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187545#p187545) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279), [10161](https://zx-pk.ru/showthread.php?p=1234293#post1234293)               |
+| 2027-01-01 | 10 games from «Микроша» and «Партнёр»                                                                                      | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187542#p187542), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187543#p187543) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279) (7 of the 10), [10161](https://zx-pk.ru/showthread.php?p=1234286#post1234286) |
+| 2027-01-01 | 29 programs, 24 of them in BASIC «МИКРОН»                                                                                  | [25291](http://www.nedopc.org/forum/viewtopic.php?p=187540#p187540), [22421](http://www.nedopc.org/forum/viewtopic.php?p=187541#p187541) | [36940](https://zx-pk.ru/showthread.php?p=1234279#post1234279), [10161](https://zx-pk.ru/showthread.php?p=1234273#post1234273)               |
