@@ -1,3 +1,25 @@
+// A font image like the one below from the ROM of a character generator: 8 bytes per
+// character, 128 characters per set, 0 bits are lit. One set under another.
+export function font_image_from_rom(rom: ArrayLike<number>): string {
+    const HEADER = 62;
+    const bmp = new Uint8Array(HEADER + rom.length * 4);
+    const view = new DataView(bmp.buffer);
+    bmp.set([0x42, 0x4d]);
+    view.setUint32(2, bmp.length, true);
+    view.setUint32(10, HEADER, true);
+    view.setUint32(14, 40, true);
+    view.setInt32(18, 8, true);
+    view.setInt32(22, rom.length, true);
+    view.setUint16(26, 1, true);
+    view.setUint16(28, 1, true);
+    view.setUint32(34, rom.length * 4, true);
+    // Colour 1 is white.
+    bmp.set([0xff, 0xff, 0xff], 58);
+    // Rows go from the bottom up. Glyphs are 6 dots wide, in the low bits.
+    for (let i = 0; i < rom.length; i++) bmp[HEADER + (rom.length - 1 - i) * 4] = ~rom[i] & 0x3f;
+    return "data:image/bmp;base64," + btoa(String.fromCharCode(...bmp));
+}
+
 export function rk86_font_image(): string {
     return (
         "data:image/bmp;base64," +

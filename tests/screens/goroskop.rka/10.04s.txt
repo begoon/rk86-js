@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 61,10 color color3 ready 1
+
+
+
+
+
+
+
+
+
+            КАК ВАС ЗОВУТ - ? IVAN
+        ВВЕДИТЕ ВАШУ ДАТУ РОЖДЕНИЯ ( В ВИДЕ - 22-03-1957 ) ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

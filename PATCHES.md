@@ -650,7 +650,7 @@ runman, samolet, saper1, saper2, scorpion, shahta, shtab, speed, starrysky, supe
 wayhell
 (`.rk`) собирает
 `bun tools/build_mikrosha.ts` из исходных файлов Микроши в
-`tools/mikrosha/originals/` (из архива 86rk.ru; karate, perelet, saper1,
+`static/files/*.rkm` и `tools/mikrosha/originals/*.rkp` (из архива 86rk.ru; karate, perelet, saper1,
 saper2, shahta и shtab — из сборника программ rk86-unsorted). Править надо описание в
 `tools/mikrosha/games.ts`, а не сами `.rk`.
 
@@ -2026,7 +2026,8 @@ almaz, scorpion, nlo и lovushka сравнены с оригиналом на �
 Файлы badroad, battlesh, buckrog, crocet, digger, froggi15, gorodki, kolobok,
 landmine, life1, liqsky, marafon, mars-bk, mirage, nim, shashki, shturm, spbattle,
 tarelki, tulpan, wood, xtro (`.rk`) собирает `bun tools/build_apogey.ts` из
-исходных файлов Апогея в `tools/apogey/originals/` (из архива 86rk.ru). Править
+исходных файлов Апогея `static/files/*.rka` (`shturm.rka` — в
+`tools/apogey/originals/`; из архива 86rk.ru). Править
 надо описание в `tools/apogey/games.ts`, а не сами `.rk`.
 
 **Симптом.** Без правок игры Апогея на Радио-86РК не видят клавиш, рисуют мимо

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { computerOfFile } from "#lib/core/rk86_computers.js";
     import { file_ext } from "#lib/core/rk86_file_parser.js";
     import { RK86_EXTENSIONS } from "#lib/core/rk86_file_emit.js";
     import { downloadAs } from "#lib/web/download_as";
@@ -21,7 +22,10 @@
 
     const sourceExt = $derived(file_ext(name).toLowerCase());
     // The file's own format first.
-    const formats = $derived([sourceExt, ...RK86_EXTENSIONS.filter((ext) => ext !== sourceExt)]);
+    // A program of another computer doesn't run on the RK: no RK tape formats for it.
+    const formats = $derived(
+        computerOfFile(name) ? [sourceExt, "bin"] : [sourceExt, ...RK86_EXTENSIONS.filter((ext) => ext !== sourceExt)],
+    );
 
     $effect(() => {
         name;

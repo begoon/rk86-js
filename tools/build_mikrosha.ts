@@ -1,5 +1,6 @@
 // Builds the games ported from the Mikrosha: static/files/<name>.rk from
-// tools/mikrosha/originals/<name>.rkm, or .rkp for the Partner versions.
+// static/files/<name>.rkm, or tools/mikrosha/originals/<name>.rkp for the Partner
+// versions.
 //
 //   bun tools/build_mikrosha.ts            build all the games
 //   bun tools/build_mikrosha.ts --patches  print the patch tables for PATCHES.md
@@ -10,14 +11,14 @@ import { emit_rk86_binary } from "../src/lib/core/rk86_file_emit.ts";
 import { GAMES } from "./mikrosha/games.ts";
 import { hex, port } from "./mikrosha/port.ts";
 
-const ORIGINALS = join(import.meta.dir, "mikrosha/originals");
+const PARTNER_ORIGINALS = join(import.meta.dir, "mikrosha/originals");
 const FILES = join(import.meta.dir, "../static/files");
 
 const bytes = (values: number[]): string => values.map((value) => hex(value)).join(" ");
 
 for (const game of GAMES) {
     const { start, end, data, shim, patches } = port(
-        readFileSync(join(ORIGINALS, `${game.name}.${game.partner ? "rkp" : "rkm"}`)),
+        readFileSync(game.partner ? join(PARTNER_ORIGINALS, `${game.name}.rkp`) : join(FILES, `${game.name}.rkm`)),
         game,
     );
     if (process.argv.includes("--patches")) {

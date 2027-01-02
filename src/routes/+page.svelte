@@ -1,7 +1,6 @@
 <script lang="ts">
     import { tick, untrack } from "svelte";
     import { type Machine } from "#lib/core/rk86_machine";
-    import { Keyboard as RkKeyboard } from "#lib/core/rk86_keyboard";
 
     let palette = $state<CommandPalette>();
     let hintText = $state("");
@@ -28,6 +27,7 @@
         type Freeze,
     } from "#lib/web/freeze_store";
     import { saveAs } from "#lib/web/saver";
+    import { COMPUTERS, computerById, type Computer } from "#lib/core/rk86_computers";
     import { CLASSIC_PROFILE_NAME, type MachineProfile } from "#lib/core/rk86_profile";
     import { loadAllProfiles, saveActiveProfileName, saveCustomProfiles } from "#lib/web/profile_store";
     import { emit_rk86_binary, RK86_EXTENSIONS } from "#lib/core/rk86_file_emit";
@@ -166,7 +166,7 @@
             "<!-- Заполнено автоматически, не удаляйте -->",
             `- Версия: ${version}`,
             `- Программа: ${program}`,
-            `- Профиль: ${ui.profileName}`,
+            `- Компьютер: ${computerById(ui.computerId)?.name}, профиль: ${ui.profileName}`,
             `- Турбо: ${turboMode ? "вкл" : "выкл"}, звук: ${soundEnabled ? "вкл" : "выкл"}`,
             `- Адрес: ${location.href}`,
             `- Браузер: ${navigator.userAgent}`,
@@ -255,6 +255,26 @@
     // чтобы список и выбор обновлялись из localStorage.
     let profileEditorOpen = $state(false);
     let profiles = $state<MachineProfile[]>([]);
+
+    // Profiles move the addresses of the RK; other computers have their own.
+    const isRK86 = $derived(ui.computerId === "rk86");
+
+    async function useComputer(computer: Computer) {
+        if (!machine || (await machine.useComputer(computer))) return;
+        // Another choice may have overtaken this one: then there is no failure.
+        console.warn(`компьютер не включён: ${computer.name}`);
+    }
+
+    function onComputerChange(e: Event) {
+        const select = e.currentTarget as HTMLSelectElement;
+        const computer = computerById(select.value);
+        // The keyboard goes back to the emulator.
+        select.blur();
+        if (!computer) return;
+        // Until the ROM is loaded, or if it can't be, the old one is still on.
+        select.value = ui.computerId;
+        void useComputer(computer);
+    }
 
     function openProfileEditor() {
         profiles = loadAllProfiles();
@@ -362,6 +382,8 @@
         const next: ColorMode = COLOR_MODES[(idx + 1) % COLOR_MODES.length];
         ui.colorMode = next;
         if (machine) machine.screen.color_mode = next;
+        // The stored choice is for the RK.
+        if (!isRK86) return;
         try {
             localStorage.setItem("rk86:color-mode", next);
         } catch {}
@@ -571,7 +593,7 @@
         // строку поиска, keyup до нас не доходит, и монитор бесконечно
         // автоповторяет зажатый символ. Сочетания с Ctrl/Cmd/Alt не трогаем,
         // чтобы не ломать браузерные шорткаты.
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && e.code in RkKeyboard.key_table) {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && machine && e.code in machine.keyboard.layout.keys) {
             e.preventDefault();
         }
         emulatorKeyDown?.(e.code);
@@ -783,9 +805,9 @@
         ui.profileName; // dependency
         const current = symbols;
         if (current && machine) {
-            const profile = machine.memory.profile;
+            const { profile, computer } = machine.memory;
             untrack(() => {
-                current.setProfile(profile);
+                current.setProfile(profile, computer);
                 debuggerState.symbolsVersion++;
             });
         }
@@ -1058,7 +1080,18 @@
         { id: "fullscreen", group: "machine", label: "Полноэкранный режим", icon: icons["fullscreen"], key: "f", quick: true, keywords: "fullscreen", run: toggleFullscreen },
         { id: "turbo", group: "machine", label: "Турбо-режим", icon: icons["turbo"], key: "t", chip: "ТУРБО", active: turboMode, keywords: "turbo speed скорость", run: toggleTurbo },
         { id: "sound", group: "machine", label: soundEnabled && soundBlocked ? "Звук включится после первого щелчка или нажатия клавиши" : "Звук", icon: soundEnabled && !soundBlocked ? icons["sound"] : icons["sound-muted"], key: "s", chip: soundEnabled && soundBlocked ? "🔇 ЗВУК" : "ЗВУК", active: soundEnabled, keywords: "sound audio", run: toggleSound },
-        { id: "profiles", group: "machine", label: "Профили оборудования…", icon: icons["profile"], key: "m", active: ui.profileName !== CLASSIC_PROFILE_NAME, keywords: "profile hardware", run: openProfileEditor },
+        ...COMPUTERS.map(
+            (computer): Command => ({
+                id: `computer-${computer.id}`,
+                group: "machine",
+                label: `Компьютер: ${computer.name}`,
+                icon: icons["power-off"],
+                active: ui.computerId === computer.id,
+                keywords: `computer machine ${computer.id} компьютер машина`,
+                run: () => void useComputer(computer),
+            }),
+        ),
+        { id: "profiles", group: "machine", label: "Профили оборудования…", icon: icons["profile"], key: "m", active: isRK86 && ui.profileName !== CLASSIC_PROFILE_NAME, disabled: !isRK86, keywords: "profile hardware", run: openProfileEditor },
         // Программа
         { id: "catalog", group: "program", label: "Выбрать файл из каталога…", icon: icons["catalog"], key: "l", quick: true, keywords: "catalog load", run: () => openCatalog() },
         { id: "upload", group: "program", label: "Загрузить внешний файл…", icon: icons["upload"], key: "u", quick: true, keywords: "upload open file", run: () => uploadInput?.click() },
@@ -1322,7 +1355,23 @@
                 <span class={ui.tapeHighlight ? "tape_active" : ""}>{ui.tapeWrittenBytes.toString(16).toUpperCase().padStart(4, "0")}</span>
             {/if}
         </div>
-        {#if ui.profileName !== CLASSIC_PROFILE_NAME}
+        <div class="gauge">
+            <span class="dimmed">КОМПЬЮТЕР</span>
+            <select
+                class="computer"
+                tabindex={-1}
+                value={ui.computerId}
+                onchange={onComputerChange}
+                aria-label="Компьютер"
+                title="Какой компьютер включён. Выбор другого перезапускает эмулятор"
+            >
+                {#each COMPUTERS as computer (computer.id)}
+                    <option value={computer.id}>{computer.name.toUpperCase()}</option>
+                {/each}
+            </select>
+            <span class="computer-arrow">▾</span>
+        </div>
+        {#if isRK86 && ui.profileName !== CLASSIC_PROFILE_NAME}
             <div class="gauge">
                 <span class="dimmed">ПРОФИЛЬ</span>
                 <button type="button" class="color-mode" tabindex={-1} onclick={openProfileEditor} title="Профили оборудования">
@@ -1763,8 +1812,28 @@
         font-family: monospace;
         color: inherit;
     }
-    .color-mode:hover {
+    .color-mode:hover,
+    .computer:hover {
         color: #ffcc00;
+    }
+    .computer {
+        appearance: none;
+        padding: 0 1.2em 0 0;
+        border: 0;
+        outline: none;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+    }
+    /* Over the select's padding, so that a click on it opens the list. */
+    .computer-arrow {
+        margin-left: calc(-1.2em - 4px);
+        pointer-events: none;
+    }
+    .computer option {
+        background: black;
+        color: white;
     }
     #catalog-dialog::backdrop,
     #freeze-dialog::backdrop,

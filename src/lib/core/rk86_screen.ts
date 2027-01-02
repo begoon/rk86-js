@@ -78,6 +78,13 @@ export class Screen {
     // Only the picture goes: the frame clock and the DMA keep running.
     display_off = false;
     color_mode: ColorMode = DEFAULT_COLOR_MODE;
+    // The character set on screen, 0 or 1 (always 0 on the RK).
+    charset = 0;
+    // The INTE line, for the computers where it chooses the character set: a frame
+    // is drawn with the set of its retrace, as in Emu80. Programs that switch it
+    // back and forth would flicker otherwise.
+    inte = 0;
+    charset_inte = false;
     // Show only the part of the frame an old TV shows (overscan crop,
     // see tvWindow in web/renderer.ts). A display option, not saved in
     // snapshots.
@@ -311,6 +318,7 @@ export class Screen {
                 if (this.ready) this.advance_dma();
                 this.in_vrtc = true;
                 if (this.interrupts_enabled) this.ir = true;
+                if (this.charset_inte) this.charset = this.inte;
             }
             if (total_ticks < this.frame_ticks + period) break;
             this.frame_ticks += period;

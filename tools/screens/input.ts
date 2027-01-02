@@ -1,6 +1,5 @@
 // Scripted key input shared by tools/screens.ts and tools/record.ts.
 
-import { Keyboard } from "../../src/lib/core/rk86_keyboard.js";
 import type { Machine } from "../../src/lib/core/rk86_machine.js";
 
 // The scenario input, run so that every key lands. A key stays pressed
@@ -15,8 +14,12 @@ const SHIFT = "Shift+";
 const KEY_HOLD_MS = 50;
 const KEY_TIMEOUT_MS = 5000;
 const RELEASE_WAIT_MS = 1000;
-// Port C bits of the modifier keys (rk86_keyboard.ts).
-const MODIFIER_BITS: Record<string, number> = { ShiftLeft: 0x20, ShiftRight: 0x20, ControlLeft: 0x40, F10: 0x80 };
+
+// Port C bits of the modifier keys.
+function modifierBits({ keyboard }: Machine): Record<string, number> {
+    const { shift, ctrl, ruslat } = keyboard.layout;
+    return { ShiftLeft: shift, ShiftRight: shift, ControlLeft: ctrl, F10: ruslat };
+}
 
 // "Space:200" holds the key for 200 ms instead of the usual time.
 function parseKey(token: string): { code: string; shift: boolean; hold: number } {
@@ -48,7 +51,7 @@ export class InputDriver {
         for (const token of tokens) {
             if (token === SHOT_MARK || token.startsWith("*")) continue;
             const { code, hold } = parseKey(token);
-            if (!Keyboard.key_table[code] && MODIFIER_BITS[code] === undefined) {
+            if (!machine.keyboard.layout.keys[code] && modifierBits(machine)[code] === undefined) {
                 throw new Error(`unknown key in input: ${token}`);
             }
             if (!Number.isFinite(hold) || hold < 0) throw new Error(`bad hold time in input: ${token}`);
@@ -62,14 +65,14 @@ export class InputDriver {
         const { memory } = this.machine;
         const port = address & memory.ppi_mask;
         const pressed = this.phase === "press";
-        const modifier = MODIFIER_BITS[this.code];
+        const modifier = modifierBits(this.machine)[this.code];
         if (modifier !== undefined) {
             if (port === memory.ppi_port_c && ((value & modifier) === 0) === pressed) this.seen = true;
             return;
         }
-        if (port !== memory.ppi_port_b) return;
-        const [column, bit] = Keyboard.key_table[this.code];
-        if ((~memory.buf[memory.ppi_port_a] & (1 << column)) === 0) return;
+        if (port !== memory.keyboard_data_address) return;
+        const [column, bit] = this.machine.keyboard.layout.keys[this.code];
+        if ((~memory.buf[memory.keyboard_select_address] & (1 << column)) === 0) return;
         if (((value & bit) === 0) === pressed) this.seen = true;
     }
 

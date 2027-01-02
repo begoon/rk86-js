@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base 76D0 cursor 15,6 color color3 ready 1
+
+
+
+
+
+             ПРЕДСТАВЬТЕ СЕБЕ, ЧТО ВЫ ПРИЗЕМЛИЛИСЬ НА НЕИЗВЕСТНОЙ
+        ПЛАНЕТЕ
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

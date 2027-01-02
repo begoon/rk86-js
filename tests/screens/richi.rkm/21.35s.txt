@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 12,4 color mono ready 1
+
+
+
+        ▀▀▀▀
+        ▀  ▀     RICHI-RACHI                     -▶COPYRIGHT◀-
+        ▀  ▀                                        OUTPOST
+        ▀▀▀▀
+           ▀
+                           # # #    O O O             $ $ $
+                                    O   $
+                                    O   O
+                                    O   O
+                                    O   O
+                                    O   O
+                         O O # O O OO $ OO O O O O O
+                         █          # А *          O
+                         O O O O O OO & OO O O O O O
+                                    O   O
+                                    O   O
+         *ЛК* - КУБИК               O   O
+         *ГТ* - ВЫХОД               O   O
+         *СТР* - НАЧАЛО             O   O
+         *[]* - ХОД     & & & &     O O O          * * * *
+           # $ * &
+
+             1 ◀▶ 0 - ↑   J ◀▶ H - ▶   F ◀▶ \ - ◀   Q ◀▶ / - ▼
+
+                                   КУРСОР
+
+

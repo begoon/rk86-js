@@ -1,5 +1,6 @@
 // Builds the games ported from the Apogey BK-01: static/files/<name>.rk from
-// tools/apogey/originals/<name>.rka.
+// static/files/<name>.rka, or tools/apogey/originals/ for the one that doesn't work on
+// the Apogey.
 //
 //   bun tools/build_apogey.ts            build all the games
 //   bun tools/build_apogey.ts --patches  print the patch tables for PATCHES.md
@@ -10,13 +11,13 @@ import { emit_rk86_binary } from "../src/lib/core/rk86_file_emit.ts";
 import { GAMES } from "./apogey/games.ts";
 import { hex, port } from "./apogey/port.ts";
 
-const ORIGINALS = join(import.meta.dir, "apogey/originals");
+const UNPLAYABLE = join(import.meta.dir, "apogey/originals");
 const FILES = join(import.meta.dir, "../static/files");
 
 const bytes = (values: number[]): string => values.map((value) => hex(value)).join(" ");
 
 for (const game of GAMES) {
-    const { start, end, data, shim, patches } = port(readFileSync(join(ORIGINALS, `${game.name}.rka`)), game);
+    const { start, end, data, shim, patches } = port(readFileSync(join(game.name === "shturm" ? UNPLAYABLE : FILES, `${game.name}.rka`)), game);
     if (process.argv.includes("--patches")) {
         const routine = shim === undefined ? "не нужны" : `с ${hex(shim, 4)}`;
         const sum = hex(rk86_check_sum([...data]), 4);

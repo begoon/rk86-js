@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 0 base E1D0 cursor 65,27 color color3 ready 1
+
+
+
+        ЖXXXXXXXXXXXX>                    <XXXXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXXXX>   * █          █ █ █ <XXXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXXX>   #          █       * <XXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXXXX> * █  #█*  * # ██     <XXXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXXX>  █  █  █   █     █ █ ##<XXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXXX>  █  █  █   █  O  █ █ ##<XXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXX>#██    #██    ██ █  #  #  <XXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXXX>  * █         *   █ ##█#<XXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXX>█                 ##█   # <XXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXX>    █ #   █   #     █   █*  <XXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXX>    *       *  █ ██  █     █  <XXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXX>             #    #  █ # █  <XXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXX>█      █#█  # █  *  #    *<XXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXXX>   #     #  #           <XXXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXXX>     #  #  █      # █     <XXXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXXX>   #█    █     #█       #   <XXXXXXXXXXXXXXXXXЖ
+        ЖXXXXXXX>   #  *       *  #        █  #<XXXXXXXXXXXXXXXXЖ
+        ЖXXXXXX>           █    *  █  ██        <XXXXXXXXXXXXXXXЖ
+        ЖXXXXXXX> #█ #     #█         █  █     <XXXXXXXXXXXXXXXXЖ
+        ЖXXXXXX>      █ *          █  █     █  #<XXXXXXXXXXXXXXXЖ
+        ЖXXXXX▌П▐#  #    #     █  █    #  *      <XXXXXXXXXX<001>
+        ЖXXXX>    █   █#      █        █        █ <XXXXXXXXXXXXXЖ
+        ЖXXX> █   *       █   █    # *     █*      <XXXXXXXXXXXXЖ
+        ЖXXXX> *        #    █                    <XXXXXXXXXXXXXЖ
+        ЖXXX>      █ #  #       *          █#*   █ <XXXXXXXXXXXXЖ
+
+

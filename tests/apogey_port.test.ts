@@ -8,7 +8,7 @@ import { ShimCanvas } from "../tools/screens/canvas_shim.ts";
 import { buildMachine } from "../tools/screens/machine.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const original = (name: string) => readFileSync(join(ROOT, `tools/apogey/originals/${name}.rka`));
+const original = (name: string) => readFileSync(join(ROOT, name === "shturm" ? "tools/apogey/originals" : "static/files", `${name}.rka`));
 
 // An Apogey file: start and end addresses, big-endian, then the bytes.
 const file = (...bytes: number[]) => Uint8Array.from([0, 0, 0, bytes.length - 1, ...bytes]);

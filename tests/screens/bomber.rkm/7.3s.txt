@@ -1,0 +1,31 @@
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,5 color mono ready 1
+
+
+
+           $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+           $                                        !   O OOO OOO OOO $
+           $  OOOO OOOO O   O OOOO OOOO OOOO        !  OO O O O O O O $
+           $  O  O O  O OO OO O  O O    O  O        !   O OOO OOO O O $
+           $  OOO  O  O O O O OOO  OOO  OOOO        !   O   O   O O O $
+           $  O  O O  O O   O O  O O    O O         !   O OOO OOO OOO $
+           $  OOOO OOOO O   O OOOO OOOO O  O        +---------------- $
+           $                                                          $
+           $        OO  OOO OOOO OOOO OOOO  OO  OOOO OOOOO            $
+           $       O  O  O  O  O O    O  O O  O O      O              $
+           $       OOOO  O  OOOO O    OOOO OOOO OOO    O              $
+           $       O  O  O  O O  O    O O  O  O O      O    OO        $
+           $       O  O OOO O  O OOOO O  O O  O O      O    OO        $
+           $                                                          $
+           $ -------------------------------------------------------- $
+           $                                           !              $
+           $                                           ! JUP          $
+           $     O O  O OOOO    OOOO OOOO OOOO OOOO    !  CORPORATION $
+           $     O O  O O  O    O    O  O O  O O  O    !TOWN MOSCOW   $
+           $     O O  O OOOO OO O    O  O OOOO OOOO    !TEL.342-62-41 $
+           $  O  O O  O O       O    O  O O O  O    OO !AUTHOR        $
+           $   OO   OO  O       OOOO OOOO O  O O    OO !  UDALOV J.A. $
+           $                                           !  08.05.90    $
+           $                                           !              $
+           $$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$$
+
+

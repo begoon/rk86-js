@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { GAMES as APOGEY_GAMES } from "./apogey/games.ts";
+import { computerOfFile } from "../src/lib/core/rk86_computers.ts";
 import { program_year } from "./catalog_year.ts";
 import { GAMES as MIKROSHA_GAMES } from "./mikrosha/games.ts";
 import { GAMES as PARTNER_GAMES } from "./partner/games.ts";
@@ -41,6 +42,10 @@ interface CatalogEntry {
     year?: number;
     /** The computer it was written for, when that isn't the Radio-86RK. */
     origin?: Origin;
+    /** The computer the file runs on, when that isn't the Radio-86RK. */
+    computer?: string;
+    /** The same game for other computers: the port of an original, the original of a port. */
+    versions?: string[];
 }
 
 function rk86_check_sum(v: Uint8Array): number {
@@ -117,7 +122,7 @@ function extract_metadata(name: string, image: Uint8Array) {
     let entry = start;
     if (name === "PVO.GAM") entry = 0x3400;
     if (name === "RAMDOS.PKI") entry = 0x3600;
-    if (name === "DSSM-CPM.RKR") entry = 0x0100;
+    if (name === "DSSM-CPM.RKR" || name === "football.rka") entry = 0x0100;
 
     return { start, end, size, entry, checkSum: realCheckSum, leadingE6 };
 }
@@ -209,6 +214,30 @@ for (const line of readFileSync(join(import.meta.dir, "catalog_years.txt"), "utf
     }
 }
 
+// The same program for different computers: tools/catalog_versions.txt.
+const familyOf = new Map<string, string[]>();
+for (const line of readFileSync(join(import.meta.dir, "catalog_versions.txt"), "utf-8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"))) {
+    const family = line.split(/\s+/);
+    for (const name of family) {
+        if (!fileNames.includes(name)) errors.push(`catalog_versions.txt: unknown file ${name}`);
+        else if (familyOf.has(name)) errors.push(`catalog_versions.txt: ${name} is listed twice`);
+        else familyOf.set(name, family);
+    }
+}
+
+// An original and its port have the same name: kolobok.rka and kolobok.rk.
+const versionsOf = (name: string): string[] => {
+    const listed = familyOf.get(name);
+    if (listed) return listed.filter((file) => file !== name);
+    const base = name.replace(/\.[^.]+$/, "");
+    const family = [`${base}.rk`, `${base}.rka`, `${base}.rkm`];
+    if (!family.includes(name) || !family.some((file) => fileNames.includes(file) && computerOfFile(file))) return [];
+    return family.filter((file) => file !== name && fileNames.includes(file));
+};
+
 const entries: CatalogEntry[] = [];
 
 for (const name of fileNames) {
@@ -240,8 +269,12 @@ for (const name of fileNames) {
         continue;
     }
 
-    const year = yearOf.get(name) ?? program_year(description);
+    // A file for another computer has the year listed for the RK's.
+    const port = computerOfFile(name) && versionsOf(name).find((file) => !computerOfFile(file));
+    const year = yearOf.get(name) ?? (port && yearOf.get(port)) ?? program_year(description);
     const origin = originOf.get(name);
+    const computer = computerOfFile(name)?.name;
+    const versions = versionsOf(name);
     entries.push({
         name,
         title,
@@ -251,6 +284,8 @@ for (const name of fileNames) {
         category,
         ...(year && { year }),
         ...(origin && { origin }),
+        ...(computer && { computer }),
+        ...(versions.length > 0 && { versions }),
     });
 }
 
@@ -269,7 +304,12 @@ for (const line of groupLines) {
         else groupOf.set(name, { leader: names[0], index });
     });
 }
-const sortKey = (name: string) => groupOf.get(name) ?? { leader: name, index: 0 };
+// A file for another computer follows the one for the RK.
+const sortKey = (name: string): { leader: string; index: number } => {
+    const port = computerOfFile(name) && versionsOf(name).find((file) => !computerOfFile(file));
+    if (port) return { ...sortKey(port), index: sortKey(port).index + 0.5 };
+    return groupOf.get(name) ?? { leader: name, index: 0 };
+};
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 entries.sort((a, b) => {
     const ka = sortKey(a.name);
@@ -310,6 +350,10 @@ export interface CatalogEntry {
     year?: number;
     /** The computer it was written for, when that isn't the Radio-86RK. */
     origin?: Origin;
+    /** The computer the file runs on, when that isn't the Radio-86RK. */
+    computer?: string;
+    /** The same game for other computers: the port of an original, the original of a port. */
+    versions?: string[];
 }
 
 export const catalog: CatalogEntry[] = ${JSON.stringify(entries, null, 4)};

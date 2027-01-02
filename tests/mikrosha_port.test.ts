@@ -8,7 +8,7 @@ import { ShimCanvas } from "../tools/screens/canvas_shim.ts";
 import { buildMachine } from "../tools/screens/machine.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const original = (name: string, type = "rkm") => readFileSync(join(ROOT, `tools/mikrosha/originals/${name}.${type}`));
+const original = (name: string, type = "rkm") => readFileSync(join(ROOT, type === "rkm" ? "static/files" : "tools/mikrosha/originals", `${name}.${type}`));
 
 test.each(GAMES.map((game) => [game.name, game] as const))("%s.rk is what the port builds", (name, game) => {
     const { start, end, data } = port(original(name, game.partner ? "rkp" : "rkm"), game);

@@ -4,6 +4,7 @@
     import { resolve } from "$app/paths";
     import { staticUrl } from "#lib/static_url";
     import type { CatalogEntry } from "#lib/catalog_data";
+    import { COMPUTERS, computerById, RK86 } from "#lib/core/rk86_computers";
     import { catalogCategories } from "#lib/catalog_categories";
     import type { PageData } from "./$types";
     import DownloadButton from "../DownloadButton.svelte";
@@ -37,7 +38,7 @@
     const searchIndex = $derived(
         new Map(
             catalog.map((e) => {
-                const text = normalize(`${e.name} ${stripTags(e.title)} ${stripTags(e.description)} ${e.origin?.computer ?? ""}`);
+                const text = normalize(`${e.name} ${stripTags(e.title)} ${stripTags(e.description)} ${e.origin?.computer ?? ""} ${e.computer ?? ""}`);
                 return [e.name, { text, latin: translit(text) }];
             }),
         ),
@@ -56,6 +57,13 @@
             .replace(/[«»"'“”]/g, "")
             .trim();
 
+    // The computer whose programs are listed; EVERY_COMPUTER mixes them.
+    const RK = RK86.name;
+    const EVERY_COMPUTER = "*";
+    const computerOf = (e: CatalogEntry) => e.computer ?? RK;
+    const computers = $derived([RK, ...new Set(catalog.flatMap((e) => e.computer ?? []))]);
+    let computer = $state(RK);
+
     let filter = $state("");
     let category = $state("");
     // The computer a program was written for; ANY_ORIGIN is every ported one.
@@ -67,7 +75,18 @@
     let year = $state<Stop | null>(null);
 
     const words = $derived(normalize(filter).split(/\s+/).filter(Boolean));
-    const searched = $derived(words.length === 0 ? catalog : catalog.filter((e) => matches(e, words)));
+    const found = $derived(words.length === 0 ? catalog : catalog.filter((e) => matches(e, words)));
+    const onComputer = (list: CatalogEntry[], name: string) =>
+        name === EVERY_COMPUTER ? list : list.filter((e) => computerOf(e) === name);
+    const ofComputer = $derived(onComputer(catalog, computer));
+    const searched = $derived(onComputer(found, computer));
+
+    // Only the RK has programs that came from other computers.
+    function chooseComputer(name: string) {
+        computer = name;
+        if (name !== RK && name !== EVERY_COMPUTER) origin = "";
+        if (year !== null && !onComputer(catalog, name).some((e) => stopOf(e) === year)) year = null;
+    }
     const inCategory = (e: CatalogEntry) => !category || e.category === category;
     const inOrigin = (e: CatalogEntry) =>
         !origin || (origin === ANY_ORIGIN ? e.origin !== undefined : e.origin?.computer === origin);
@@ -109,7 +128,7 @@
         searchElement?.focus();
     }
 
-    // The search, category, computer, sort and year live in the URL (?q=, ?cat=, ?from=, ?sort=, ?year=),
+    // The search, computer, category, origin, sort and year live in the URL (?q=, ?on=, ?cat=, ?from=, ?sort=, ?year=),
     // so a filtered list can be reloaded, bookmarked and shared. Read after
     // mount: the page is prerendered, so the URL is not known at build time.
     let mounted = $state(false);
@@ -122,6 +141,8 @@
         filter = params.get("q") ?? "";
         const cat = params.get("cat") ?? "";
         category = catalogCategories.includes(cat) ? cat : "";
+        const on = params.get("on") ?? "";
+        computer = on === "all" ? EVERY_COMPUTER : (computerById(on)?.name ?? RK);
         const from = params.get("from") ?? "";
         origin = from === ANY_ORIGIN || origins.includes(from) ? from : "";
         const order = params.get("sort");
@@ -134,13 +155,15 @@
             const known = stop === UNKNOWN_YEAR ? stop : Number(stop);
             if (catalog.some((e) => stopOf(e) === known)) year = known;
         }
+        const hashName = location.hash ? decodeURIComponent(location.hash.slice(1)) : "";
+        const linked = catalog.find((e) => e.name === hashName);
+        if (linked && computer !== EVERY_COMPUTER) computer = computerOf(linked);
         mounted = true;
 
         await tick();
         // A link to one program (#NAME) scrolls to its card once the list is
         // filtered as the URL says, and opens its details: the dialog in the
         // tile view, the «Информация» table in the full view.
-        const hashName = location.hash ? decodeURIComponent(location.hash.slice(1)) : "";
         const target = hashName ? document.getElementById(hashName) : null;
         targetName = target ? hashName : "";
         linkRead = true;
@@ -157,6 +180,7 @@
         const url = new URL(location.href);
         const set = (key: string, value: string) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
         set("q", filter.trim());
+        set("on", computer === RK ? "" : (COMPUTERS.find((c) => c.name === computer)?.id ?? "all"));
         set("cat", category);
         set("from", origin);
         set("sort", sort === "catalog" ? "" : sort);
@@ -170,6 +194,7 @@
     // gates the runs caused by filter or category changes.
     $effect(() => {
         filter;
+        computer;
         category;
         origin;
         year;
@@ -288,6 +313,15 @@
         new URL(`${resolve("/catalog")}#${encodeURIComponent(entry.name)}`, location.href).href;
 
     // "Поделиться" copies the link and says so on the button for a moment.
+    // The other version of a game, from its details: the dialog moves to it.
+    function openVersion(name: string) {
+        const entry = catalog.find((e) => e.name === name);
+        if (!entry) return;
+        if (computer !== EVERY_COMPUTER) chooseComputer(computerOf(entry));
+        if (view === "compact") infoEntry = entry;
+        else tick().then(() => document.getElementById(name)?.scrollIntoView());
+    }
+
     let copiedName = $state("");
     let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -354,12 +388,34 @@
     >
 {/snippet}
 
+<!-- The computer the file runs on; «перенос»: an RK program that came from another computer. -->
+{#snippet badge(entry: CatalogEntry)}
+    {#if entry.computer}
+        <span class="badge original" title="Работает на компьютере {entry.computer}">{entry.computer}</span>
+    {:else if entry.origin}
+        <span class="badge" title="Программа для Радио-86РК, написана для: {entry.origin.computer}">перенос: {entry.origin.computer}</span>
+    {/if}
+{/snippet}
+
+{#snippet versions(entry: CatalogEntry)}
+    {#each entry.versions ?? [] as name (name)}
+        {@const other = catalog.find((e) => e.name === name)}
+        {#if other}
+            <p class="version">
+                {other.computer && other.computer === entry.origin?.computer ? "Оригинал" : "Версия"}, {computerOf(other)}:
+                <button type="button" class="link-button" onclick={() => openVersion(name)}>{name}</button>
+            </p>
+        {/if}
+    {/each}
+{/snippet}
+
 {#snippet metaTable(entry: CatalogEntry)}
     <table>
         <tbody>
             {#if entry.year}
                 <tr><td>Год:</td><td>{entry.year}</td></tr>
             {/if}
+            <tr><td>Компьютер:</td><td>{computerOf(entry)}</td></tr>
             {#if entry.origin}
                 <tr><td>Написана для:</td><td>{entry.origin.computer}</td></tr>
                 {#if entry.origin.by || entry.origin.year}
@@ -377,7 +433,7 @@
 {/snippet}
 
 <main>
-    <h1 id="top">Каталог программ для Радио-86РК</h1>
+    <h1 id="top">Каталог программ для Радио-86РК, «Микроши» и «Апогея БК-01»</h1>
     <p class="help">
         <b>Запустить</b> — загрузить программу в эмулятор и сразу запустить.
         <b>Загрузить</b> — только загрузить в память; запустить её потом можно командой Монитора <code>G</code> с
@@ -385,6 +441,14 @@
         <b>Скачать</b> — сохранить файл ленты в выбранном формате (имя файла в карточке — ссылка на исходный файл).
         <b>Поделиться</b> — скопировать ссылку на программу. Эмулятор открывается в соседней вкладке, одной на все программы.
     </p>
+
+    <div class="computers segmented" role="group" aria-label="Компьютер">
+        {#each [...computers, EVERY_COMPUTER] as name (name)}
+            <button type="button" class:active={computer === name} aria-pressed={computer === name} onclick={() => chooseComputer(name)}
+                >{name === EVERY_COMPUTER ? "Все" : name} <small>{onComputer(found, name).length}</small></button
+            >
+        {/each}
+    </div>
 
     <div class="sticky-header">
         <div class="search-row">
@@ -412,7 +476,7 @@
                     {/if}
                 </span>
                 <p class="found">
-                    Найдено: {filtered.length} из {catalog.length}
+                    Найдено: {filtered.length} из {ofComputer.length}
                     {#if filter || category || origin || year !== null}
                         · <button type="button" class="link-button" onclick={resetFilters}>сбросить</button>
                     {/if}
@@ -428,16 +492,18 @@
                         {/each}
                     </select>
                 </label>
+                {#if computer === RK || computer === EVERY_COMPUTER}
                 <label>
-                    <span class="visually-hidden">Компьютер</span>
-                    <select bind:value={origin} title="Для какого компьютера написана программа">
-                        <option value="">Любой компьютер</option>
+                    <span class="visually-hidden">Откуда перенесена</span>
+                    <select bind:value={origin} title="Для какого компьютера программа была написана сначала">
+                        <option value="">Написанные для любого</option>
                         <option value={ANY_ORIGIN}>Перенесённые на РК ({countByOrigin.get(ANY_ORIGIN)})</option>
                         {#each origins as computer (computer)}
-                            <option value={computer}>{computer} ({countByOrigin.get(computer) ?? 0})</option>
+                            <option value={computer}>С компьютера: {computer} ({countByOrigin.get(computer) ?? 0})</option>
                         {/each}
                     </select>
                 </label>
+                {/if}
                 <label>
                     <span class="visually-hidden">Порядок</span>
                     <select bind:value={sort} title="Порядок">
@@ -461,7 +527,7 @@
         </div>
     </div>
 
-    <TimeMachine {catalog} entries={ofAllYears} bind:selected={year} />
+    <TimeMachine catalog={ofComputer} entries={ofAllYears} bind:selected={year} />
 
     {#if filtered.length === 0}
         <div class="empty-state">
@@ -482,6 +548,12 @@
                     >
                 </p>
             {/if}
+            {#if computer !== EVERY_COMPUTER && found.length > searched.length}
+                <p>
+                    На других компьютерах найдено: {found.length - searched.length}.
+                    <button type="button" class="link-button" onclick={() => chooseComputer(EVERY_COMPUTER)}>Показать</button>
+                </p>
+            {/if}
             <p>Попробуйте часть слова или другое написание: поиск понимает и кириллицу, и латиницу.</p>
             <button type="button" class="reset-button" onclick={resetFilters}>Показать все программы</button>
         </div>
@@ -495,15 +567,17 @@
                 <div class="card-info">
                     <h2>
                         {@html entry.title}
+                        {@render badge(entry)}
                         <a class="permalink" href="#{entry.name}" title="Ссылка на эту программу" aria-label="Ссылка на эту программу">#</a>
                     </h2>
                     {#if entry.description}
                         <div class="description">{@html entry.description}</div>
                     {/if}
+                    {@render versions(entry)}
                     <div class="actions">{@render actions(entry)}</div>
                     <div class="meta">
                         <div>
-                            {@render fileLink(entry)} · {entry.category}{#if entry.origin}&nbsp;· {entry.origin.computer}{/if} · {entry.size} байт ·
+                            {@render fileLink(entry)} · {entry.category} · {entry.size} байт ·
                             <button
                                 type="button"
                                 class="link-button meta-toggle"
@@ -547,8 +621,8 @@
                         <div class="shot placeholder">Нет скриншота</div>
                     {/if}
                     <h2>{@html entry.title}</h2>
-                    {#if entry.origin}
-                        <p class="tile-origin" title="Написана для другого компьютера">{entry.origin.computer}</p>
+                    {#if entry.computer || entry.origin}
+                        <p class="tile-origin">{@render badge(entry)}</p>
                     {/if}
                     <div class="actions">
                         {@render actions(entry, false)}
@@ -587,10 +661,11 @@
             <button type="button" class="info-close" aria-label="Закрыть" title="Закрыть (Esc)" onclick={() => infoDialog?.close()}
                 >×</button
             >
-            <h2>{@html infoEntry.title}</h2>
+            <h2>{@html infoEntry.title} {@render badge(infoEntry)}</h2>
             {#if infoEntry.description}
                 <div class="description">{@html infoEntry.description}</div>
             {/if}
+            {@render versions(infoEntry)}
             {#if canRunLive(infoEntry.name)}
                 <LiveView
                     name={infoEntry.name}
@@ -812,8 +887,32 @@
     }
     .tile-origin {
         margin: 0;
+        font-size: 0.8em;
+    }
+    .badge {
         color: #666;
-        font-size: 0.75em;
+        font-size: 0.95rem;
+        font-weight: normal;
+        white-space: nowrap;
+    }
+    .tile-origin .badge {
+        font-size: inherit;
+    }
+    .badge.original {
+        padding: 0.1em 0.5em;
+        border-radius: 3px;
+        background: #1f5f8b;
+        color: white;
+    }
+    .version {
+        margin: 0.5em 0;
+    }
+    .computers {
+        flex-wrap: wrap;
+        margin-bottom: 0.7em;
+    }
+    .computers small {
+        opacity: 0.7;
     }
     .empty-state {
         padding: 2em 0;

@@ -1,0 +1,68 @@
+# The same program for different computers: the catalog links these files to
+# each other, and the files of other computers follow the first one here.
+#
+# One program per line, the files of the Radio-86RK first, names from
+# static/files separated by spaces. Files that differ only in the extension
+# (.rk, .rka, .rkm: a port made here and its original) are linked without
+# being listed. Read by tools/build_catalog.ts. Blank lines and lines starting
+# with # are ignored.
+
+BOMBER.GAM bombard.rka
+CHESS.GAM chess.rka chess.rkm
+CHUDOV.RK chudov.rka
+CIRCUS.RKR cirk.rka circus.rkm
+DESCENT.RK descent.rka
+FLOWER.rk redflwr.rka
+FOXHUNT.RK foxhunt.rka
+GFIRE.GAM crossfir.rka
+GLASS2.GAM stakan.rkm
+KLAD.RKR klad.rka klad.rkm
+KOSMNASEKOMYE.RK spinsect.rka
+LABYRINT.GAM pogonia.rka
+LANDING.RK landing.rka
+LEST.GAM lestnica.rka
+LESTNICA.GAM lestn.rka lestnica.rkm
+LORUNNER.GAM loderun.rka
+MESHANINA.RK meshanin.rka
+MURAVEINIK.RK muravein.rka
+OTELLO.RKR otello.rka
+PACMAN.RK pacman.rka pacman.rkm
+PAKET.GAM kommutat.rka
+PANIKA.RK panika.rka panika.rkm
+PENTIS.RK pentis.rkm
+PIF.RK pif.rka
+PINGPONG.GAM pingpong.rka
+PVO.GAM pvo87.rka
+RALLI.RK ralli.rka
+REIN.RK rein.rka
+RESCUE.GAM vulkan.rka volcano.rkm
+REVERSI2.RKR reversi2.rkm
+RIKOSHET.RK rikoshet.rka rikoshet.rkm
+SABOTEUR.RK saboteur.rka
+SAD.RKR garden.rkm
+SDEMISE.GAM SPYSDEM.RK spysdem.rka
+SHAHTY.RK shahty.rka
+SKACHKI.RK skachki.rka
+SKALOED.RK skaloed.rka
+SLAMS.GAM slams.rka
+SOS1.GAM sos.rka
+STELBY.RK stelbi.rka
+STONEFLD.RK stonefld.rka
+TAPPER.GAM barmen.rka barmen.rkm
+TENNIS_X.RKR tennis.rka
+TETRIS2.RK tetris.rkm
+TORPATT.RK torpatt.rka torpatt.rkm
+UDAV.GAM udav.rka udav.rkm
+UTKA.GAM utka.rka
+WALL.RK stena.rka
+XONIX-S.RKR xonix.rkm
+XONIX1.GAM xonmicr.rkm
+XONIXZM.GAM xonixzm.rka xonixzm.rkm
+boks.rk box.rka boks.rkm
+boulder.rkr bldrdash.rka
+mars-bk.rk mars-bk.rka mars.rkm
+rise.rkr rise.rka
+sad2.rk sad.rka
+shturm.rk shturm.rkm
+snake.rk snake.rka
+stakan.rka stakan2.rkm
