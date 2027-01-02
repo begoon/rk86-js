@@ -1,4 +1,4 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 50,25 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 8,25 color color1 ready 1
 
 
 
@@ -24,7 +24,7 @@ screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 50,25 col
                                      Ш.........................Ш
                                      Ш.........................Ш
         ВАШ КЛАСС (1-8):   3         Ш.........................Ш
-                                     Ш...........█.............Ш
+                                     Ш.........................Ш
                *ALG*  ВЕРС.3.1       Ш.........................Ш
           (C)1988 КОЛОМНА "ИНТЕГРАЛ" ШШШШШШШШШШШШШШШШШШШШШШШШШШШ
 
