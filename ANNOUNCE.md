@@ -37,10 +37,14 @@ News about the emulator itself (new features of rk86.ru, the catalog page, the
 debugger and so on) goes to its own two threads, not to the game threads above.
 The front post of each explains the emulator.
 
-| Site       | Link                                                                       |
-| ---------- | -------------------------------------------------------------------------- |
-| nedopc.org | <http://www.nedopc.org/forum/viewtopic.php?t=10058>                        |
-| zx-pk.ru   | <https://zx-pk.ru/threads/20127-emulyator-radio-86rk-na-javascript.html>   |
+| Site       | Link                                                                     | Front post |
+| ---------- | ------------------------------------------------------------------------ | ---------- |
+| nedopc.org | <http://www.nedopc.org/forum/viewtopic.php?t=10058>                      | 99228      |
+| zx-pk.ru   | <https://zx-pk.ru/threads/20127-emulyator-radio-86rk-na-javascript.html> | 544828     |
+
+Both front posts hold the same BBCode, so change them together: edit the live
+nedopc.org text and put the result on zx-pk.ru. Update the date after
+«ОБНОВЛЕНИЕ от» and the number of programs and games. Last done on 2027-01-02.
 
 Either edit the front post, when its description of the emulator is out of date,
 or add a comment with the news; for a big feature, both. Alexander chooses which.
@@ -208,12 +212,7 @@ Read all four threads and check that the message appears once and its links work
 
 ## Waiting to be announced
 
-Games: nothing as of 2027-01-02.
-
-Emulator (once released):
-
-- «Машина времени», the view of `/catalog` by years, and the «Каталог игр» link
-  on the emulator's toolbar.
+Nothing as of 2027-01-02.
 
 ## Log
 
