@@ -14,7 +14,8 @@
         // The whole catalog keeps the stops in place while filters change.
         catalog: CatalogEntry[];
         entries: CatalogEntry[];
-        selected: Stop;
+        // null: no year chosen, all of them are listed.
+        selected: Stop | null;
     }
     let { catalog, entries, selected = $bindable() }: Props = $props();
 
@@ -48,15 +49,14 @@
     // One dot is one program; a sunflower spiral packs them into a round
     // bubble whose area grows with their number.
     const DOT_RADIUS = 4;
-    const SPACING = 5.2;
-    const radius = (count: number) => SPACING * Math.sqrt(count) + DOT_RADIUS + 3;
+    const SPACING = 5;
+    const radius = (count: number) => SPACING * Math.sqrt(count) + DOT_RADIUS + 2;
     const dot = (i: number) => {
         const r = SPACING * Math.sqrt(i + 0.5);
         const angle = i * 2.399963;
         return { x: r * Math.cos(angle), y: r * Math.sin(angle) };
     };
 
-    const active = $derived(stops.filter((s) => s.groups.length > 0));
     const years = $derived(stops.filter((s) => s.stop !== UNKNOWN_YEAR));
     const unknown = $derived(stops.find((s) => s.stop === UNKNOWN_YEAR));
     const current = $derived(stops.find((s) => s.stop === selected));
@@ -79,35 +79,53 @@
         trackElement.scrollLeft = stopElement.offsetLeft - (trackElement.clientWidth - stopElement.offsetWidth) / 2;
     });
 
-    async function go(stop: Stop | undefined, focus = false) {
-        if (stop === undefined) return;
-        selected = stop;
-        await tick();
-        if (focus) pressed(machineElement)?.focus({ preventScroll: true });
-    }
+    // A second click on the chosen year shows all years again.
+    const toggle = (stop: Stop) => (selected = selected === stop ? null : stop);
 
-    function onKeydown(e: KeyboardEvent) {
+    // The arrows, Home and End move the choice, from the focused year when
+    // none is chosen.
+    async function onKeydown(e: KeyboardEvent) {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const targets: Record<string, Stop | undefined> = {
-            ArrowLeft: previousStop?.stop,
-            ArrowRight: nextStop?.stop,
-            Home: active[0]?.stop,
-            End: active.at(-1)?.stop,
+        const from = selected === null ? ((e.target as HTMLElement).dataset.stop ?? "") : String(selected);
+        const index = stops.findIndex((s) => String(s.stop) === from);
+        const filled = (s: { groups: number[] }) => s.groups.length > 0;
+        const targets: Record<string, { stop: Stop } | undefined> = {
+            ArrowLeft: stops.slice(0, Math.max(index, 0)).findLast(filled),
+            ArrowRight: stops.slice(index + 1).find(filled),
+            Home: stops.find(filled),
+            End: stops.findLast(filled),
         };
         if (!(e.key in targets)) return;
         e.preventDefault();
-        go(targets[e.key], true);
+        const target = targets[e.key];
+        if (!target) return;
+        selected = target.stop;
+        await tick();
+        pressed(machineElement)?.focus({ preventScroll: true });
     }
 </script>
 
+{#snippet clearButton()}
+    <button type="button" class="clear" title="Снять отбор по году" onclick={() => (selected = null)}
+        ><span aria-hidden="true">✕</span> Показать все годы</button
+    >
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="machine" aria-label="Машина времени" bind:this={machineElement} onkeydown={onKeydown}>
-    <ul class="legend" aria-label="Цвета точек">
-        {#each GROUPS as group (group.name)}
-            <li><span class="swatch" style:background={group.color}></span>{group.name}</li>
-        {/each}
-        <li class="note">одна точка — одна программа</li>
-    </ul>
+<section class="machine" class:active={selected !== null} aria-label="Машина времени" bind:this={machineElement} onkeydown={onKeydown}>
+    <div class="top">
+        <h2>Машина времени</h2>
+        <ul class="legend" aria-label="Цвета точек">
+            {#each GROUPS as group (group.name)}
+                <li><span class="swatch" style:background={group.color}></span>{group.name}</li>
+            {/each}
+        </ul>
+        {#if selected === null}
+            <span class="note">точка — программа, щелчок по году — отбор</span>
+        {:else}
+            {@render clearButton()}
+        {/if}
+    </div>
 
     <div class="track" bind:this={trackElement}>
         {#each years as { stop, groups, gap, long } (stop)}
@@ -121,8 +139,9 @@
                 aria-pressed={stop === selected}
                 aria-label="{label(stop)}, программ: {groups.length}"
                 title="{label(stop)}, программ: {groups.length}"
-                disabled={groups.length === 0}
-                onclick={() => go(stop)}
+                data-stop={stop}
+                disabled={groups.length === 0 && stop !== selected}
+                onclick={() => toggle(stop)}
             >
                 <span class="bubble">
                     <svg width={r * 2} height={r * 2} viewBox="{-r} {-r} {r * 2} {r * 2}" aria-hidden="true">
@@ -144,8 +163,9 @@
             type="button"
             class="unknown"
             aria-pressed={selected === UNKNOWN_YEAR}
-            disabled={unknown.groups.length === 0}
-            onclick={() => go(UNKNOWN_YEAR)}
+            data-stop={UNKNOWN_YEAR}
+            disabled={unknown.groups.length === 0 && selected !== UNKNOWN_YEAR}
+            onclick={() => toggle(UNKNOWN_YEAR)}
         >
             <span>Год неизвестен <span class="count">{unknown.groups.length}</span></span>
             <span class="dots" aria-hidden="true">
@@ -157,18 +177,25 @@
     {/if}
 </section>
 
-<header class="year-header">
-    <button type="button" class="jump" disabled={!previousStop} onclick={() => go(previousStop?.stop)}
-        >← {previousStop ? label(previousStop.stop) : ""}</button
-    >
-    <h2 aria-live="polite">
-        {label(selected)}
-        <small>программ: {current?.groups.length ?? 0}</small>
-    </h2>
-    <button type="button" class="jump" disabled={!nextStop} onclick={() => go(nextStop?.stop)}
-        >{nextStop ? label(nextStop.stop) : ""} →</button
-    >
-</header>
+{#if selected !== null}
+    <header class="year-header">
+        <button
+            type="button"
+            class="jump"
+            disabled={!previousStop}
+            onclick={() => previousStop && (selected = previousStop.stop)}>← {previousStop ? label(previousStop.stop) : ""}</button
+        >
+        <h2 aria-live="polite">
+            {label(selected)}
+            <small>программ: {current?.groups.length ?? 0}</small>
+        </h2>
+        <button type="button" class="jump" disabled={!nextStop} onclick={() => nextStop && (selected = nextStop.stop)}
+            >{nextStop ? label(nextStop.stop) : ""} →</button
+        >
+        <!-- On phones, where the scale with its own button is hidden. -->
+        <div class="phone-clear">{@render clearButton()}</div>
+    </header>
+{/if}
 
 <style>
     .machine {
@@ -178,14 +205,56 @@
         border-radius: 12px;
         overflow: hidden;
     }
+    /* A chosen year: the panel is outlined and offers to clear it. */
+    .machine.active {
+        outline: 3px solid #ffcc00;
+    }
+    .clear {
+        margin-left: auto;
+        padding: 5px 14px;
+        border: none;
+        border-radius: 6px;
+        background: #ffcc00;
+        color: black;
+        font: inherit;
+        font-size: 14px;
+        font-weight: bold;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .clear:hover {
+        background: #ffe066;
+    }
+    .clear:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+    }
+    .phone-clear {
+        display: none;
+    }
+    .top,
     .legend {
         display: flex;
         flex-wrap: wrap;
+        align-items: baseline;
         gap: 0.3em 1.2em;
-        margin: 0;
-        padding: 12px 16px 0;
-        list-style: none;
+    }
+    .top {
+        align-items: center;
+        /* The height of the button, with the padding, so that
+           choosing a year moves nothing. */
+        min-height: 42px;
+        padding: 10px 16px 0;
         font-size: 0.8em;
+    }
+    .top h2 {
+        margin: 0;
+        font-size: 1.25em;
+    }
+    .legend {
+        margin: 0;
+        padding: 0;
+        list-style: none;
     }
     .swatch {
         display: inline-block;
@@ -195,6 +264,7 @@
         border-radius: 50%;
     }
     .note {
+        margin-left: auto;
         color: #a3abb3;
     }
     .track {
@@ -217,8 +287,9 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        min-width: 40px;
-        padding: 6px 2px;
+        box-sizing: border-box;
+        min-width: 36px;
+        padding: 6px 1px;
         border: none;
         border-radius: 8px;
         background: none;
@@ -251,20 +322,20 @@
         stroke: #48525c;
     }
     .stop[aria-pressed="true"] .shell {
-        stroke: #fff;
-        stroke-width: 2;
+        stroke: #ffcc00;
+        stroke-width: 3;
     }
     .year {
         margin-top: 4px;
-        padding: 1px 5px;
+        padding: 1px 3px;
         border-radius: 4px;
         font-size: 0.85em;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
     .stop[aria-pressed="true"] .year {
-        background: #fff;
-        color: #14181c;
+        background: #ffcc00;
+        color: black;
         font-weight: bold;
     }
     .count {
@@ -274,8 +345,8 @@
     }
     .gap {
         flex: none;
-        min-width: 14px;
-        margin: 0 4px 52px;
+        min-width: 8px;
+        margin: 0 2px 52px;
         padding-bottom: 3px;
         border-bottom: 1px dashed #5b6670;
         color: #a3abb3;
@@ -307,13 +378,16 @@
         color: #78818a;
     }
     .unknown[aria-pressed="true"] {
-        box-shadow: inset 0 0 0 2px #fff;
+        box-shadow: inset 0 0 0 2px #ffcc00;
         border-radius: 0 0 12px 12px;
     }
     .dots {
         display: flex;
         flex-wrap: wrap;
+        align-content: center;
         gap: 3px;
+        /* Three rows, so that filtering doesn't move the list below. */
+        min-height: 30px;
     }
     .dots span {
         width: 8px;
@@ -350,20 +424,27 @@
         font-size: 0.9em;
         cursor: pointer;
     }
-    .jump:last-child {
+    .jump:nth-of-type(2) {
         justify-self: end;
     }
     .jump:disabled {
         visibility: hidden;
     }
+    /* Phones get no scale, only the chosen year (from a link). */
     @media (max-width: 700px) {
-        .unknown {
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 8px;
+        .machine {
+            display: none;
         }
         .year-header h2 {
             font-size: 1.3em;
+        }
+        .year-header small {
+            font-size: 0.65em;
+        }
+        .phone-clear {
+            display: block;
+            grid-column: 1 / -1;
+            text-align: center;
         }
     }
 </style>
