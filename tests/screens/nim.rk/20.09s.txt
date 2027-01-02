@@ -1,28 +1,28 @@
-screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 45,23 color color1 ready 1
+screen 78x30 char_height 10 underline 9 transparent 1 base 76D0 cursor 54,23 color color1 ready 1
 
 
 
         ИГРА ГОРОДА НИМА                             С Ч Е Т    0 :   0
 
 
-                            6       4      12       8       6
-                           *****   ****    *****   *****   *****
+                    2       6       4      12       8       6
+                   **      *****   ****    *****   *****   *****
                            *               *****   ***     *
                                            **
 
 
 
 
+                                                      *
 
 
 
 
 
 
-
-                                          <----->
-                                          ВАШ ХОД
-
+                                                  <----->
+                                                  ВАШ ХОД
+                                                     2
 
 
 

@@ -1,6 +1,7 @@
 ; Support code for games ported from the Apogey BK-01 to Radio-86RK.
-; The VI53 timer becomes INTE tones.
-half:   dw 440          ; half of the counter of the chosen channel, in CPU ticks
+; The VI53 timer becomes INTE tones. The DMA stops the CPU but never stopped the
+; timer: port.ts sets SHARE, the program's part of the time in 1/256.
+half:   dw 440 * SHARE / 256 ; half of the counter of the chosen channel, in CPU ticks
 lowbyte: db 0            ; its low byte, written first
 flip:   db 0            ; 0 - the next write is the low byte
 timer:  db 0            ; writes that no longer matter
@@ -25,7 +26,22 @@ cnt_hi: ora a
         mov l, a
         ora h
         jz cnt_end      ; a zero counter is silence
+        push d
+        push b
+        xchg
+        lxi h, 0        ; HL = half * SHARE / 256
+        lxi b, 8 * 256 + SHARE
+scale1: mov a, c
+        rar
+        mov c, a
+        jnc scale2
+        dad d
+scale2: call halve
+        dcr b
+        jnz scale1
         shld half
+        pop b
+        pop d
 cnt_end: pop h
         pop psw
         ret
@@ -164,13 +180,13 @@ ton3:   xchg
 chirp:  push psw
         push h
         push d
-        lxi h, 200h
+        lxi h, SLIDE * 32
 chirp1: push h
         shld half
         lxi d, 60
         call tonede
         pop h
-        lxi d, -16
+        lxi d, -SLIDE
         dad d
         mov a, h
         ora l

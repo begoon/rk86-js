@@ -18,6 +18,8 @@ export interface ApogeyGame {
     words?: (number | [number, number])[];
     // The VI53 channel that is heard, 0 unless given.
     channel?: number;
+    // The part of the time the DMA leaves to the program on the game's screen, 0.737 unless given.
+    share?: number;
     // Memory the Apogey version uses and the RK doesn't have free.
     move?: { from: number; to: number; size: number };
     // The program copies itself up by this much and runs there.
@@ -30,6 +32,7 @@ export interface ApogeyGame {
 export const GAMES: ApogeyGame[] = [
     {
         name: "badroad",
+        share: 0.695,
         keep: [0x016d],
         words: [
             [0x005f, 0x00a3],
@@ -44,10 +47,11 @@ export const GAMES: ApogeyGame[] = [
             { address: 0x0af9, was: "32 02 C0", now: "00 00 00", note: "лишняя запись" },
         ],
     },
-    { name: "battlesh", keep: [0x0094, 0x00a1, 0x00a4, 0x016f, 0x01dd] },
+    { name: "battlesh", share: 0.671, keep: [0x0094, 0x00a1, 0x00a4, 0x016f, 0x01dd] },
     { name: "buckrog" },
     {
         name: "crocet",
+        share: 0.671,
         manual: [
             {
                 address: 0x05e1,
@@ -99,14 +103,14 @@ dgnote: push b
         ret
 `,
     },
-    { name: "froggi15" },
+    { name: "froggi15", share: 0.721 },
     { name: "gorodki", words: [[0x1113, 0x1115]] },
     {
         name: "kolobok",
         keep: [0x17f5],
         manual: [{ address: 0x25db, was: "C3 67 FF", now: "C3 6C F8", note: "выход в МОНИТОР" }],
     },
-    { name: "landmine" },
+    { name: "landmine", share: 0.671 },
     {
         name: "life1",
         move: { from: 0xa000, to: 0x1000, size: 0x1000 },
@@ -121,6 +125,7 @@ dgnote: push b
     },
     {
         name: "liqsky",
+        share: 0.671,
         manual: [
             { address: 0x014e, was: "D3 EC D3 EC 3C CA 58 01", now: "CD lqnote C3 48 01 00 00", note: "нота" },
             { address: 0x016b, was: "D3 EC", now: "00 00", note: "таймер" },
@@ -254,6 +259,7 @@ two20:  mvi a, 20h
     { name: "mars-bk", keep: [0x04bf] },
     {
         name: "mirage",
+        share: 0.671,
         manual: [
             { address: 0x013e, was: "11 60 00", now: "C3 chirp", note: "короткий звук" },
             { address: 0x015c, was: "3E FF 06", now: "C3 noise", note: "выстрел" },
@@ -450,6 +456,7 @@ blocked: pop h
     },
     {
         name: "xtro",
+        share: 0.669,
         channel: 2,
         manual: [
             {

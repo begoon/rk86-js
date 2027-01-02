@@ -64,8 +64,15 @@ const takes_high_byte = (opcode: number): boolean => ![0xe6, 0xee, 0xf6, 0xd3, 0
 const monitor = (address: number): number =>
     MONITOR[address] ?? (address >= 0xfd45 && address < 0xfdff ? address + 2 : address);
 
-function assemble(origin: number, extra = ""): { code: number[]; labels: Record<string, number> } {
-    const source = `${SHIM}\n${extra}\n`;
+// The part of the time the DMA leaves to the program on the monitor's screen.
+const MONITOR_SHARE = 0.737;
+
+function assemble(
+    origin: number,
+    { extra = "", share = MONITOR_SHARE }: ApogeyGame,
+): { code: number[]; labels: Record<string, number> } {
+    const constants = `SHARE equ ${Math.round(share * 256)}\nSLIDE equ ${Math.round(share * 16)}\n`;
+    const source = `${constants}${SHIM}\n${extra}\n`;
     const names = [...source.matchAll(/^([a-z_0-9]+):/gm)].map((match) => match[1]);
     const table = names.map((name) => `        dw ${name}`).join("\n");
     const sections = asm(`        org ${origin}\n${source}\n        org 0\n${table}\n`);
@@ -80,7 +87,7 @@ export function port(file: Uint8Array, game: ApogeyGame): Port {
     const start = (file[0] << 8) | file[1];
     const end = (file[2] << 8) | file[3];
     const data = Uint8Array.from(file.subarray(4, 4 + end - start + 1));
-    const { code, labels } = assemble(end + 1, game.extra);
+    const { code, labels } = assemble(end + 1, game);
     const { move, channel = 0, image = 0 } = game;
 
     const patches: Patch[] = [];

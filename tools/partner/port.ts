@@ -30,8 +30,9 @@ const SHIM = readFileSync(join(import.meta.dir, "shim.asm"), "utf-8");
 const SOUND = readFileSync(join(import.meta.dir, "sound.asm"), "utf-8");
 
 // Half a period in CPU ticks for the 84 notes of the card, from C of the second
-// octave: 65.4 Hz and twice as much every 12 notes.
-const CPU = 1_780_000;
+// octave: 65.4 Hz and twice as much every 12 notes. The DMA leaves the program 0.738
+// of the time on the screen of these games, and never stopped the card's timer.
+const CPU = 1_780_000 * 0.738;
 const NOTES = Array.from({ length: 84 }, (_, i) => Math.round(CPU / 2 / (65.406 * 2 ** (i / 12))));
 
 const MOV_M_A = 0x77;

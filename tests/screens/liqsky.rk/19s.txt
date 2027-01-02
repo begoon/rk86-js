@@ -26,7 +26,7 @@ screen 78x30 char_height 8 underline 7 transparent 0 base 76D0 cursor 8,4 color 
 
 
          ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^ ^
-         00:00:11.16                  -=<4>=-  ▀▀▀▀▀▀▀▀▀▀           192
+         00:00:10.98                  -=<4>=-  ▀▀▀▀▀▀▀▀▀▀           189
 
 
 attributes
