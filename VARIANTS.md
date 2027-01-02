@@ -5,7 +5,7 @@ Mikrosha, the Apogey BK-01 and the Partner 01.01. Started 2027-01-02.
 
 **Conclusion.** The Mikrosha and the Apogey are feasible without slowing the
 emulator down or weakening the debugger. The Partner is a different class of
-work and is postponed.
+work and won't be added (decided 2027-01-02).
 
 ## Status
 
@@ -16,7 +16,8 @@ work and is postponed.
       (`?machine=apogey`)
 - [x] 4. Choice of the computer: on the page, `?machine=`, in the catalog, the terminal
       (`--machine`) and the web component (`machine`)
-- [ ] 5. Decide on the Partner
+- [x] 5. The Partner: no. This isn't a universal emulator like Emu80: its strength is the
+      library of games ported to the RK, and the computers close to the RK
 
 ## What was tried
 
@@ -203,8 +204,3 @@ What else there is, counted by contents on 2027-01-02:
 
 These counts include the originals above, and versions of the same game. Six are in the
 RK's catalog byte for byte.
-
-## Open questions
-
-- Is the Partner worth it? Its 17 games already have RK versions, so the gain is
-  mostly the original colours and music.
