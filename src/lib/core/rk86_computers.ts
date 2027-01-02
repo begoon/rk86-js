@@ -32,8 +32,6 @@ export interface Computer {
     charset_inte?: boolean;
     // Writes to the VT57 are seen in more addresses than the profile's window.
     dma_window?: number;
-    // Its ROM and font aren't on the site: only the dev server has them.
-    unpublished?: boolean;
 }
 
 export const RK86: Computer = Object.freeze({
@@ -90,7 +88,6 @@ export const APOGEY: Computer = Object.freeze({
     timer_speaker: "mixed",
     charset_inte: true,
     dma_window: 0x1000,
-    unpublished: true,
 });
 
 export const COMPUTERS: readonly Computer[] = [RK86, MIKROSHA, APOGEY];

@@ -13,7 +13,7 @@ work and is postponed.
 - [x] 2. Mikrosha: VI53 timer, keyboard, second PPI, second character set
       (`?machine=mikrosha`)
 - [x] 3. Apogey: three-channel sound, second character set, colour
-      (`?machine=apogey`, only on the dev server: its ROM isn't published)
+      (`?machine=apogey`)
 - [ ] 4. Choice of the computer: on the page and `?machine=` done; the catalog, the
       terminal and the web component not
 - [ ] 5. Decide on the Partner
@@ -161,7 +161,7 @@ not been measured.
   `just emu80-compare gold.rkm 5 9 --machine mikrosha --keys 4:Space`.
 - **86rk.ru**: `just emu86rk-compare` takes the same options. Its copy in
   `tools/86rk/vendor/` can be the Radio-86RK, the Mikrosha and the Apogey
-  (`--machine apogey`, after `just apogey-rom`).
+  (`--machine apogey`).
 - **Our ports.** 86 originals (47 Mikrosha, 22 Apogey, 17 Partner) have a version for
   the RK in the catalog, so an original and its port can run side by side.
 - **Apogey, results.** All 22 originals make the same CPU writes in the same order as
@@ -175,11 +175,10 @@ not been measured.
 - **Sound**: `SiteRk86.tones` has the frequencies 86rk.ru sets, to compare with the
   edges `runner.sound` gets; the rest needs listening.
 
+The ROMs and fonts of the Mikrosha and the Apogey are in `static/computers/`; publishing
+them on rk86.ru was agreed on 2027-01-02.
+
 ## Open questions
 
-- Is the monitor ROM and font of the Apogey fine to publish on rk86.ru? They aren't
-  in the repository, and the built site doesn't offer the Apogey (`unpublished` in
-  `rk86_computers.ts`). Those of the Mikrosha are (`static/computers/mikrosha/`),
-  agreed on 2027-01-02.
 - Is the Partner worth it? Its 17 games already have RK versions, so the gain is
   mostly the original colours and music.

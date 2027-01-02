@@ -17,7 +17,6 @@ import {
 import { Timer } from "../src/lib/core/rk86_timer.js";
 import { TimerMix } from "../src/lib/core/rk86_timer_sound.js";
 import { runIn86rk } from "../tools/86rk_compare.js";
-import { hasComputerRom } from "../tools/computer_rom.js";
 import { loadProgram, runHere } from "../tools/emu80_compare.js";
 
 const DI = 0xf3;
@@ -142,16 +141,12 @@ test("a snapshot keeps the character set and the counters", () => {
 test(".rka is a file of the Apogey", () =>
   expect(computerOfFile("XTRO.RKA")).toBe(APOGEY));
 
-// Needs `just apogey-rom`.
-test.skipIf(!hasComputerRom("apogey"))(
-  "an original game looks as in the 86rk.ru emulator",
-  async () => {
-    const program = loadProgram("kolobok.rka", APOGEY);
-    const [there] = await runIn86rk(program, [3]);
-    const same = runHere(program, [there.ticks])
-      .flat()
-      .some(({ rows }) => rows.join("\n") === there.rows.join("\n"));
-    expect(there.rows.join("").trim().length).toBeGreaterThan(50);
-    expect(same).toBe(true);
-  },
-);
+test("an original game looks as in the 86rk.ru emulator", async () => {
+  const program = loadProgram("kolobok.rka", APOGEY);
+  const [there] = await runIn86rk(program, [3]);
+  const same = runHere(program, [there.ticks])
+    .flat()
+    .some(({ rows }) => rows.join("\n") === there.rows.join("\n"));
+  expect(there.rows.join("").trim().length).toBeGreaterThan(50);
+  expect(same).toBe(true);
+});
