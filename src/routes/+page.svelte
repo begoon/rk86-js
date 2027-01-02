@@ -430,6 +430,14 @@
     let pausedBeforeShortcuts: boolean | null = null;
     let pausedBeforePreview: boolean | null = null;
 
+    const hex4 = (value: number) => value.toString(16).toUpperCase().padStart(4, "0");
+    // All about the file: a narrow window shows only its name and start address.
+    const fileDetails = $derived(
+        ui.selectedFileSize
+            ? `${ui.selectedFileName}: адреса ${hex4(ui.selectedFileStart)}-${hex4(ui.selectedFileEnd)}, длина ${hex4(ui.selectedFileSize)}, запуск G${hex4(ui.selectedFileEntry)}`
+            : ui.selectedFileName,
+    );
+
     function openShortcuts() {
         if (palette?.isOpen()) return;
         pausedBeforeShortcuts = paused;
@@ -1122,6 +1130,7 @@
         { id: "text-converter", group: "input", label: "Кириллица → РК…", icon: icons["koi7"], key: "n", keywords: "koi7 text converter", run: () => textConverterDialog?.showModal() },
         { id: "hwid", group: "input", label: "Аппаратный ID (STC×4)", icon: icons["hwid"], key: "i", chip: "HWID", active: hardwareIdMode, keywords: "hardware id stc", run: toggleHardwareId },
         // Справка
+        { id: "commands", group: "help", label: "Все команды", icon: icons["keyboard"], hotkey: "Cmd/Ctrl+K", run: openShortcuts },
         { id: "help", group: "help", label: "Руководство", icon: icons["help"], keywords: "help manual", run: openHelp },
         { id: "welcome", group: "help", label: "Приветствие", icon: icons["help"], keywords: "welcome start начало первый запуск", run: () => void openWelcome() },
         { id: "monitor", group: "help", label: "Листинг Монитора Радио-86РК", icon: icons["asm"], keywords: "monitor rom listing ПЗУ подпрограммы", run: () => openUrl("https://rk86.ru/monitor/") },
@@ -1300,7 +1309,7 @@
             <span class="dimmed">ТАКТ</span>
             <span>{Math.floor(ui.tps * 1000).toLocaleString()}</span>
         </div>
-        <div class="gauge">
+        <div class="gauge wide-only">
             <span class="dimmed">ЭКРАН</span>
             <span>{ui.videoMemoryBase.toString(16).toUpperCase()}</span>
         </div>
@@ -1380,29 +1389,23 @@
             </div>
         {/if}
         {#if ui.selectedFileName}
-            <div class="gauge">
+            <div class="gauge file" title={fileDetails}>
                 <span class="dimmed">ФАЙЛ</span>
-                <span>{ui.selectedFileName}</span>
+                <span class="file-name">{ui.selectedFileName}</span>
                 {#if ui.selectedFileSize}
-                    <span class="dimmed">
-                        {ui.selectedFileStart.toString(16).toUpperCase().padStart(4, "0")}-{ui.selectedFileEnd
-                            .toString(16)
-                            .toUpperCase()
-                            .padStart(4, "0")}
-                    </span>
-                    <span>{ui.selectedFileSize.toString(16).toUpperCase().padStart(4, "0")}</span>
+                    <span class="dimmed wide-only">{hex4(ui.selectedFileStart)}-{hex4(ui.selectedFileEnd)}</span>
+                    <span class="wide-only">{hex4(ui.selectedFileSize)}</span>
                 {/if}
-                <span class="dimmed">G{ui.selectedFileEntry.toString(16).toUpperCase().padStart(4, "0")}</span>
+                <span class="dimmed">G{hex4(ui.selectedFileEntry)}</span>
             </div>
         {/if}
-        <button type="button" id="shortcut-hint" onclick={openShortcuts}>CMD/CTRL-K</button>
     </div>
     {#if dragActive}
         <div id="drop-overlay">Перетащите файл сюда</div>
     {/if}
 </main>
 
-<CommandPalette bind:this={palette} {commands} onclose={onShortcutsClose} />
+<CommandPalette bind:this={palette} commands={commands.filter((command) => command.id !== "commands")} onclose={onShortcutsClose} />
 
 {#if keyboardVisible}
     <Keyboard
@@ -1781,6 +1784,30 @@
         height: fit-content;
         gap: 4px;
         font-family: monospace;
+        white-space: nowrap;
+    }
+    /* One line: a narrow window hides the least needed, then cuts the file name. */
+    #footer .gauge {
+        flex-shrink: 0;
+    }
+    #footer .gauge.file {
+        flex-shrink: 1;
+        min-width: 0;
+    }
+    .file-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 6ch;
+    }
+    @media (max-width: 1280px) {
+        .wide-only {
+            display: none;
+        }
+    }
+    @media (max-width: 1050px) {
+        #footer {
+            flex-wrap: wrap;
+        }
     }
     .catalog-link {
         padding: 3px 10px;
@@ -1960,13 +1987,6 @@
     .mem-save .save:disabled {
         background: #444;
         cursor: not-allowed;
-    }
-    #shortcut-hint {
-        all: unset;
-        margin-left: auto;
-        font-family: monospace;
-        color: white;
-        cursor: pointer;
     }
     #hint {
         position: fixed;
